@@ -69,6 +69,15 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   - **"Hỏi thử" và nút dịch tiếng Anh:** chỉ tạo prompt để người dùng chép sang AI của họ, không gọi API (Châu chốt
     giữ như vậy). Câu trả lời dán về được lưu làm bằng chứng thử.
 - Luật vòng đời thêm ở phiên 2: **gửi duyệt cần ít nhất một bằng chứng thử** (máy chủ chặn, mã 409).
+- Máy chủ tự chặn, không chỉ dựa vào giao diện:
+  - kiểm rò rỉ, ngân sách, định dạng chạy lại ở `/api/status` (gửi thử, gửi duyệt, nhận) và ở `/api/publish` (mọi mục
+    đã duyệt);
+  - chỉ người viết (hay Châu) gửi thử, gửi duyệt, rút về nháp;
+  - bài học đang chờ duyệt, đã duyệt hay đã gộp không sửa được.
+- Sửa bài học đang trong harness mở một **bản sửa**: bản cũ giữ ở trường `live` và vẫn nằm trong `lessons-<ngành>.md`
+  tới khi bản sửa được xuất bản. "Bỏ bản sửa" trả về bản `live`.
+- Xóa (`/api/delete`) chỉ cho mục Nháp hay Bị trả lại (tệp tham khảo xóa được bất cứ lúc nào, trừ khi đang là nguồn của
+  bài học); luôn có hộp xác nhận.
 - Bài học gộp vào note: trạng thái `da_gop`. Bài học chỉ rời `lessons-<ngành>.md` khi bản sửa của note đích được xuất
   bản. Một phiên bản xuất bản là **bản chụp đủ**: ngành hết bài học thì không có `lessons-<ngành>.md`, nên script kéo về
   phải xóa file cũ, không chỉ chép đè.

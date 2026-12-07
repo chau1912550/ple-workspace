@@ -6,6 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <meta name="robots" content="noindex, nofollow">
   <title>Bản mẫu · Workspace kiến thức ngành · Đội PLE</title>
+  <script>document.documentElement.dataset.theme = localStorage.getItem('ws.theme') || '';</script>
   <link rel="stylesheet" href="/base.css">
   <link rel="stylesheet" href="/ws.css">
   <script type="module" src="/ws.js"></script>
@@ -15,6 +16,14 @@
   <header class="top">
     <div class="brand"><span class="mark" aria-hidden="true">PLE</span><span>Kiến thức ngành</span></div>
     <p class="proto-note">Bản mẫu · chạy ở máy · không ghi vào skills/ thật</p>
+    <label class="as">
+      <span>Giao diện</span>
+      <select id="theme">
+        <option value="">Theo máy</option>
+        <option value="light">Sáng</option>
+        <option value="dark">Tối</option>
+      </select>
+    </label>
     <label class="as">
       <span>Xem như</span>
       <select id="as">

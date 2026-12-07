@@ -196,3 +196,74 @@ Bàn giao:
   `routeFor` trong `server.mjs`.
 - Việc cho script `pull_knowledge_web.py`: mỗi phiên bản là bản chụp đủ; phải xóa `lessons-<ngành>.md` khi ngành hết bài học.
 - Đính chính 2026-12-07 10:44: trong "Ghi thêm 10:44", chỉ 10:37 (đối chiếu kỹ sư, nhật ký hoạt động), 10:40 (xuất bản v2, `state.json`) và 10:43 (giờ máy) là giờ đo được; các mốc còn lại là ước lượng trong khoảng 10:20–10:43.
+- Ghi thêm 2026-12-07 10:46: Châu bảo commit; commit `84f4661` trên `main` (11 tệp, gồm `public/compare.js` mới và dòng sổ về commit `6aae651`). Chưa push.
+
+**Ghi thêm 2026-12-07 11:08** (Châu dán danh sách lỗi, hỏi có đúng không, rồi bảo sửa hết)
+
+Nhật ký:
+- 10:50–10:53 · đối chiếu từng lỗi với code; chạy lại lỗi rò `dlg.onchange` trên trình duyệt (5 ô tích, 5 lỗi `TypeError`,
+  thao tác vẫn chạy).
+- 10:56 · sao lưu `.data/` (bản 3).
+- 10:56–11:01 · sửa `server.mjs`, `public/core.js`, `ws.js`, `runs.js`, `compare.js`, `agent.js`, `desks.js`,
+  `index.html`, `base.css`, `ws.css` (chi tiết ở `docs/REDESIGN.md` mục 9).
+- 11:02 · thử qua API (giờ theo nhật ký hoạt động); sau đó thử trên giao diện ở tab riêng, 375px và 1440px.
+- 11:07 · trả `.data/` về bản sao lưu 3 (so từng byte: trùng), xóa `.data/published/` do lần thử tạo.
+
+Kết quả:
+- [KQ] Đối chiếu danh sách lỗi: đúng phần lớn. Nói quá: lỗi 1 không làm hỏng thao tác, chỉ báo lỗi đỏ trong console.
+  Phần lớn sai: "gửi trao đổi mất chữ gõ dở" (chỉ mất chữ gõ trong 350 ms cuối của form Bài học). Không phải lỗi:
+  `S.engEdit` giữ khi đổi người. Lỗi nặng nhất tìm thêm trong phần 2: sửa bài học đang trong harness thì lần xuất bản
+  sau đưa bản sửa vào harness mà không qua duyệt.
+- [KQ] Sau khi sửa, thử thật: người khác không chuyển được bước (403); lỗi đỏ chặn ở máy chủ (409); xuất bản bị chặn
+  khi một bài đã duyệt chứa mã bài dev; sửa bài trong harness mở bản sửa và file bài học vẫn giữ dòng cũ; bỏ bản sửa
+  trả về bản cũ; hộp Duyệt sau hộp Gộp không còn lỗi; cột Vòng đời ghi đúng "Đã gộp vào mechanical.md ở phiên bản
+  kiến thức 3"; thử định tuyến một lần bấm là chạy; số nhắc tên giảm ngay khi mở mục; gửi trao đổi giữ chữ trong form.
+- [KQ] 375px (26 lần kiểm, gồm hộp Duyệt, hộp Gộp) và 1440px (9 trang): không tràn ngang, không lỗi JS.
+
+Vấn đề:
+- [VĐ] Khi thử, `curl` trong Git Bash gửi tiếng Việt sai mã ký tự (lý do từ chối lưu thành "H�m nay…"). Không phải lỗi
+  của web: gửi từ trình duyệt thì lưu đúng. Thử API có tiếng Việt nên gửi từ trình duyệt hay từ tệp JSON.
+- [VĐ] Một lần thay thế tự động trong `ws.js` khớp nhầm chỗ và làm hỏng hàm `render`; phát hiện khi đọc lại, đã sửa tay.
+
+Quyết định:
+- [QĐ] Sửa bài học đang trong harness theo cách của note: mở bản sửa, giữ bản cũ trong file tới khi bản sửa được xuất
+  bản (thay vì khóa hẳn hay ghi đè).
+- [QĐ] Xóa chỉ cho mục Nháp hay Bị trả lại, luôn có hộp xác nhận; xóa bản sửa của bài trong harness là trả về bản cũ.
+- [QĐ] Không làm trong lượt này: đưa lên mạng có đăng nhập (cần Châu đồng ý và tài khoản Vercel, Upstash, GitHub); 4
+  sửa đổi harness (việc của Phương, ở dự án khác); cầu nối máy chạy bài (phụ thuộc hai việc trên).
+
+Bàn giao:
+- Bản mới chạy ở http://localhost:5183. Chưa commit lượt sửa này; chưa push.
+- Đính chính 2026-12-07 11:08: trong "Ghi thêm 11:08", các khoảng 10:50–10:53 và 10:56–11:01 là ước lượng; 10:56 (sao lưu, giờ máy), 11:02 (nhật ký hoạt động) và 11:07 (giờ máy) là giờ đo được.
+
+---
+
+## Phiên 3 · 2026-12-07 11:30 (Antigravity)
+
+### Mục tiêu phiên
+- Kiểm tra toàn bộ bản sửa lượt trước (code + mở giao diện thật ở http://localhost:5183).
+- Sửa các lỗi giao diện/server phát hiện được.
+- Dựng hệ thống **Đơn sửa (`#/don`, `D1, D2…`)** chống conflict khi nhiều người cùng sửa một file: hiển thị rõ **Trước ↔ Sau**, ghép 3 chiều khi sửa khác đoạn, khóa và cho giải quyết xung đột khi sửa trùng dòng trước khi Châu duyệt.
+
+### Nhật ký
+- 11:24–11:28 · rà soát toàn bộ `git diff` lượt trước và mở trình duyệt thật kiểm tra `http://localhost:5183` (1440px Sáng/Tối và 375px). Phát hiện lỗi trùng class `.drop` làm vỡ hàng tô đỏ ở `#/do` và `#/agent?tab=ma-tran`, nút `Thu gọn` đè bước 6, nhãn header `Giao diện`/`Xem như` gãy 2 dòng, lệch lưới `Bàn của tôi`, cột giữa `Lượt chạy` chật, và vài lỗ hổng khóa/đồng thời ở server.
+- 11:31 · sao lưu `.data/` sang thư mục scratch. Dựng mô-đun lõi thuần `lib/merge3.mjs` (diff ngữ cảnh theo dòng, ghép 3 chiều `threeWayMerge`, giải quyết khối xung đột `resolveBlocks`, ghép 3 chiều theo trường cho Bài học `mergeLessonFields`, hàng đợi tuần tự `createWriteQueue`) và 9 kiểm thử đơn vị (`tests/merge3.test.mjs`).
+- 11:34–11:36 · cập nhật `server.mjs`: tuần tự hóa mọi yêu cầu ghi qua `writeQueue`; thêm `/api/proposal`, `/api/proposal/:id`, `/api/proposal-rebase`; hỗ trợ `proposal` trong `/api/status`, `/api/delete`, `/api/publish`, `/api/route`, `/api/comment`, `/api/test`; chuyển `/api/merge` (gộp bài học vào note) sang tạo Đơn sửa; thêm khóa server cho `/api/draft`, `/api/file-meta`, `/api/lesson`, giới hạn 2 lượt chạy thử/ngày ở `/api/request`, xóa nháp tự gỡ cờ `mergeInto`; hỗ trợ `PLE_DATA_DIR` để kiểm thử độc lập không chạm `.data/`.
+- 11:37–11:42 · sửa giao diện (`base.css`, `ws.css`, `compare.js`, `agent.js`, `desks.js`, `runs.js`, `core.js`, `ws.js`) và dựng trang mới `public/proposals.js`: đổi `tr.drop` → `tr.row-drop` và giới hạn `div.drop`; đưa `Thu gọn` vào đầu `.how-i`; chống gãy dòng ở header; cân đối lưới `Bàn của tôi` và làm sạch trích đoạn markdown ở `Cần kỹ sư xem`; thêm nút `Mở rộng` cho bảng `Đối chiếu kỹ sư` ở `Lượt chạy`; giữ lại tệp lỗi trong `S.staged`; tự flush autosave trước khi chuyển trang; dựng giao diện `Đơn sửa` (`#/don`, `#/don/<id>`) có tab Trước ↔ Sau, Sửa nội dung, Giải quyết xung đột 2 cột và tích hợp vào hộp `Duyệt`, `Skill`, `Bài học`, `Phiếu lỗi`.
+- 11:43 · viết và chạy kiểm thử tích hợp HTTP `tests/proposals.test.mjs` trên thư mục tạm (11/11 test qua).
+- 11:44–11:51 · chạy máy chủ thử tách biệt ở cổng 5184 (bản sao `.data/` tạm) và kiểm thử trực tiếp trên trình duyệt: phát hiện & sửa 2 lỗi (`newProposalDialog` mở form bị trống trước khi reload do `S.propView.id` gán sớm; nút `Thu gọn` xuống 2 dòng) rồi xác nhận lại trên trình duyệt. Đã tắt máy chủ 5184, kiểm tra `.data/state.json` gốc khớp hash 100% với bản sao lưu.
+
+### Kết quả và số liệu
+- [KQ] `node --check` qua sạch 9/9 tệp JS (`server.mjs`, `lib/merge3.mjs`, 7 tệp `public/*.js`).
+- [KQ] `node --test tests/merge3.test.mjs tests/proposals.test.mjs`: **11/11 bài kiểm thử đạt** (0 lỗi), xác nhận: ghép 3 chiều tự động khi 2 người sửa khác đoạn; chặn `409` khi 2 người sửa trùng dòng; giải quyết xung đột và xuất bản giữ đủ cả 2 thay đổi; 10 bình luận gửi đồng thời không mất dòng nào qua `writeQueue`; chặn vượt 2 yêu cầu chạy thử/ngày (`429`) và chặn ghi đè nháp người khác (`409`).
+- [KQ] Kiểm thử trình duyệt thật ở 5184 (1440px và 375px): 0 lỗi console, 0 lỗi mạng; hàng tô đỏ ở `#/do` và `#/agent?tab=ma-tran` hiển thị đúng bảng ngang; hoàn thành trọn vòng 2 người (Phương + Học) tạo 2 đơn trùng dòng trên `general.md` → Châu duyệt đơn 1 → đơn 2 hiện `Xung đột (1)` và khóa nút Nhận → xử lý `Giữ cả hai` → duyệt đơn 2 thành công; 375px không tràn ngang.
+
+### Vấn đề
+- [VĐ] Máy chủ đang mở sẵn ở cổng 5182/5183 trước phiên này vẫn chạy code cũ trong bộ nhớ cho tới khi bật lại `node server.mjs`.
+
+### Quyết định
+- [QĐ] Mọi sửa đổi xung đột tiềm ẩn (Note, Bài học đang trong harness, Gộp bài học) đi qua Đơn sửa (`D<N>`) có chụp mốc gốc `baseHash`/`baseText` và ghép 3 chiều khi duyệt; giữ tương thích với luồng nháp bài học mới và tài liệu cũ.
+
+### Bàn giao
+- Chưa commit, chưa push (theo luật chỉ commit khi Châu yêu cầu). `.data/` gốc nguyên vẹn.
+- Lưu ý: cần **khởi động lại máy chủ local** (`node server.mjs` hoặc cấu hình `ple-workspace` / `ple-workspace-test`) để nạp `server.mjs`, `lib/merge3.mjs` và `public/proposals.js` mới.

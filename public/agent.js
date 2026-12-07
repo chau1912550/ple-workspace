@@ -156,9 +156,9 @@ function sandbox(R) {
     <div class="row" style="justify-content:space-between"><h2>Thử luật định tuyến</h2><span class="chip">chỉ mô phỏng, không đụng harness thật</span></div>
     <p class="small muted">Harness đếm từ khóa của từng ngành trong đề, rồi đẩy note của 2 ngành có nhiều từ khớp nhất. Đổi luật ở đây, web tính lại trên cả 29 bài ngay ở máy chủ (đề không gửi xuống trình duyệt, không tốn lượt chạy). Ưng thì chép đoạn cấu hình sang harness.py.</p>
     <div class="ctl3">
-      <label class="f">Ngành thứ hai cần ít nhất (% số từ khớp của ngành thứ nhất)<input type="number" min="0" max="100" step="5" value="${s.ratio}" data-chg="sim-ratio"></label>
-      <label class="f">và ít nhất (số từ khớp)<input type="number" min="0" max="50" value="${s.minHits}" data-chg="sim-min"></label>
-      <label class="f">Số ngành tối đa<select data-chg="sim-limit"><option value="2" ${s.limit === 2 ? 'selected' : ''}>2 (như hiện nay)</option><option value="1" ${s.limit === 1 ? 'selected' : ''}>1</option></select></label></div>
+      <label class="f">Ngành thứ hai cần ít nhất (% số từ khớp của ngành thứ nhất)<input type="number" min="0" max="100" step="5" value="${s.ratio}" data-inp="sim-ratio"></label>
+      <label class="f">và ít nhất (số từ khớp)<input type="number" min="0" max="50" value="${s.minHits}" data-inp="sim-min"></label>
+      <label class="f">Số ngành tối đa<select data-inp="sim-limit"><option value="2" ${s.limit === 2 ? 'selected' : ''}>2 (như hiện nay)</option><option value="1" ${s.limit === 1 ? 'selected' : ''}>1</option></select></label></div>
     <div class="ctl2">
       <div class="f"><span>Thêm từ khóa (regex như trong harness.py)</span><div class="row"><select data-chg="sim-add-d" aria-label="Ngành để thêm từ khóa">${discs.map((d) => h`<option value="${d}" ${d === s.addDisc ? 'selected' : ''}>${HD[d]}</option>`)}</select>
         <input data-sim-add placeholder="\\bkeyword\\b" aria-label="Mẫu từ khóa"><button class="btn sm" data-act="sim-add">Thêm</button></div></div>
@@ -167,7 +167,7 @@ function sandbox(R) {
     ${s.add.length || s.remove.length ? h`<div class="row"><span class="small muted">Thay đổi:</span>${s.add.map((a, i) => h`<button class="chipbtn" data-act="sim-undo" data-kind="add" data-i="${i}" aria-label="Hủy thêm ${a.pattern}">+ ${HD[a.disc]}: <code>${a.pattern}</code> ✕</button>`)}
       ${s.remove.map((a, i) => h`<button class="chipbtn" data-act="sim-undo" data-kind="remove" data-i="${i}" aria-label="Hủy bỏ ${a.pattern}">− ${HD[a.disc]}: <code>${a.pattern}</code> ✕</button>`)}</div>` : ''}
     <div class="row"><button class="btn primary" data-act="sim-run" ${s.loading ? 'disabled' : ''}>${s.loading ? 'Đang tính…' : 'Tính lại 29 bài'}</button>
-      ${s.stale && s.res && !s.loading ? h`<span class="small tag-warn">Đã đổi luật: bấm Tính lại để xem kết quả mới.</span>` : ''}${s.err ? h`<span class="small tag-bad">${s.err}</span>` : ''}</div>
+      <span class="small tag-warn" id="sim-stale">${s.stale && s.res && !s.loading ? 'Đã đổi luật: bấm Tính lại để xem kết quả mới.' : ''}</span>${s.err ? h`<span class="small tag-bad">${s.err}</span>` : ''}</div>
     ${sum ? h`<div class="status-grid">
         <div class="card stat"><div class="n">${sum.changed}/${sum.tasks}</div><div class="l">bài đổi ngành được đẩy</div></div>
         <div class="card stat"><div class="n">${fmt(sum.saved)}</div><div class="l">chữ note bớt trên cả ${sum.tasks} bài: trung bình ${fmt(sum.savedPerTask)} chữ mỗi prompt, ${fmt(sum.savedPerChanged)} chữ mỗi bài bị đổi</div></div>
@@ -175,15 +175,21 @@ function sandbox(R) {
       ${sum.lost.length ? h`<p class="note-bad">Luật này làm ${sum.lost.length} bài mất note ngành của chính nó: ${sum.lost.join(', ')}. Chưa nên chép sang harness: thử thêm từ khóa cho ngành đó, hoặc hạ ngưỡng.</p>`
         : h`<p class="small ok-line">Không bài nào mất note ngành của chính nó.</p>`}
       ${changed.length ? h`<div style="overflow-x:auto"><table class="tbl"><tr><th>Bài</th><th>Ngành của bài</th><th>Đang đẩy (từ khớp)</th><th>Theo luật thử</th><th class="num">Chữ bớt</th><th>Note ngành của bài</th></tr>
-        ${changed.map((r) => h`<tr class="${r.baseOk && !r.simOk ? 'drop' : ''}"><td><a class="mono" href="#/agent?tab=bai&task=${r.task}">${r.task}</a></td><td>${DISC[r.disc]}</td><td class="small">${picks(r.basePicked, r.baseHits)}</td><td class="small">${picks(r.simPicked, r.simHits)}</td>
+        ${changed.map((r) => h`<tr class="${r.baseOk && !r.simOk ? 'row-drop' : ''}"><td><a class="mono" href="#/agent?tab=bai&task=${r.task}">${r.task}</a></td><td>${DISC[r.disc]}</td><td class="small">${picks(r.basePicked, r.baseHits)}</td><td class="small">${picks(r.simPicked, r.simHits)}</td>
           <td class="num">${fmt(r.baseWords - r.simWords)}</td><td>${r.simOk ? h`<span class="tag-ok">giữ</span>` : h`<span class="tag-bad">mất</span>`}</td></tr>`)}</table></div>` : h`<p class="small muted">Luật này không đổi bài nào.</p>`}
       <div class="row"><button class="btn" data-act="sim-copy" ${s.stale ? 'disabled' : ''}>Chép đoạn cấu hình sang harness.py</button><span class="small muted">${s.stale ? 'Tính lại trước khi chép.' : 'Phương dán vào agy-harness/harness.py thay hàm pick_skills, rồi chép lại luật sang ple-workspace/server.mjs (routeFor).'}</span></div>` : ''}
   </section>`;
 }
 const stale = () => { simState().stale = true; render(); };
-changes['sim-ratio'] = (el) => { simState().ratio = Math.min(100, Math.max(0, Number(el.value) || 0)); stale(); };
-changes['sim-min'] = (el) => { simState().minHits = Math.min(50, Math.max(0, Math.round(Number(el.value) || 0))); stale(); };
-changes['sim-limit'] = (el) => { simState().limit = Number(el.value) === 1 ? 1 : 2; stale(); };
+// Typing in the rule fields only marks the result old, in place: repainting here would swallow the click on "Tính lại".
+const staleInPlace = () => {
+  const s = simState(); s.stale = true;
+  const w = document.getElementById('sim-stale'); if (w && s.res) w.textContent = 'Đã đổi luật: bấm Tính lại để xem kết quả mới.';
+  const c = document.querySelector('[data-act="sim-copy"]'); if (c) c.disabled = true;
+};
+changes['sim-ratio'] = (el) => { simState().ratio = Math.min(100, Math.max(0, Number(el.value) || 0)); staleInPlace(); };
+changes['sim-min'] = (el) => { simState().minHits = Math.min(50, Math.max(0, Math.round(Number(el.value) || 0))); staleInPlace(); };
+changes['sim-limit'] = (el) => { simState().limit = Number(el.value) === 1 ? 1 : 2; staleInPlace(); };
 changes['sim-add-d'] = (el) => { simState().addDisc = el.value; };
 changes['sim-rm-d'] = (el) => { simState().rmDisc = el.value; render(); };
 actions['sim-run'] = () => runSim();

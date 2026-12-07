@@ -153,3 +153,28 @@ Số đo thật (phiên 2, máy chủ thử cổng 5183, bản kiến thức đa
   bài nào mất ngành. Đây là kết quả mô phỏng, chưa có lượt chạy nào kiểm điểm.
 - So `agy-local` với `agy-v3` (lượt mới nhất): 4 bài so được, trung bình 0,533 → 0,160; nhưng 3/4 bài có lượt lỗi harness
   ở một bên. Bỏ lượt lỗi harness thì còn 1 bài (`fire-test-validation-memo` 0,639 → 0,639).
+
+## 9. Sửa sau rà soát (2026-12-07 11:07, Châu bảo sửa hết)
+Kết quả đối chiếu danh sách lỗi Châu đưa (phần lớn đúng; kiểm bằng code và trình duyệt), và cách sửa:
+
+| Lỗi | Sửa |
+|---|---|
+| Hộp Gộp để lại `dlg.onchange` | `openDialog` xóa cả `onchange`, `oninput` |
+| Bài đã gộp in `undefined.md`; Bỏ gộp không ẩn ngay | Truyền `mergeInto`, `mergedIn`, `live` vào cột Vòng đời; tải lại thì chép vào bài đang mở |
+| Chép prompt gộp gọn bị cụt | Bài đang chờ gộp chọn được để chép prompt; trang note có nút "Chép prompt gộp gọn"; câu hướng dẫn sửa đúng thứ tự |
+| Thử định tuyến phải bấm 2 lần | Ô số chỉ đánh dấu "kết quả cũ" tại chỗ, không vẽ lại trang |
+| `num()` đọc `1,200` thành 1,2 | Đọc được dấu nghìn và dấu thập phân kiểu Việt và kiểu Mỹ; ô Lệch ghi số web đã đọc |
+| Số nhắc tên không đổi ngay; gửi trao đổi vẽ lại cả trang | Vẽ lại riêng thanh điều hướng; chỉ vẽ lại khung trao đổi |
+| So bộ chấm không sắp xếp; thiếu cột Log | Sắp xếp trước khi so; thêm cột Log |
+| Hộp Gộp dùng lưới 3 cột | Lưới 2 cột |
+| Hộp Duyệt thiếu nội dung | Bài học: Khi, Làm, Kiểm, Vì sao, Nguồn, bản tiếng Anh, so với bản trong harness; note: phần đổi so với bản đang dùng; tệp: thông tin và Use when; kiểm của máy, còn lỗi đỏ thì khóa Nhận |
+| Phiếu chỉ gắn bài học | Gắn được note và tài nguyên; gắn là phiếu sang Đang sửa |
+| Thiếu xóa, rút, từ chối | Rút về nháp, Rút lại để sửa, Xóa nháp (có xác nhận), Bỏ bản sửa, Từ chối chạy thử (bắt buộc lý do) |
+| Sửa bài học trong harness lọt khâu duyệt | Mở bản sửa, giữ bản cũ trong file tới khi duyệt xong (mục `live`) |
+| Bàn Châu thiếu Cần kỹ sư xem; dải 6 bước | Thêm khối; dải 6 bước thu gọn được thành một dòng |
+| Chặn kiểm ở máy chủ | `/api/status` và `/api/publish` chạy lại kiểm |
+| Thiếu tìm, lọc; sáng tối | Bài học: tìm, ngành, trạng thái, của tôi; Tài liệu: tìm, loại, người tải; nút Giao diện Theo máy, Sáng, Tối |
+
+Không sửa: `S.engEdit` giữ khi đổi "Xem như" (bảng đối chiếu là của lượt chạy, không của người).
+Chưa làm (cần quyết định hay việc của người khác): đưa lên mạng có đăng nhập; 4 sửa đổi harness của Phương; cầu nối
+máy chạy bài.

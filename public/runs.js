@@ -1,11 +1,12 @@
 // Lượt chạy (run room: what the agent did, which notes it used, its flags) and Phiếu lỗi (each flag gets one fixer).
 // Data: run_digest.py digests and results summaries through server.mjs. Never grader output.
 import { S, $, h, raw, api, toast, refresh, render, openDialog, DISC, PEOPLE, OWNER_OF, TSTATUS, JUDGE, who, when, ago, scoreHtml, taskOf, myTaskDiscs,
-  flagMeta, clsName, clsChip, verdictOf, ticketOfFlag, actions, changes, md, itemOf, st, later, commentsHtml, sendComment, insertMention } from './core.js';
+  flagMeta, clsName, clsChip, verdictOf, ticketOfFlag, actions, changes, md, itemOf, st, later, commentsHtml, sendComment, insertMention, allItems } from './core.js';
 
 const CLS_ORDER = ['ky_su', 'ha_tang', 'cong_cu', 'nhip', 'ket_thuc', 'code_agent'];
 const CLASS_OWNER = { ha_tang: 'hoc', cong_cu: 'phuong', nhip: 'phuong', ket_thuc: 'phuong', code_agent: 'phuong' };
 export const ownerFor = (cls, task) => CLASS_OWNER[cls] || OWNER_OF[taskOf(task)?.disc] || 'chau';
+const STATUS_LABEL = { nhap: 'nháp', dang_thu: 'đang thử', cho_duyet: 'chờ duyệt', da_duyet: 'đã duyệt', trong_harness: 'trong harness', tra_lai: 'bị trả lại' };
 const ENDED = { answered: 'Có câu trả lời', quota: 'Hết hạn mức', no_answer: 'Không có câu trả lời', stalled: 'Bị kẹt' };
 const clock = (t) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, '0')}`;
 const fmtN = (n) => (typeof n === 'number' ? n.toLocaleString('vi-VN') : '—');
@@ -75,7 +76,7 @@ function runDetail(trace, query) {
       <span>Vòng <b>${r.rounds.length}</b></span><span>Bước <b>${fmtN(r.tool_calls)}</b></span><span>Token <b>${fmtN(r.usage?.total_tokens)}</b></span><span>Kết thúc <b>${ENDED[r.ended] || r.ended}</b></span>
       <span>Điểm ${scoreHtml(c.score?.score, c.score?.valid !== false)}</span></div></div>
     <a class="btn" href="#/agent?task=${r.task}">Agent thấy gì ở bài này</a></div>
-  <div class="panes">
+  <div class="panes ${v.wide ? 'wide-mid' : ''}">
     <aside class="pane sticky"><div class="pane-h"><h3>Cờ lỗi · ${r.flags.length}</h3></div>
       ${r.flags.length ? h`<ul class="flist">${CLS_ORDER.filter((cl) => r.flags.some((x) => x.class === cl)).map((cl) => h`<li class="fgroup"><span class="cls ${cl}"></span>${clsName(cl)} → ${who(ownerFor(cl, r.task))}</li>
         ${r.flags.filter((x) => x.class === cl).map((x) => { const done = verdictOf(trace, x.key) || ticketOfFlag(trace, x.key); return h`<li><button class="fitem ${done ? 'rated' : ''}" data-act="run-flag" data-key="${x.key}" aria-current="${v.flag === x.key}">
@@ -84,7 +85,8 @@ function runDetail(trace, query) {
       <p class="detail small muted">✓ = đã chấm hoặc đã có phiếu.</p></aside>
     <section class="pane">${flag ? flagPanel(r, flag) : ''}
       <div class="tabs" role="tablist">${[['tl', `Dòng thời gian · ${r.timeline.length}`], ['nb', `Sổ tay agent · ${Object.keys(r.notebook || {}).length}`], ['fm', 'Tin nhắn cuối'], ['dc', `Đối chiếu kỹ sư · ${S.d.state.engChecks[trace]?.rows.length || 0}`], ['rd', `Vòng · ${r.rounds.length}`]]
-        .map(([k, l]) => h`<button role="tab" data-act="run-tab" data-tab="${k}" aria-selected="${v.tab === k}">${l}</button>`)}</div>
+        .map(([k, l]) => h`<button role="tab" data-act="run-tab" data-tab="${k}" aria-selected="${v.tab === k}">${l}</button>`)}
+        <button class="btn sm tab-act" data-act="run-wide" title="Ẩn hai cột bên để bảng rộng hơn">${v.wide ? 'Hiện 3 cột' : 'Mở rộng'}</button></div>
       <div class="tabbody">${v.tab === 'nb' ? notebook(r) : v.tab === 'dc' ? engCheck(r) : v.tab === 'fm' ? h`<div class="doc">${raw(md(r.final_message || 'Không có tin nhắn cuối.'))}</div>` : v.tab === 'rd' ? rounds(r) : timeline(r, flag)}</div></section>
     <aside class="pane sticky"><div class="pane-h"><h3>Kiến thức agent dùng</h3></div><div class="detail">
       <div class="stack" style="gap:4px"><span class="small"><b>Đẩy sẵn vào prompt · ${r.notes_pushed.length}</b></span><div class="row">${r.notes_pushed.map((n) => h`<a class="chip" href="#/skill/${n}">${n}</a>`)}</div></div>
@@ -145,10 +147,26 @@ function rounds(r) {
 }
 // ---------- Đối chiếu kỹ sư (#4): the engineer recomputes the agent's key numbers; a wrong row opens a ticket ----------
 // Catches the errors no flag can see: a confident wrong factor, formula or unit with no "assumption" in the log.
-const num = (x) => { const n = Number(String(x).trim().replace(/\s/g, '').replace(',', '.')); return String(x).trim() && Number.isFinite(n) ? n : null; };
+// Reads 120, 0,875, 1.5, 1.200, 1,200, 1 200, 1.234,5 and 1,234.5. With both marks, the last one is the decimal mark.
+// With one mark: used twice or more, or one mark followed by exactly 3 digits after 1-3 non-zero leading digits,
+// it is a thousands mark (1,200 and 1.200 are 1200); otherwise it is the decimal mark. The cell shows what was read.
+function num(x) {
+  let t = String(x).trim().replace(/\s/g, '');
+  if (!t) return null;
+  const c = t.includes(','); const d = t.includes('.');
+  if (c && d) { const dec = t.lastIndexOf(',') > t.lastIndexOf('.') ? ',' : '.'; t = t.split(dec === ',' ? '.' : ',').join('').replace(dec, '.'); }
+  else if (c || d) {
+    const parts = t.split(c ? ',' : '.');
+    t = parts.length > 2 || (parts[1].length === 3 && /^-?[1-9]\d{0,2}$/.test(parts[0])) ? parts.join('') : parts.join('.');
+  }
+  const n = Number(t);
+  return Number.isFinite(n) ? n : null;
+}
 const TOL = 1; // % difference the web still calls "đúng" when it suggests a result
 function gap(r) { const a = num(r.agent); const m = num(r.mine); if (a === null || m === null) return null; return m === 0 ? (a === 0 ? 0 : Infinity) : (Math.abs(a - m) / Math.abs(m)) * 100; }
 const gapText = (r) => { const g = gap(r); return g === null ? '' : g === Infinity ? 'khác 0' : `${g < 10 ? g.toFixed(1) : Math.round(g)}%`; };
+const vn = (n) => n.toLocaleString('vi-VN', { maximumFractionDigits: 6 });
+const gapCell = (r) => { const g = gapText(r); return g ? `${g} · đọc ${vn(num(r.agent))} / ${vn(num(r.mine))}` : ''; };
 const engRows = (trace) => (S.engEdit[trace] ||= structuredClone(S.d.state.engChecks[trace]?.rows || []));
 function actionCell(trace, r) {
   if (r.ok !== 'sai') return h`<span class="muted">—</span>`;
@@ -167,7 +185,7 @@ function engCheck(r) {
         <td><input data-inp="ec" data-row="${x.id}" data-f="agent" value="${x.agent}" inputmode="decimal" aria-label="Agent tính ra"></td>
         <td><input data-inp="ec" data-row="${x.id}" data-f="mine" value="${x.mine}" inputmode="decimal" aria-label="Kỹ sư tính"></td>
         <td><input data-inp="ec" data-row="${x.id}" data-f="unit" value="${x.unit}" placeholder="A" aria-label="Đơn vị" class="unit"></td>
-        <td class="num" data-gap="${x.id}">${gapText(x)}</td>
+        <td class="num small" data-gap="${x.id}">${gapCell(x)}</td>
         <td><select data-chg="ec-ok" data-row="${x.id}" aria-label="Kết quả" class="ok-${x.ok}">${Object.entries(ok).map(([k, l]) => h`<option value="${k}" ${k === x.ok ? 'selected' : ''}>${l}</option>`)}</select></td>
         <td><input data-inp="ec" data-row="${x.id}" data-f="note" value="${x.note}" placeholder="Vì sao sai, tính theo gì" aria-label="Ghi chú"></td>
         <td data-ecact="${x.id}">${actionCell(r.trace, x)}</td>
@@ -176,7 +194,7 @@ function engCheck(r) {
     <div class="row" style="margin-top:12px"><button class="btn" data-act="ec-add">Thêm dòng</button><span class="small muted" id="ec-state">${saved ? `Đã lưu lúc ${when(saved.updatedAt)} · ${who(saved.by)}` : 'Tự lưu khi gõ'}</span></div>`;
 }
 function refreshRowUi(trace, x) {
-  const g = document.querySelector(`[data-gap="${x.id}"]`); if (g) g.textContent = gapText(x);
+  const g = document.querySelector(`[data-gap="${x.id}"]`); if (g) g.textContent = gapCell(x);
   const sel = document.querySelector(`select[data-row="${x.id}"]`); if (sel) { sel.value = x.ok; sel.className = `ok-${x.ok}`; }
   const a = document.querySelector(`[data-ecact="${x.id}"]`); if (a) a.innerHTML = actionCell(trace, x).s;
 }
@@ -226,6 +244,7 @@ const curRun = () => S.runCache[S.runView.trace]?.run;
 
 actions['run-flag'] = (t) => { Object.assign(S.runView, { flag: t.dataset.key, tab: 'tl', round: '', kind: '', scroll: !!t.dataset.key }); render(); };
 actions['run-tab'] = (t) => { S.runView.tab = t.dataset.tab; render(); };
+actions['run-wide'] = () => { S.runView.wide = !S.runView.wide; render(); };
 actions['run-step'] = (t) => { const i = Number(t.dataset.i); S.runView.open = S.runView.open === i ? null : i; render(); };
 changes['runs-disc'] = (el) => { S.runsFilter.disc = el.value; render(); };
 changes['runs-mine'] = (el) => { S.runsFilter.mine = el.checked; render(); };
@@ -310,6 +329,7 @@ export function ticketDialog(id) {
   if (!tk) return toast(`Không có phiếu ${id}`, 'bad');
   const m = measure(tk);
   const links = (tk.links || []).map((k) => ({ k, x: itemOf(k.type, k.id) }));
+  const cands = allItems().filter((x) => !['da_gop'].includes(x.status) && !(tk.links || []).some((k) => k.type === x.type && k.id === x.id));
   $('#dlg').addEventListener('close', () => {
     S.ticketHash = null;
     if (/[?&]p=/.test(location.hash)) history.replaceState(null, '', location.hash.replace(/([?&])p=[^&]*&?/, '$1').replace(/[?&]$/, ''));
@@ -326,11 +346,13 @@ export function ticketDialog(id) {
     ${tk.note ? h`<p class="small"><b>Ghi chú:</b> ${tk.note}</p>` : ''}
     <div class="stack" style="gap:6px"><span class="small"><b>Gắn với · ${links.length}</b></span>
       ${links.length ? h`<div class="list-rows">${links.map(({ k, x }) => h`<a class="lrow" href="${x?.href || '#'}"><div>${x?.title || k.id}<div class="sub">${x?.kind || k.type}</div></div>${x ? st(x.status) : ''}</a>`)}</div>`
-        : h`<p class="small muted">Chưa gắn mục nào. Viết bài học từ phiếu, hoặc ghi cách sửa (code harness) rồi chuyển sang chờ đo.</p>`}</div>
+        : h`<p class="small muted">Chưa gắn mục nào. Viết bài học từ phiếu, gắn một note hay tài nguyên đang sửa, hoặc ghi cách sửa (code harness) rồi chuyển sang chờ đo.</p>`}
+      ${tk.status !== 'dong' && cands.length ? h`<div class="row"><select data-link aria-label="Mục để gắn vào phiếu">${cands.map((x) => h`<option value="${x.type}:${x.id}">${x.kind} · ${x.title} (${STATUS_LABEL[x.status] || x.status})</option>`)}</select><button class="btn sm" data-linkgo>Gắn vào phiếu</button></div>
+        <p class="small muted">Note chưa có bản nháp thì mở note và sửa trước (tự lưu thành bản nháp), rồi gắn ở đây.</p>` : ''}</div>
     ${tk.resolution ? h`<p class="small"><b>Kết quả:</b> ${tk.resolution}</p>` : ''}
     <label class="f">${tk.status === 'cho_do' || tk.status === 'dang_sua' ? 'Ghi kết quả hay cách đã sửa' : 'Ghi chú thêm'}<textarea rows="2" data-res placeholder="${tk.status === 'cho_do' ? 'Bắt buộc khi đóng: điểm có lên không, lỗi còn không' : 'Không bắt buộc'}">${tk.resolution || ''}</textarea></label>
     ${commentsHtml('ticket', tk.id)}`,
-  h`<span class="small tag-bad" data-msg></span>${tk.status !== 'dong' ? h`<a class="btn" href="#/bai-hoc/moi?ticket=${tk.id}" data-close>Viết bài học từ phiếu</a>` : ''}
+  h`<span class="small tag-bad" data-msg></span>${tk.status !== 'dong' ? h`<a class="btn" href="#/bai-hoc/moi?ticket=${tk.id}" data-close>Viết bài học từ phiếu</a><a class="btn" href="#/don?moi=1&ticket=${tk.id}" data-close>Tạo đơn sửa từ phiếu</a>` : ''}
     <button class="btn" data-own>Lưu người sửa</button>${next ? h`<button class="btn primary" data-next="${next[0]}">${next[1]}</button>` : ''}`);
   dlg.onclick = async (e) => {
     const b = e.target.closest('button, a'); if (!b) return;
@@ -340,6 +362,10 @@ export function ticketDialog(id) {
     const msg = dlg.querySelector('[data-msg]');
     const res = dlg.querySelector('[data-res]').value.trim();
     try {
+      if (b.matches('[data-linkgo]')) {
+        const [type, iid] = dlg.querySelector('[data-link]').value.split(/:(.*)/s);
+        await api('/api/ticket', { ticket: { id, link: { type, id: iid } } }); toast('Đã gắn vào phiếu'); await refresh(); ticketDialog(id); return;
+      }
       if (b.matches('[data-own]')) { await api('/api/ticket', { ticket: { id, owner: dlg.querySelector('[data-o]').value } }); toast('Đã lưu người sửa'); }
       else if (b.dataset.next) {
         if (b.dataset.next === 'dong' && !res) { msg.textContent = 'Ghi kết quả trước khi đóng phiếu.'; dlg.querySelector('[data-res]').focus(); return; }

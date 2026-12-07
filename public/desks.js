@@ -8,15 +8,24 @@ import { newTicketDialog, ownerFor } from './runs.js';
 
 const ORDER = { tra_lai: 0, dang_thu: 2, nhap: 3, cho_duyet: 4, da_duyet: 5 };
 const fmt = (n) => Number(n || 0).toLocaleString('vi-VN');
+// Turn raw markdown table/pipe excerpts into scannable plain text on the desk card.
+function cleanExcerpt(s) {
+  return String(s || '')
+    .replace(/\|/g, ' · ')
+    .replace(/[`*_#]/g, '')
+    .replace(/\s*·\s*(?:·\s*)+/g, ' · ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s·]+|[\s·]+$/g, '');
+}
 
 export function viewDesk() {
   const me = PEOPLE[S.as];
   const role = me.role;
   const head = header(me, role);
-  const cols = role === 'review' ? [reviewQueue(), myWork(), engTasks(), stuck(), coverageCard(), activity()]
+  const cols = role === 'review' ? [reviewQueue(), myWork(), stuck(), engReview(), engTasks(), coverageCard(), activity()]
     : role === 'harness' ? [myWork(), toolFlags(), routing(), harnessTodo(), myNotes(), activity()]
       : role === 'infra' ? [machineCard(), myWork(), infraFlags(), recentRuns(), testQueue(), myNotes(), activity()]
-        : [myWork(), engReview(), engTasks(), myNotes(), coverageCard(), activity()];
+        : [myWork(), coverageCard(), engReview(), engTasks(), myNotes(), activity()];
   return h`${head}${flowStrip()}<div class="desk">${mentionsCard()}${cols}</div>`;
 }
 function header(me, role) {
@@ -26,14 +35,18 @@ function header(me, role) {
     : role === 'harness' ? h`<a class="btn primary" href="#/agent?tab=ma-tran">Xem ma trận định tuyến</a>`
       : role === 'infra' ? h`<button class="btn primary" data-act="machine">Kiểm máy chạy bài</button>`
         : h`<a class="btn primary" href="#/bai-hoc/moi">Viết bài học</a>`;
-  const second = role === 'review' || role === 'eng' ? h`<a class="btn" href="#/luot">Xem lượt chạy</a>` : h`<a class="btn" href="#/phieu">Phiếu lỗi của tôi</a>`;
+  const second = role === 'review' || role === 'eng' ? h`<a class="btn" href="#/don">Đơn sửa</a>` : h`<a class="btn" href="#/don">Đơn sửa</a>`;
   return h`<div class="ph"><div><h1 tabindex="-1">Chào ${me.name}</h1><p>${me.line}. ${mineOpen ? `${mineOpen} việc đang mở.` : 'Không có việc nào đang mở.'}</p></div><div class="row">${second}${primary}</div></div>`;
 }
 // The shared loop, always visible: where errors come from and where knowledge goes.
 function flowStrip() {
-  return h`<section class="card how"><div class="how-i"><b>Vòng sửa lỗi của đội</b><span class="small muted">Mọi bài học, note, tài nguyên đi cùng một đường.</span></div>
-    <ol class="how-s how6"><li><b>Thấy lỗi</b><span>Cờ lỗi trong <a href="#/luot">Lượt chạy</a> thành phiếu.</span></li><li><b>Viết</b><span>Bài học, note hay tệp. Máy kiểm rò rỉ khi gõ.</span></li>
-    <li><b>Thử</b><span><a href="#/agent">Agent thấy gì</a>, hỏi thử, chạy thử.</span></li><li><b>Duyệt</b><span>Châu kiểm 5 điều, có bằng chứng thử.</span></li>
+  // Compact by choice (kept per browser): the loop stays visible as one line instead of being hidden.
+  if (localStorage.getItem('ws.flowMini') === '1') {
+    return h`<section class="card how-mini"><span><b>Vòng sửa lỗi:</b> Thấy lỗi → Tạo đơn sửa / Viết → Thử → Duyệt → Vào harness → Đo lại</span><button class="btn sm" data-act="flow-toggle">Hiện chi tiết</button></section>`;
+  }
+  return h`<section class="card how"><div class="how-i"><div class="how-head"><b>Vòng sửa lỗi của đội</b><button class="btn sm" data-act="flow-toggle">Thu gọn</button></div><span class="small muted">Mọi đơn sửa, bài học, tài nguyên đi cùng một đường.</span></div>
+    <ol class="how-s how6"><li><b>Thấy lỗi</b><span>Cờ lỗi trong <a href="#/luot">Lượt chạy</a> thành phiếu.</span></li><li><b>Tạo đơn</b><span>Sửa Note/Bài học tạo <a href="#/don">Đơn sửa</a> riêng, không đè nhau.</span></li>
+    <li><b>Thử</b><span><a href="#/agent">Agent thấy gì</a>, hỏi thử, chạy thử.</span></li><li><b>Duyệt</b><span>Châu xem Trước ↔ Sau, ghép an toàn.</span></li>
     <li><b>Vào harness</b><span>Xuất bản phiên bản kiến thức.</span></li><li><b>Đo lại</b><span><a href="#/do">So sánh phiên bản</a>; phiếu chờ đo, điểm lên thì đóng.</span></li></ol></section>`;
 }
 const myItems = () => allItems().filter((x) => x.by === S.as && !['trong_harness', 'da_gop'].includes(x.status) && !(x.type === 'lesson' && x.seed && x.by !== S.as));
@@ -55,7 +68,8 @@ function myWork() {
     ...items.filter((x) => x.status !== 'tra_lai').map(itemRow),
   ];
   return h`<section class="card stack"><h2>Việc của tôi · ${rows.length}</h2>
-    ${rows.length ? h`<div class="list-rows">${rows}</div>` : h`<div class="empty"><p>Không có việc nào. Mở <a href="#/luot">Lượt chạy</a> xem agent sai ở đâu, hoặc viết một bài học từ kinh nghiệm của bạn.</p></div>`}</section>`;
+    <div class="quick-bar"><a class="btn sm" href="#/bai-hoc/moi">+ Bài học</a><a class="btn sm" href="#/don?moi=1">+ Đơn sửa Note</a><a class="btn sm" href="#/tai-lieu">+ Tải tài liệu</a><a class="btn sm" href="#/luot">Xem lượt chạy</a></div>
+    ${rows.length ? h`<div class="list-rows">${rows}</div>` : h`<div class="empty"><p>Không có việc nào. Mở <a href="#/luot">Lượt chạy</a> xem agent sai ở đâu, hoặc tạo đơn sửa / viết bài học ở các nút trên.</p></div>`}</section>`;
 }
 function itemRow(x) {
   const n = testsOf(x.type, x.id).length;
@@ -69,8 +83,11 @@ function reviewQueue() {
   const approved = allItems().filter((x) => x.status === 'da_duyet').length;
   return h`<section class="card stack wide"><div class="row" style="justify-content:space-between"><h2>Chờ anh duyệt · ${list.length}</h2>
       <div class="row small">${reqs.length ? h`<a href="#/thu?tab=chay">${reqs.length} yêu cầu chạy thử chờ bật</a> · ` : ''}<a href="#/thu?tab=xuat-ban">${approved} mục đã duyệt chờ xuất bản (phiên bản ${S.d.state.published.version + 1})</a></div></div>
-    ${list.length ? h`<div class="list-rows">${list.map((x) => { const ev = testsOf(x.type, x.id); const harm = ev.some((t) => t.verdict === 'co_hai');
-      return h`<div class="lrow"><div><a href="${x.href}">${x.title}</a><div class="sub">${x.kind} · ${DISC[x.disc]} · ${who(x.by)} · ${ev.length} bằng chứng thử${ev.length ? `: ${[...new Set(ev.map((t) => `${t.kind === 'hoi_thu' ? 'hỏi thử' : t.kind === 'chay_thu' ? 'chạy thử' : 'agent thấy gì'} ${VERDICT[t.verdict] || ''}`.trim()))].join(', ')}` : ''}</div>
+    ${list.length ? h`<div class="list-rows">${list.map((x) => { const ev = testsOf(x.type, x.id); const harm = ev.some((t) => t.verdict === 'co_hai'); const pm = x.type === 'proposal' ? S.d.proposalMeta?.[x.id] : null;
+      return h`<div class="lrow"><div><div class="row"><a href="${x.href}">${x.title}</a>
+          ${pm?.mergeStatus === 'conflict' ? h`<span class="st tra_lai">Xung đột (${pm.conflicts})</span>` : pm?.autoMerged ? h`<span class="st da_duyet">Tự ghép sạch</span>` : ''}
+          ${pm?.otherCount ? h`<span class="chip">Cùng sửa với ${pm.otherCount} đơn khác</span>` : ''}</div>
+        <div class="sub">${x.kind} · ${DISC[x.disc]} · ${who(x.by)}${pm ? ` · +${pm.added}/-${pm.removed}` : ''} · ${ev.length} bằng chứng thử${ev.length ? `: ${[...new Set(ev.map((t) => `${t.kind === 'hoi_thu' ? 'hỏi thử' : t.kind === 'chay_thu' ? 'chạy thử' : 'agent thấy gì'} ${VERDICT[t.verdict] || ''}`.trim()))].join(', ')}` : ''}</div>
         ${harm ? h`<span class="small tag-bad">Có lần hỏi thử kết luận "có hại": đọc kỹ trước khi nhận.</span>` : ''}</div><button class="btn sm" data-flow="review:${x.type}:${x.id}">Duyệt</button></div>`; })}</div>`
       : h`<p class="empty">Không có mục nào chờ duyệt.</p>`}</section>`;
 }
@@ -123,7 +140,7 @@ function engReview() {
   return h`<section class="card stack wide"><div class="row" style="justify-content:space-between"><h2>Cần kỹ sư xem · ${left.length} chưa chấm</h2><span class="small muted">Giả định và lựa chọn tài liệu agent ghi lại. Chỉ người ngành biết đúng hay sai.</span></div>
     ${show.length ? h`<div class="list-rows">${show.map(({ r, f }) => { const v = verdictOf(r.trace, f.key); const tk = ticketOfFlag(r.trace, f.key);
       return h`<div class="judge"><div class="stack" style="gap:4px"><div class="row"><span class="chip mono">${f.id}</span><b>${f.title}</b><span class="small muted">${r.task}</span></div>
-        <p class="small clamp">${f.excerpt}</p><a class="small" href="#/luot/${r.trace}?f=${f.key}">Mở trong lượt chạy</a>${tk ? h` <a class="small" href="#/phieu?p=${tk.id}">· phiếu ${tk.id}</a>` : ''}</div>
+        <p class="small clamp">${cleanExcerpt(f.excerpt)}</p><a class="small" href="#/luot/${r.trace}?f=${f.key}">Mở trong lượt chạy</a>${tk ? h` <a class="small" href="#/phieu?p=${tk.id}">· phiếu ${tk.id}</a>` : ''}</div>
         <div class="seg seg3" role="group" aria-label="Chấm">${Object.entries(JUDGE).map(([k, l]) => h`<button data-act="desk-judge" data-trace="${r.trace}" data-key="${f.key}" data-v="${k}" aria-pressed="${v?.v === k}">${l}</button>`)}</div></div>`; })}</div>`
       : h`<p class="empty">Chưa có lượt nào có log cho bài ngành của bạn. Khi có, giả định của agent hiện ở đây để chấm.</p>`}</section>`;
 }
@@ -145,7 +162,7 @@ function myNotes() {
   const opened = (n) => S.d.runs.filter((r) => r.opened.includes(n) || r.pushed.includes(n)).length;
   return h`<section class="card stack"><h2>Note tôi giữ · ${notes.length}</h2>
     <p class="small muted">Chữ trên ngân sách, và số lượt có log mà agent nhận hay mở note đó (trên ${S.d.runs.length} lượt).</p>
-    <ul class="nlist" style="max-height:none;padding:0">${notes.map((n) => h`<li><a class="lrow flat" href="#/skill/${n.name}"><div><div class="mono small">${n.name}</div>${meter(n.words, n.limit)}</div><span class="small muted">${n.words}/${n.limit} · ${opened(n.name)} lượt</span></a></li>`)}</ul></section>`;
+    <ul class="nlist" style="max-height:360px;padding:0">${notes.map((n) => h`<li><a class="lrow flat" href="#/skill/${n.name}"><div><div class="mono small">${n.name}</div>${meter(n.words, n.limit)}</div><span class="small muted">${n.words}/${n.limit} · ${opened(n.name)} lượt</span></a></li>`)}</ul></section>`;
 }
 
 // ---------- Phương ----------
@@ -227,3 +244,4 @@ function testQueue() {
     <span class="small"><b>Ngân sách tài nguyên vào harness</b></span>
     <div class="row small"><span>${res.length}/${S.d.limits.resCount} tệp</span>${meter(res.length, S.d.limits.resCount)}<span>${mb.toFixed(2)}/${S.d.limits.resTotal / 1048576} MB</span>${meter(mb, S.d.limits.resTotal / 1048576)}</div></section>`;
 }
+actions['flow-toggle'] = () => { localStorage.setItem('ws.flowMini', localStorage.getItem('ws.flowMini') === '1' ? '0' : '1'); render(); };

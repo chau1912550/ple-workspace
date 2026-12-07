@@ -8,6 +8,7 @@ import { join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { execFile } from 'node:child_process';
+import { normalizeText, textHash, diffHunks, threeWayMerge, resolveBlocks, lessonSnapshot, lessonHash, mergeLessonFields, createWriteQueue } from './lib/merge3.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CONFIG = JSON.parse(await readFile(join(HERE, 'config.json'), 'utf8').catch(() => readFile(join(HERE, 'config.example.json'), 'utf8')));
@@ -15,11 +16,12 @@ const PROJECT = CONFIG.project;
 const SKILLS = join(PROJECT, 'skills');
 const BRIEFS = join(PROJECT, 'docs', 'tasks', '_briefs');
 const DIGESTS = CONFIG.digests || join(PROJECT, 'team-web', 'prototype', 'data');
-const DATA = join(HERE, '.data');
+const DATA = process.env.PLE_DATA_DIR || join(HERE, '.data');
 const FILES = join(DATA, 'files');
 const PUBLISHED = join(DATA, 'published');
 const STATE = join(DATA, 'state.json');
 const PORT = Number(process.env.PORT || CONFIG.port || 5181);
+const writeQueue = createWriteQueue();
 const MAX_UPLOAD = 4.5 * 1024 * 1024; // like a Vercel function body
 const RES_MAX_FILE = 1024 * 1024;
 const RES_MAX_TOTAL = 5 * 1024 * 1024;
@@ -155,11 +157,27 @@ async function stagedSkills(state, item) {
     const mine = item?.type === 'note' && item.id === name;
     if (STAGED.includes(d.status) || mine) map.set(name, { text: d.text, staged: d.status !== 'trong_harness' || mine, item: mine });
   }
+  // If inspecting a specific Proposal ("Đơn sửa"), overlay its merged content so "Agent thấy gì" tests it directly.
+  const prop = item?.type === 'proposal' ? (state.proposals || []).find((x) => x.id === item.id) : null;
+  if (prop?.targetType === 'note') {
+    const ev = await evaluateProposal(state, prop);
+    const txt = ev.merge.status === 'conflict' ? prop.afterText : ev.merge.merged;
+    map.set(prop.targetId, { text: txt, staged: true, item: true });
+  }
   for (const [d, name] of Object.entries(DISC_FILE)) {
-    const list = state.lessons.filter((l) => l.disc === d && lessonLine(l) && (STAGED.includes(l.status) || (item?.type === 'lesson' && item.id === l.id)));
+    const tried = state.lessons.filter((l) => l.disc === d && lessonLine(l) && (STAGED.includes(l.status) || (item?.type === 'lesson' && item.id === l.id)));
+    const kept = state.lessons.filter((l) => underEdit(l) && l.live.disc === d && !tried.includes(l)).map((l) => l.live);
+    let list = [...tried, ...kept];
+    let propHit = false;
+    if (prop?.targetType === 'lesson') {
+      const ev = await evaluateProposal(state, prop);
+      const cand = { ...(ev.merge.status === 'conflict' ? prop.afterFields : ev.merge.merged), id: prop.targetId };
+      list = list.filter((x) => x.id !== prop.targetId);
+      if (cand.disc === d && lessonLine(cand)) { list.push(cand); propHit = true; }
+    }
     if (!list.length) continue;
-    const isItem = item?.type === 'lesson' && list.some((l) => l.id === item.id);
-    map.set(`lessons-${name}`, { text: lessonsText(list, d), staged: list.some((l) => l.status !== 'trong_harness') || isItem, item: isItem, lessons: true, disc: d });
+    const isItem = (item?.type === 'lesson' && list.some((l) => l.id === item.id)) || propHit;
+    map.set(`lessons-${name}`, { text: lessonsText(list, d), staged: tried.some((l) => l.status !== 'trong_harness') || isItem, item: isItem, lessons: true, disc: d });
   }
   return map;
 }
@@ -240,10 +258,10 @@ async function listNotes(state) {
     const text = await readFile(join(SKILLS, f), 'utf8');
     const draft = state.drafts[name];
     const cur = draft?.text ?? text;
-    out.push({ name, ...noteInfo(name), ...header(cur), words: cur.split(/\s+/).filter(Boolean).length, draft: draft ? { by: draft.by, status: draft.status, at: draft.at, review: draft.review } : null });
+    out.push({ name, ...noteInfo(name), ...header(cur), words: cur.split(/\s+/).filter(Boolean).length, draft: draft ? { by: draft.by, status: draft.status, at: draft.at, review: draft.review, proposals: draft.proposals } : null });
   }
   for (const [name, d] of Object.entries(state.drafts)) {
-    if (!out.some((n) => n.name === name)) out.push({ name, ...noteInfo(name), ...header(d.text), words: d.text.split(/\s+/).filter(Boolean).length, draft: { by: d.by, status: d.status, at: d.at, review: d.review }, isNew: true });
+    if (!out.some((n) => n.name === name)) out.push({ name, ...noteInfo(name), ...header(d.text), words: d.text.split(/\s+/).filter(Boolean).length, draft: { by: d.by, status: d.status, at: d.at, review: d.review, proposals: d.proposals }, isNew: true });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -251,9 +269,25 @@ async function listNotes(state) {
 // ---------- lessons and resources ----------
 const lessonLine = (l) => String(l.en || '').trim().replace(/^[-*]\s*/, '');
 const LIVE = ['dang_thu', 'cho_duyet', 'da_duyet', 'trong_harness'];
+// A lesson in harness that someone edits keeps its published version in `live` until the edit is published:
+// the lessons file keeps carrying the old line, so the harness never loses a rule while it is under review.
+const LESSON_KEEP = ['disc', 'topic', 'tpl', 'khi', 'lam', 'kiem', 'visao', 'source', 'en'];
+const underEdit = (l) => !!l.live && !['trong_harness', 'da_gop'].includes(l.status);
+// The line a lesson puts in lessons-<disc>.md now (published file), as [disc, object with en] or null.
+function fileEntry(l) {
+  if (l.status === 'trong_harness') return [l.disc, l];
+  if (underEdit(l)) return [l.live.disc, l.live];
+  return null;
+}
+const lineWords = (l) => lessonLine(l).split(/\s+/).filter(Boolean).length;
 function lessonsWords(state, disc, except) {
-  return state.lessons.filter((l) => l.disc === disc && l.id !== except && LIVE.includes(l.status))
-    .reduce((s, l) => s + lessonLine(l).split(/\s+/).filter(Boolean).length, 0);
+  let n = 0;
+  for (const l of state.lessons) {
+    if (l.id === except) continue;
+    if (LIVE.includes(l.status) && l.disc === disc) n += lineWords(l);
+    else if (underEdit(l) && l.live.disc === disc) n += lineWords(l.live);
+  }
+  return n;
 }
 async function lessonCheck(state, l) {
   const issues = [];
@@ -310,7 +344,7 @@ function seed() {
   ] };
 }
 // Collections added by the redesign (docs/REDESIGN.md); older state files get them empty.
-const EXTRA = () => ({ tickets: [], verdicts: {}, tests: [], activity: [], harnessTodo: {}, versions: [], engChecks: {}, comments: [] });
+const EXTRA = () => ({ tickets: [], verdicts: {}, tests: [], activity: [], harnessTodo: {}, versions: [], engChecks: {}, comments: [], proposals: [] });
 async function load() {
   let s;
   try { s = JSON.parse(await readFile(STATE, 'utf8')); } catch { await mkdir(FILES, { recursive: true }); s = seed(); await save(s); }
@@ -384,8 +418,8 @@ async function coverage(state, notes) {
   for (const d of ['E', 'M', 'C', 'S']) {
     const discs = d === 'M' ? ['M', 'F'] : [d];
     const noteWords = notes.filter((n) => discs.includes(n.disc) && n.type !== 'lessons').reduce((s, n) => s + n.words, 0);
-    const lessons = state.lessons.filter((l) => discs.includes(l.disc) && ['da_duyet', 'trong_harness'].includes(l.status));
-    const lw = lessons.reduce((s, l) => s + lessonLine(l).split(/\s+/).filter(Boolean).length, 0);
+    const lessons = state.lessons.filter((l) => (discs.includes(l.disc) && ['da_duyet', 'trong_harness'].includes(l.status)) || (underEdit(l) && discs.includes(l.live.disc)));
+    const lw = lessons.reduce((s, l) => s + lineWords(['da_duyet', 'trong_harness'].includes(l.status) ? l : l.live), 0);
     const res = state.files.filter((f) => discs.includes(f.disc) && f.target === 'harness' && ['da_duyet', 'trong_harness'].includes(f.status));
     out[d] = { hidden: HIDDEN[d], words: noteWords + lw, perTask: Math.round((noteWords + lw) / HIDDEN[d]), lessons: lessons.length, resources: res.length };
   }
@@ -403,20 +437,22 @@ async function publish(state, by) {
   // What this version adds: the approved items. Tickets linked to them wait for a new run to be measured.
   const added = [
     ...state.lessons.filter((l) => l.status === 'da_duyet').map((l) => ({ type: 'lesson', id: l.id, title: l.topic || l.id })),
-    ...Object.entries(state.drafts).filter(([, d]) => d.status === 'da_duyet').map(([n]) => ({ type: 'note', id: n, title: `${n}.md` })),
+    ...Object.entries(state.drafts).filter(([, d]) => d.status === 'da_duyet' && !d.proposals?.length).map(([n]) => ({ type: 'note', id: n, title: `${n}.md` })),
     ...state.files.filter((f) => f.target === 'harness' && f.status === 'da_duyet').map((f) => ({ type: 'file', id: f.id, title: f.name })),
+    ...(state.proposals || []).filter((p) => p.status === 'da_duyet').map((p) => ({ type: 'proposal', id: p.id, title: `${p.id} · ${p.title}` })),
   ];
   for (const t of state.tickets) {
     if (t.status !== 'dong' && (t.links || []).some((k) => added.some((a) => a.type === k.type && a.id === k.id))) { t.status = 'cho_do'; t.version = version; t.updatedAt = new Date().toISOString(); }
   }
+  for (const p of (state.proposals || [])) if (p.status === 'da_duyet') { p.status = 'trong_harness'; p.publishedIn = version; }
   // Lessons merged into a note (#6) leave lessons-<ngành>.md in the version that publishes that note.
   const notesOut = Object.entries(state.drafts).filter(([, d]) => d.status === 'da_duyet').map(([n]) => n);
   const merged = state.lessons.filter((l) => l.mergeInto && notesOut.includes(l.mergeInto) && ['trong_harness', 'da_duyet'].includes(l.status));
   for (const l of merged) { l.status = 'da_gop'; l.mergedIn = version; }
   if (merged.length) log(state, by, `gộp ${merged.length} bài học vào ${[...new Set(merged.map((l) => l.mergeInto))].join(', ')} (phiên bản ${version})`, '#/bai-hoc');
-  for (const l of state.lessons) if (l.status === 'da_duyet') l.status = 'trong_harness';
+  for (const l of state.lessons) if (l.status === 'da_duyet') { l.status = 'trong_harness'; delete l.live; }
   for (const [d, name] of Object.entries(DISC_FILE)) {
-    const list = state.lessons.filter((l) => l.disc === d && l.status === 'trong_harness');
+    const list = state.lessons.map(fileEntry).filter((e) => e && e[0] === d).map((e) => e[1]);
     if (!list.length) continue;
     const text = lessonsText(list, d);
     await writeFile(join(dir, 'skills', `lessons-${name}.md`), text);
@@ -554,10 +590,94 @@ async function commentTarget(state, type, id) {
   if (type === 'ticket') return !!state.tickets.find((t) => t.id === id);
   if (type === 'lesson') return !!state.lessons.find((l) => l.id === id);
   if (type === 'file') return !!state.files.find((f) => f.id === id);
+  if (type === 'proposal') return !!(state.proposals || []).find((p) => p.id === id);
   if (type === 'note') return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) && (!!state.drafts[id] || !!(await stat(join(SKILLS, `${id}.md`)).catch(() => null)));
   return false;
 }
 const str = (v, n) => String(v ?? '').slice(0, n);
+
+// ---------- proposals ("Đơn sửa"): conflict-free change requests with 3-way merge ----------
+const ACTIVE_PROP = ['nhap', 'dang_thu', 'cho_duyet', 'tra_lai'];
+async function noteHeadText(state, name) {
+  const d = state.drafts[name];
+  if (d && ['da_duyet', 'trong_harness'].includes(d.status)) return normalizeText(d.text);
+  const disk = await readFile(join(SKILLS, `${name}.md`), 'utf8').catch(() => '');
+  return normalizeText(disk);
+}
+function lessonHeadObj(state, id) {
+  const l = state.lessons.find((x) => x.id === id);
+  return l ? lessonSnapshot(l) : null;
+}
+function proposalDisc(state, p) {
+  if (p.targetType === 'note') return noteInfo(p.targetId).disc;
+  return p.afterFields?.disc || state.lessons.find((x) => x.id === p.targetId)?.disc || 'G';
+}
+async function evaluateProposal(state, p) {
+  const otherOpen = (state.proposals || [])
+    .filter((x) => x.id !== p.id && x.targetType === p.targetType && x.targetId === p.targetId && ACTIVE_PROP.includes(x.status))
+    .map((x) => ({ id: x.id, by: x.by, title: x.title, status: x.status }));
+  if (p.targetType === 'note') {
+    const head = await noteHeadText(state, p.targetId);
+    const headHash = textHash(head);
+    const drifted = headHash !== p.baseHash;
+    const merge = threeWayMerge(p.baseText, head, p.afterText);
+    const origDiff = diffHunks(p.baseText, p.afterText, 2);
+    const effectiveText = merge.status === 'conflict' ? p.afterText : merge.merged;
+    const effectiveDiff = merge.status === 'conflict' ? null : diffHunks(head, merge.merged, 2);
+    const check = await noteCheck(p.targetId, effectiveText);
+    return { drifted, headHash, headText: head, merge, origDiff, effectiveDiff, check, otherOpen, disc: proposalDisc(state, p) };
+  }
+  const headObj = lessonHeadObj(state, p.targetId);
+  const headHash = headObj ? lessonHash(headObj) : '';
+  const drifted = headHash !== p.baseHash;
+  const merge = headObj
+    ? mergeLessonFields(p.baseFields, headObj, p.afterFields)
+    : { status: 'conflict', autoMerged: false, merged: p.afterFields, conflicts: [{ field: 'lesson', base: '', current: '(bài học đã bị xóa)', proposed: '' }] };
+  const changedFields = Object.keys(p.afterFields || {}).filter((k) => JSON.stringify(p.baseFields?.[k]) !== JSON.stringify(p.afterFields?.[k]))
+    .map((k) => ({ field: k, before: p.baseFields?.[k] ?? '', after: p.afterFields?.[k] ?? '' }));
+  const effectiveFields = merge.status === 'conflict' ? p.afterFields : merge.merged;
+  const effectiveChanges = headObj
+    ? Object.keys(effectiveFields || {}).filter((k) => JSON.stringify(headObj[k]) !== JSON.stringify(effectiveFields[k]))
+      .map((k) => ({ field: k, before: headObj[k] ?? '', after: effectiveFields[k] ?? '' }))
+    : changedFields;
+  const check = await lessonCheck(state, { ...(headObj || {}), ...effectiveFields, id: p.targetId });
+  return { drifted, headHash, headObj, merge, changedFields, effectiveChanges, check, otherOpen, disc: proposalDisc(state, p) };
+}
+async function proposalMetaAll(state) {
+  const out = {};
+  for (const p of (state.proposals || [])) {
+    if (ACTIVE_PROP.includes(p.status)) {
+      const ev = await evaluateProposal(state, p);
+      out[p.id] = {
+        disc: ev.disc,
+        drifted: ev.drifted,
+        mergeStatus: ev.merge.status,
+        autoMerged: ev.merge.autoMerged,
+        conflicts: ev.merge.conflicts.length,
+        added: p.targetType === 'note' ? (ev.effectiveDiff?.added ?? ev.origDiff.added) : ev.effectiveChanges.length,
+        removed: p.targetType === 'note' ? (ev.effectiveDiff?.removed ?? ev.origDiff.removed) : 0,
+        otherCount: ev.otherOpen.length,
+        otherOpen: ev.otherOpen,
+        redCount: ev.check.issues.filter((i) => i.level === 'bad').length,
+      };
+    } else {
+      const d = p.targetType === 'note' ? diffHunks(p.baseText, p.appliedText ?? p.afterText, 0) : null;
+      out[p.id] = {
+        disc: proposalDisc(state, p),
+        drifted: false,
+        mergeStatus: 'clean',
+        autoMerged: !!p.autoMerged,
+        conflicts: 0,
+        added: d ? d.added : 0,
+        removed: d ? d.removed : 0,
+        otherCount: 0,
+        otherOpen: [],
+        redCount: 0,
+      };
+    }
+  }
+  return out;
+}
 
 // ---------- run machine status (Học): only when asked, read-only (tools/queue_alive.sh) ----------
 function machine() {
@@ -583,16 +703,36 @@ async function body(req, max = 7 * 1024 * 1024) {
   for await (const c of req) { n += c.length; if (n > max) throw Object.assign(new Error('Quá cỡ: tối đa khoảng 4,5 MB mỗi lần gửi'), { code: 413 }); chunks.push(c); }
   return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
 }
-const find = (state, type, id) => (type === 'lesson' ? state.lessons.find((x) => x.id === id) : type === 'file' ? state.files.find((x) => x.id === id) : type === 'note' ? state.drafts[id] : null);
+const find = (state, type, id) => (type === 'lesson' ? state.lessons.find((x) => x.id === id)
+  : type === 'file' ? state.files.find((x) => x.id === id)
+    : type === 'proposal' ? (state.proposals || []).find((x) => x.id === id)
+      : type === 'note' ? state.drafts[id] : null);
 function titleOf(state, type, id) {
   if (type === 'ticket') return `phiếu ${id}`;
   const x = find(state, type, id);
+  if (type === 'proposal') return `đơn sửa ${id} (${x?.targetType === 'note' ? `${x.targetId}.md` : x?.targetId || ''})`;
   if (type === 'lesson') return `bài học "${x?.topic || id}"`;
   if (type === 'file') return `tệp ${x?.name || id}`;
   return `note ${id}.md`;
 }
-const hrefOf = (type, id) => (type === 'lesson' ? `#/bai-hoc/${id}` : type === 'file' ? `#/tai-lieu?f=${id}` : type === 'ticket' ? `#/phieu?p=${id}` : `#/skill/${id}`);
-const FLOW = { nhap: ['dang_thu'], tra_lai: ['dang_thu', 'nhap'], dang_thu: ['cho_duyet', 'nhap'], cho_duyet: ['da_duyet', 'tra_lai'], da_duyet: ['tra_lai'], trong_harness: [], da_gop: [] };
+const ownerOf = (item) => item?.by;
+async function redIssues(state, type, id) {
+  const item = find(state, type, id);
+  if (!item) return [];
+  let issues = [];
+  if (type === 'proposal') issues = (await evaluateProposal(state, item)).check.issues;
+  else if (type === 'lesson') issues = (await lessonCheck(state, item)).issues;
+  else if (type === 'note') issues = (await noteCheck(id, item.text || '')).issues;
+  else if (type === 'file') {
+    const content = TEXT_EXT.has(item.ext) ? await readFile(join(FILES, item.id), 'utf8').catch(() => '') : '';
+    issues = (await resourceCheck(state, item, content)).issues;
+  }
+  return issues.filter((i) => i.level === 'bad');
+}
+const hrefOf = (type, id) => (type === 'lesson' ? `#/bai-hoc/${id}` : type === 'file' ? `#/tai-lieu?f=${id}` : type === 'ticket' ? `#/phieu?p=${id}` : type === 'proposal' ? `#/don/${id}` : `#/skill/${id}`);
+const FLOW = { nhap: ['dang_thu'], tra_lai: ['dang_thu', 'nhap'], dang_thu: ['cho_duyet', 'nhap'], cho_duyet: ['da_duyet', 'tra_lai', 'nhap'], da_duyet: ['tra_lai'], trong_harness: [], da_gop: [] };
+const FLOW_PROPOSAL = { nhap: ['dang_thu'], tra_lai: ['dang_thu', 'nhap'], dang_thu: ['cho_duyet', 'nhap'], cho_duyet: ['da_duyet', 'tra_lai', 'nhap'], da_duyet: [], trong_harness: [] };
+const isToday = (iso) => new Date(iso).toDateString() === new Date().toDateString();
 
 createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
@@ -602,46 +742,62 @@ createServer(async (req, res) => {
       const [f, dir] = STATIC[path];
       return send(res, 200, await readFile(join(dir, f)), MIME[extname(f)]);
     }
-    const state = await load();
-    if (path === '/api/state') {
-      const notes = await listNotes(state);
-      const all = await scores();
-      return send(res, 200, { state: { ...state, drafts: undefined }, notes, coverage: await coverage(state, notes),
-        tasks: (await briefs()).tasks, runs: await runsNotes(all), scores: all, flagCatalog: await flagCatalog(),
-        limits: { lesson: LESSON_BUDGET, resFile: RES_MAX_FILE, resTotal: RES_MAX_TOTAL, resCount: RES_MAX_COUNT, upload: MAX_UPLOAD, testsPerDay: 2 } });
-    }
-    const rm = path.match(/^\/api\/run\/([\w-]+)$/);
-    if (rm && req.method === 'GET') {
-      const f = (await readdir(DIGESTS).catch(() => [])).find((x) => x === `${rm[1]}.json`);
-      if (!f) return send(res, 404, { error: 'Không có bản tóm tắt log này' });
-      const d = await readDigest(f);
-      const m = matchScore(await scores(), d.task, d.started);
-      return send(res, 200, { run: { ...d, opened: openedNotes(d) }, score: m || null, catalog: await flagCatalog() });
-    }
-    if (path === '/api/route' && req.method === 'GET') {
-      const q = url.searchParams;
-      const item = q.get('type') && q.get('id') ? { type: q.get('type'), id: q.get('id') } : null;
-      const r = await routeFor(state, q.get('task'), item, !!state.harnessTodo[1]?.done);
-      return r ? send(res, 200, { route: r, lessonsPushed: !!state.harnessTodo[1]?.done }) : send(res, 404, { error: 'Không có bài này' });
-    }
-    if (path === '/api/routes' && req.method === 'GET') {
-      const notes = await listNotes(state);
-      return send(res, 200, await routesAll(state, notes, await runsNotes(await scores())));
-    }
-    const nm = path.match(/^\/api\/note\/([a-z0-9-]+)$/);
-    if (nm) {
-      const current = await readFile(join(SKILLS, `${nm[1]}.md`), 'utf8').catch(() => '');
-      return send(res, 200, { current, text: state.drafts[nm[1]]?.text ?? current, draft: state.drafts[nm[1]] || null });
-    }
-    const fm = path.match(/^\/api\/file\/([\w-]+)$/);
-    if (fm && req.method === 'GET') {
-      const f = state.files.find((x) => x.id === fm[1]);
-      if (!f) return send(res, 404, { error: 'không có tệp' });
-      return send(res, 200, await readFile(join(FILES, f.id)), MIME[`.${f.ext}`] || 'application/octet-stream');
+    if (req.method === 'GET') {
+      const state = await load();
+      if (path === '/api/state') {
+        const notes = await listNotes(state);
+        const all = await scores();
+        const proposalMeta = await proposalMetaAll(state);
+        const proposals = (state.proposals || []).map(({ baseText, afterText, appliedText, ...rest }) => rest);
+        return send(res, 200, { state: { ...state, drafts: undefined, proposals }, proposalMeta, notes, coverage: await coverage(state, notes),
+          tasks: (await briefs()).tasks, runs: await runsNotes(all), scores: all, flagCatalog: await flagCatalog(),
+          limits: { lesson: LESSON_BUDGET, resFile: RES_MAX_FILE, resTotal: RES_MAX_TOTAL, resCount: RES_MAX_COUNT, upload: MAX_UPLOAD, testsPerDay: 2 } });
+      }
+      const pm = path.match(/^\/api\/proposal\/([\w-]+)$/);
+      if (pm) {
+        const p = (state.proposals || []).find((x) => x.id === pm[1]);
+        if (!p) return send(res, 404, { error: 'Không có đơn sửa này' });
+        return send(res, 200, { proposal: p, eval: await evaluateProposal(state, p) });
+      }
+      const rm = path.match(/^\/api\/run\/([\w-]+)$/);
+      if (rm) {
+        const f = (await readdir(DIGESTS).catch(() => [])).find((x) => x === `${rm[1]}.json`);
+        if (!f) return send(res, 404, { error: 'Không có bản tóm tắt log này' });
+        const d = await readDigest(f);
+        const m = matchScore(await scores(), d.task, d.started);
+        return send(res, 200, { run: { ...d, opened: openedNotes(d) }, score: m || null, catalog: await flagCatalog() });
+      }
+      if (path === '/api/route') {
+        const q = url.searchParams;
+        const item = q.get('type') && q.get('id') ? { type: q.get('type'), id: q.get('id') } : null;
+        const r = await routeFor(state, q.get('task'), item, !!state.harnessTodo[1]?.done);
+        return r ? send(res, 200, { route: r, lessonsPushed: !!state.harnessTodo[1]?.done }) : send(res, 404, { error: 'Không có bài này' });
+      }
+      if (path === '/api/routes') {
+        const notes = await listNotes(state);
+        return send(res, 200, await routesAll(state, notes, await runsNotes(await scores())));
+      }
+      const nm = path.match(/^\/api\/note\/([a-z0-9-]+)$/);
+      if (nm) {
+        const current = await readFile(join(SKILLS, `${nm[1]}.md`), 'utf8').catch(() => '');
+        const head = await noteHeadText(state, nm[1]);
+        const openProposals = (state.proposals || []).filter((x) => x.targetType === 'note' && x.targetId === nm[1] && ACTIVE_PROP.includes(x.status))
+          .map(({ id, by, title, status, updatedAt }) => ({ id, by, title, status, updatedAt }));
+        return send(res, 200, { current, head, text: state.drafts[nm[1]]?.text ?? current, draft: state.drafts[nm[1]] || null, openProposals });
+      }
+      const fm = path.match(/^\/api\/file\/([\w-]+)$/);
+      if (fm) {
+        const f = state.files.find((x) => x.id === fm[1]);
+        if (!f) return send(res, 404, { error: 'không có tệp' });
+        return send(res, 200, await readFile(join(FILES, f.id)), MIME[`.${f.ext}`] || 'application/octet-stream');
+      }
+      return send(res, 404, { error: 'không có' });
     }
     if (req.method !== 'POST') return send(res, 404, { error: 'không có' });
     const b = await body(req);
+    // Read-only POST endpoints (no state mutation, do not block the write queue).
     if (path === '/api/check') {
+      const state = await load();
       if (b.kind === 'note') return send(res, 200, await noteCheck(b.name, b.text || ''));
       if (b.kind === 'lesson') return send(res, 200, await lessonCheck(state, b.lesson || {}));
       if (b.kind === 'file') {
@@ -650,11 +806,129 @@ createServer(async (req, res) => {
         return send(res, 200, await resourceCheck(state, { ...f, ...(b.meta || {}) }, content));
       }
     }
+    if (path === '/api/similar') {
+      const state = await load();
+      return send(res, 200, { similar: await similar(state, String(b.text || '').slice(0, 20000), b.self || null) });
+    }
+    if (path === '/api/routes-sim') {
+      const state = await load();
+      return send(res, 200, await simulateRoutes(state, b));
+    }
+    if (path === '/api/machine') {
+      return send(res, 200, { machine: await machine() });
+    }
+    // Every state-mutating request runs sequentially through writeQueue so concurrent edits never clobber state.json.
+    return await writeQueue(async () => {
+    const state = await load();
+    if (path === '/api/proposal') {
+      const now = new Date().toISOString();
+      let row = b.id && (state.proposals || []).find((x) => x.id === b.id);
+      if (!row) {
+        const targetType = b.targetType;
+        if (!['note', 'lesson'].includes(targetType)) return send(res, 400, { error: 'Đơn sửa chỉ hỗ trợ Note hoặc Bài học' });
+        const targetId = String(b.targetId || '').trim();
+        let baseText = ''; let afterText = ''; let baseFields = null; let afterFields = null; let baseHash = ''; let isNew = false;
+        if (targetType === 'note') {
+          if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(targetId) || targetId.startsWith('lessons-')) return send(res, 400, { error: 'Tên note không hợp lệ' });
+          const head = await noteHeadText(state, targetId);
+          isNew = !head && !(await stat(join(SKILLS, `${targetId}.md`)).catch(() => null)) && !state.drafts[targetId];
+          baseText = head;
+          baseHash = textHash(baseText);
+          afterText = b.afterText !== undefined ? normalizeText(b.afterText) : baseText;
+        } else {
+          const l = state.lessons.find((x) => x.id === targetId);
+          if (!l) return send(res, 404, { error: 'Không có bài học này' });
+          if (l.status === 'da_gop') return send(res, 409, { error: 'Bài học đã gộp vào note: hãy tạo đơn sửa cho note đó' });
+          if (l.mergeInto) return send(res, 409, { error: `Bài học đang chờ gộp vào ${l.mergeInto}.md: bỏ gộp trước khi sửa` });
+          baseFields = lessonSnapshot(l);
+          baseHash = lessonHash(baseFields);
+          afterFields = b.afterFields ? lessonSnapshot({ ...baseFields, ...b.afterFields }) : structuredClone(baseFields);
+        }
+        const title = str(b.title || (targetType === 'note' ? `Sửa ${targetId}.md` : `Sửa bài học ${targetId}`), 160).trim() || `Đơn sửa ${targetId}`;
+        row = { id: nextId(state, 'D'), targetType, targetId, isNew, by: b.by, title, reason: str(b.reason || '', 1200), ticket: str(b.ticket || '', 40),
+          baseVersion: state.published.version, baseHash, ...(targetType === 'note' ? { baseText, afterText } : { baseFields, afterFields }),
+          status: 'nhap', at: now, updatedAt: now };
+        state.proposals.unshift(row);
+        const tk = row.ticket && state.tickets.find((t) => t.id === row.ticket);
+        if (tk) {
+          tk.links = [...(tk.links || []), { type: 'proposal', id: row.id }];
+          if (tk.status === 'mo') tk.status = 'dang_sua';
+          tk.updatedAt = now;
+        }
+        log(state, b.by, `tạo đơn sửa ${row.id} cho ${targetType === 'note' ? `${targetId}.md` : targetId}: ${title}`, `#/don/${row.id}`);
+        await save(state);
+        return send(res, 200, { proposal: row, eval: await evaluateProposal(state, row) });
+      }
+      if (row.by !== b.by && b.by !== 'chau') return send(res, 403, { error: 'Chỉ người tạo đơn (hay Châu) sửa được đơn này' });
+      if (['cho_duyet', 'da_duyet', 'trong_harness'].includes(row.status)) return send(res, 409, { error: 'Đơn sửa đang khóa (chờ duyệt hoặc đã duyệt): rút lại trước khi sửa' });
+      if (b.title !== undefined) row.title = str(b.title, 160).trim() || row.title;
+      if (b.reason !== undefined) row.reason = str(b.reason, 1200);
+      let contentChanged = false;
+      if (row.targetType === 'note' && b.afterText !== undefined) {
+        const next = normalizeText(b.afterText);
+        if (next !== row.afterText) { row.afterText = next; contentChanged = true; }
+      } else if (row.targetType === 'lesson' && b.afterFields) {
+        const next = lessonSnapshot({ ...row.afterFields, ...b.afterFields });
+        if (JSON.stringify(next) !== JSON.stringify(row.afterFields)) { row.afterFields = next; contentChanged = true; }
+      }
+      row.updatedAt = now;
+      if (contentChanged) row.contentUpdatedAt = now;
+      await save(state);
+      return send(res, 200, { proposal: row, eval: await evaluateProposal(state, row) });
+    }
+    if (path === '/api/proposal-rebase') {
+      const row = (state.proposals || []).find((x) => x.id === b.id);
+      if (!row) return send(res, 404, { error: 'Không có đơn sửa này' });
+      const can = b.by === 'chau' || (row.by === b.by && !['cho_duyet', 'da_duyet', 'trong_harness'].includes(row.status));
+      if (!can) return send(res, 403, { error: 'Bạn không có quyền cập nhật xung đột cho đơn này' });
+      if (['da_duyet', 'trong_harness'].includes(row.status)) return send(res, 409, { error: 'Đơn đã duyệt rồi' });
+      const ev = await evaluateProposal(state, row);
+      const now = new Date().toISOString();
+      if (row.targetType === 'note') {
+        let nextText;
+        if (typeof b.resolvedText === 'string') nextText = normalizeText(b.resolvedText);
+        else if (ev.merge.status === 'conflict') {
+          try { nextText = resolveBlocks(ev.merge.blocks, b.choices || {}); } catch (err) { return send(res, 400, { error: err.message }); }
+        } else nextText = ev.merge.merged;
+        row.baseText = ev.headText;
+        row.baseHash = ev.headHash;
+        row.afterText = nextText;
+      } else {
+        if (!ev.headObj) return send(res, 409, { error: 'Bài học gốc không còn tồn tại' });
+        let nextFields;
+        if (b.resolvedFields) nextFields = lessonSnapshot({ ...ev.headObj, ...b.resolvedFields });
+        else if (ev.merge.status === 'conflict') {
+          nextFields = structuredClone(ev.merge.merged);
+          for (const cf of ev.merge.conflicts) {
+            const pick = b.choices?.[cf.field];
+            if (pick === 'current') nextFields[cf.field] = structuredClone(cf.current);
+            else if (pick === 'proposed') nextFields[cf.field] = structuredClone(cf.proposed);
+            else return send(res, 400, { error: `Chưa chọn cách xử lý xung đột ở mục ${cf.field}` });
+          }
+        } else nextFields = ev.merge.merged;
+        row.baseFields = ev.headObj;
+        row.baseHash = ev.headHash;
+        row.afterFields = nextFields;
+      }
+      row.updatedAt = now;
+      log(state, b.by, `cập nhật đơn sửa ${row.id} theo bản mới nhất${ev.merge.status === 'conflict' ? ' (đã giải quyết xung đột)' : ''}`, `#/don/${row.id}`);
+      await save(state);
+      return send(res, 200, { proposal: row, eval: await evaluateProposal(state, row) });
+    }
     if (path === '/api/lesson') {
       const l = b.lesson || {};
       const keep = ['disc', 'topic', 'tpl', 'khi', 'lam', 'kiem', 'visao', 'source', 'en'];
       let row = l.id && state.lessons.find((x) => x.id === l.id);
       const isNew = !row;
+      const changed = row && keep.some((k) => l[k] !== undefined && JSON.stringify(l[k]) !== JSON.stringify(row[k]));
+      if (row && changed && row.by !== b.by && b.by !== 'chau' && row.status !== 'trong_harness') return send(res, 403, { error: 'Chỉ người viết hay Châu sửa được bản nháp này' });
+      if (changed && ['cho_duyet', 'da_duyet', 'da_gop'].includes(row.status)) return send(res, 409, { error: 'Bài học đang khóa (chờ duyệt, đã duyệt hay đã gộp): không sửa được' });
+      if (changed && row.status === 'trong_harness') {
+        if (row.mergeInto) return send(res, 409, { error: `Bài học đang chờ gộp vào ${row.mergeInto}.md: bỏ gộp trước khi sửa` });
+        row.live = Object.fromEntries(LESSON_KEEP.map((k) => [k, structuredClone(row[k])]));
+        row.status = 'nhap';
+        log(state, b.by, `mở bản sửa của bài học "${row.topic || row.id}" (harness vẫn dùng bản cũ tới khi bản sửa được xuất bản)`, `#/bai-hoc/${row.id}`);
+      }
       if (!row) { row = { id: nextId(state, 'L'), by: b.by, at: new Date().toISOString(), status: 'nhap' }; state.lessons.unshift(row); }
       for (const k of keep) if (l[k] !== undefined) row[k] = l[k];
       row.updatedAt = new Date().toISOString();
@@ -689,13 +963,21 @@ createServer(async (req, res) => {
     }
     if (path === '/api/file-meta') {
       const f = state.files.find((x) => x.id === b.id);
+      if (!f) return send(res, 404, { error: 'Không có tệp này' });
+      if (f.by !== b.by && b.by !== 'chau') return send(res, 403, { error: 'Chỉ người tải hay Châu sửa được thông tin tệp' });
+      if (f.target === 'harness' && ['cho_duyet', 'da_duyet', 'trong_harness'].includes(f.status)) return send(res, 409, { error: 'Tệp đang chờ duyệt hoặc đã vào harness: không đổi thông tin được' });
       for (const k of ['disc', 'topic', 'kind', 'license', 'target', 'use', 'link']) if (b.meta?.[k] !== undefined) f[k] = b.meta[k];
       await save(state);
       return send(res, 200, { file: f });
     }
     if (path === '/api/draft') {
       if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(b.name || '')) return send(res, 400, { error: 'Tên note không hợp lệ' });
-      state.drafts[b.name] = { ...(state.drafts[b.name] || { status: 'nhap' }), text: String(b.text || ''), by: b.by, at: new Date().toISOString() };
+      const prev = state.drafts[b.name];
+      if (prev && ['cho_duyet', 'da_duyet'].includes(prev.status)) return send(res, 409, { error: 'Note đang chờ duyệt hoặc đã duyệt: hãy tạo Đơn sửa riêng để tránh ghi đè' });
+      if (prev && ['nhap', 'dang_thu', 'tra_lai'].includes(prev.status) && prev.by && prev.by !== b.by && b.by !== 'chau') {
+        return send(res, 409, { error: `${prev.by} đang giữ bản nháp note này: hãy bấm "Tạo đơn sửa" riêng để không đè bài nhau` });
+      }
+      state.drafts[b.name] = { ...(prev || { status: 'nhap' }), text: String(b.text || ''), by: prev?.by && prev.status !== 'trong_harness' ? prev.by : b.by, at: new Date().toISOString() };
       if (state.drafts[b.name].status === 'trong_harness') state.drafts[b.name].status = 'nhap';
       await save(state);
       return send(res, 200, { ok: true });
@@ -703,21 +985,66 @@ createServer(async (req, res) => {
     if (path === '/api/status') {
       const item = find(state, b.type, b.id);
       if (!item) return send(res, 404, { error: 'không có' });
-      if (!(FLOW[item.status] || []).includes(b.status)) return send(res, 409, { error: `Không chuyển được từ ${item.status} sang ${b.status}` });
+      const table = b.type === 'proposal' ? FLOW_PROPOSAL : FLOW;
+      if (!(table[item.status] || []).includes(b.status)) return send(res, 409, { error: `Không chuyển được từ ${item.status} sang ${b.status}` });
       if (['da_duyet', 'tra_lai'].includes(b.status) && b.by !== 'chau') return send(res, 403, { error: 'Chỉ Châu duyệt' });
+      if (['dang_thu', 'cho_duyet', 'nhap'].includes(b.status) && b.by !== ownerOf(item) && b.by !== 'chau') return send(res, 403, { error: 'Chỉ người viết (hay Châu) chuyển bước này' });
+      // For proposals, evaluate 3-way merge against current head before approving!
+      let propEval = null;
+      if (b.type === 'proposal' && ['dang_thu', 'cho_duyet', 'da_duyet'].includes(b.status)) {
+        propEval = await evaluateProposal(state, item);
+        if (b.status === 'da_duyet' && propEval.merge.status === 'conflict') {
+          return send(res, 409, { error: `Đơn ${item.id} đang xung đột (${propEval.merge.conflicts.length} chỗ) với bản vừa duyệt: giải quyết xung đột hoặc trả lại người viết trước` });
+        }
+        if (b.status === 'da_duyet' && propEval.merge.status === 'noop') {
+          return send(res, 409, { error: `Đơn ${item.id} không còn thay đổi nào so với bản hiện tại` });
+        }
+      }
+      // The checks run again here, not only while typing: a red issue blocks every step forward.
+      if (['dang_thu', 'cho_duyet', 'da_duyet'].includes(b.status)) {
+        const bad = propEval ? propEval.check.issues.filter((i) => i.level === 'bad') : await redIssues(state, b.type, b.id);
+        if (bad.length) return send(res, 409, { error: `Còn ${bad.length} lỗi đỏ ở phần Kiểm: ${bad[0].msg}` });
+      }
       // Check 5 of the review ("đã tự thử") must be provable: at least one test result on the item.
       if (b.status === 'cho_duyet' && !state.tests.some((t) => t.type === b.type && t.item === b.id)) {
         return send(res, 409, { error: 'Cần ít nhất một bằng chứng thử (Agent thấy gì, Hỏi thử đã dán kết quả, hoặc Chạy thử) trước khi gửi duyệt' });
       }
+      const now = new Date().toISOString();
+      if (b.type === 'proposal' && b.status === 'da_duyet') {
+        if (item.targetType === 'note') {
+          const prev = state.drafts[item.targetId];
+          state.drafts[item.targetId] = {
+            text: propEval.merge.merged,
+            status: 'da_duyet',
+            by: item.by,
+            at: now,
+            review: b.review ? { ...b.review, by: b.by, at: now } : prev?.review,
+            proposals: [...new Set([...(prev?.proposals || []), item.id])],
+          };
+          item.appliedText = propEval.merge.merged;
+        } else {
+          const l = state.lessons.find((x) => x.id === item.targetId);
+          if (!l) return send(res, 404, { error: 'Bài học gốc không còn tồn tại' });
+          if (l.status === 'trong_harness' && !l.live) l.live = lessonSnapshot(l);
+          Object.assign(l, propEval.merge.merged);
+          l.status = 'da_duyet';
+          l.updatedAt = now;
+          item.appliedFields = propEval.merge.merged;
+        }
+        item.appliedAt = now;
+        item.autoMerged = propEval.merge.autoMerged;
+      }
       item.status = b.status;
-      if (b.review) item.review = { ...b.review, by: b.by, at: new Date().toISOString() };
+      if (b.review) item.review = { ...b.review, by: b.by, at: now };
       const title = titleOf(state, b.type, b.id);
       const verb = { dang_thu: 'gửi thử', cho_duyet: 'gửi duyệt', da_duyet: 'nhận', tra_lai: 'trả lại', nhap: 'đưa về nháp' }[b.status] || b.status;
-      log(state, b.by, `${verb} ${title}`, hrefOf(b.type, b.id));
+      log(state, b.by, `${verb} ${title}${b.type === 'proposal' && b.status === 'da_duyet' && item.autoMerged ? ' (tự ghép 3 chiều)' : ''}`, hrefOf(b.type, b.id));
       await save(state);
-      return send(res, 200, { ok: true });
+      return send(res, 200, { ok: true, autoMerged: !!item.autoMerged });
     }
     if (path === '/api/request') {
+      const usedToday = state.requests.filter((r) => r.by === b.by && isToday(r.at) && r.status !== 'tu_choi').length;
+      if (b.by !== 'chau' && usedToday >= 2) return send(res, 429, { error: 'Hôm nay bạn đã gửi đủ 2 yêu cầu chạy thử (mức giới hạn chung của đội)' });
       const r = { id: nextId(state, 'R'), type: b.type, item: b.id, tasks: (b.tasks || []).slice(0, 2), by: b.by, at: new Date().toISOString(), status: 'cho_bat' };
       state.requests.unshift(r);
       log(state, b.by, `xin chạy thử ${r.tasks.join(', ')} cho ${titleOf(state, b.type, b.id)}`, '#/thu?tab=chay');
@@ -728,6 +1055,15 @@ createServer(async (req, res) => {
       if (b.by !== 'chau') return send(res, 403, { error: 'Chỉ Châu bật chạy thử' });
       const r = state.requests.find((x) => x.id === b.id);
       if (!r) return send(res, 404, { error: 'không có yêu cầu này' });
+      if (r.status !== 'cho_bat') return send(res, 409, { error: 'Yêu cầu này đã xử lý' });
+      if (b.decision === 'tu_choi') {
+        const reason = String(b.reason || '').trim().slice(0, 400);
+        if (!reason) return send(res, 400, { error: 'Ghi lý do từ chối' });
+        Object.assign(r, { status: 'tu_choi', reason, doneAt: new Date().toISOString() });
+        log(state, b.by, `từ chối chạy thử ${r.tasks.join(', ')} cho ${titleOf(state, r.type, r.item)}: ${reason}`, hrefOf(r.type, r.item));
+        await save(state);
+        return send(res, 200, { request: r });
+      }
       r.status = 'xong_mau';
       r.doneAt = new Date().toISOString();
       // Prototype: the result is the newest run of each task that has a digest (the real queue comes later).
@@ -757,7 +1093,12 @@ createServer(async (req, res) => {
       if (!['mo', 'dang_sua', 'cho_do', 'dong'].includes(row.status)) return send(res, 400, { error: 'Trạng thái phiếu không hợp lệ' });
       if (row.status === 'dong' && !String(row.resolution || '').trim()) return send(res, 400, { error: 'Ghi kết quả trước khi đóng phiếu' });
       row.owner ||= ownerFor(row.cls, row.disc);
-      if (t.link && !row.links.some((k) => k.type === t.link.type && k.id === t.link.id)) row.links.push({ type: t.link.type, id: t.link.id });
+      if (t.link && !row.links.some((k) => k.type === t.link.type && k.id === t.link.id)) {
+        if (!find(state, t.link.type, t.link.id)) return send(res, 404, { error: 'Không có mục để gắn' });
+        row.links.push({ type: t.link.type, id: t.link.id });
+        if (row.status === 'mo') row.status = 'dang_sua';
+        log(state, b.by, `gắn ${titleOf(state, t.link.type, t.link.id)} vào phiếu ${row.id}`, `#/phieu?p=${row.id}`);
+      }
       row.updatedAt = now;
       const label = { mo: 'mở', dang_sua: 'nhận sửa', cho_do: 'chuyển sang chờ đo', dong: 'đóng' }[row.status];
       if (isNew) log(state, b.by, `mở phiếu ${row.id} cho ${row.owner}: ${row.title}`, `#/phieu?p=${row.id}`);
@@ -787,9 +1128,6 @@ createServer(async (req, res) => {
       await save(state);
       return send(res, 200, { test: row });
     }
-    if (path === '/api/similar') {
-      return send(res, 200, { similar: await similar(state, String(b.text || '').slice(0, 20000), b.self || null) });
-    }
     if (path === '/api/harness-todo') {
       const n = Number(b.n);
       if (![1, 2, 3, 4].includes(n)) return send(res, 400, { error: 'Không có việc này' });
@@ -798,9 +1136,6 @@ createServer(async (req, res) => {
       log(state, b.by, `${b.done ? 'xong' : 'mở lại'} việc harness số ${n}`, '#/ban');
       await save(state);
       return send(res, 200, { harnessTodo: state.harnessTodo });
-    }
-    if (path === '/api/routes-sim') {
-      return send(res, 200, await simulateRoutes(state, b));
     }
     if (path === '/api/eng-check') {
       if (!/^[\w-]+$/.test(b.trace || '')) return send(res, 400, { error: 'Thiếu lượt chạy' });
@@ -836,7 +1171,7 @@ createServer(async (req, res) => {
     }
     if (path === '/api/merge' && b.cancel) {
       const list = state.lessons.filter((l) => (b.lessons || []).includes(l.id) && l.mergeInto && l.status !== 'da_gop' && (b.by === 'chau' || OWNER[l.disc] === b.by));
-      for (const l of list) { delete l.mergeInto; delete l.mergeAt; }
+      for (const l of list) { delete l.mergeInto; delete l.mergeAt; delete l.mergeProposal; }
       if (list.length) log(state, b.by, `bỏ gộp ${list.length} bài học`, '#/bai-hoc');
       await save(state);
       return send(res, 200, { lessons: list.map((l) => l.id) });
@@ -847,31 +1182,75 @@ createServer(async (req, res) => {
       if (b.by !== 'chau' && OWNER[disc] !== b.by) return send(res, 403, { error: 'Chỉ Châu hay người giữ ngành này gộp bài học' });
       const note = String(b.note || '');
       if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(note) || note.startsWith('lessons-')) return send(res, 400, { error: 'Chọn note đích' });
-      const current = await readFile(join(SKILLS, `${note}.md`), 'utf8').catch(() => null);
-      const d = state.drafts[note];
-      if (current === null && !d) return send(res, 404, { error: 'Không có note này' });
-      if (d && ['dang_thu', 'cho_duyet', 'da_duyet'].includes(d.status)) return send(res, 409, { error: `Note đích đang ${d.status === 'dang_thu' ? 'thử' : 'chờ duyệt'}: đợi xong vòng đó rồi gộp` });
+      const head = await noteHeadText(state, note);
+      if (!head && !state.drafts[note]) return send(res, 404, { error: 'Không có note này' });
       const list = state.lessons.filter((l) => (b.lessons || []).includes(l.id) && l.disc === disc && l.status === 'trong_harness' && !l.mergeInto && lessonLine(l));
       if (!list.length) return send(res, 400, { error: 'Chọn ít nhất một bài học đang trong harness' });
       const now = new Date().toISOString();
-      const base = String(d && d.status !== 'trong_harness' ? d.text : (current ?? d.text)).replace(/\s*$/, '');
+      const base = head.replace(/\s*$/, '');
       const section = `\n\n## Team lessons (merged ${now.slice(0, 10)})\n${list.map((l) => `- ${lessonLine(l)}`).join('\n')}\n`;
-      state.drafts[note] = { ...(d || {}), status: 'nhap', text: base + section, by: b.by, at: now, review: undefined };
-      for (const l of list) { l.mergeInto = note; l.mergeAt = now; }
-      log(state, b.by, `đưa ${list.length} bài học vào bản nháp ${note}.md để gộp`, `#/skill/${note}`);
+      // Create a conflict-free Proposal ("Đơn sửa") carrying the merged lessons instead of overwriting a shared draft.
+      const prop = { id: nextId(state, 'D'), targetType: 'note', targetId: note, isNew: false, by: b.by,
+        title: `Gộp ${list.length} bài học vào ${note}.md`, reason: `Gộp các bài học đã chạy ổn: ${list.map((l) => l.topic || l.id).join(', ')}`,
+        ticket: '', baseVersion: state.published.version, baseHash: textHash(head), baseText: head, afterText: base + section,
+        mergeLessons: list.map((l) => l.id), status: 'nhap', at: now, updatedAt: now };
+      state.proposals.unshift(prop);
+      for (const l of list) { l.mergeInto = note; l.mergeAt = now; l.mergeProposal = prop.id; }
+      log(state, b.by, `tạo đơn sửa ${prop.id} gộp ${list.length} bài học vào ${note}.md`, `#/don/${prop.id}`);
       await save(state);
-      return send(res, 200, { note, lessons: list.map((l) => l.id), words: nWords(base + section) });
+      return send(res, 200, { proposal: prop, note, lessons: list.map((l) => l.id), words: nWords(base + section) });
     }
-    if (path === '/api/machine') {
-      return send(res, 200, { machine: await machine() });
+    if (path === '/api/delete') {
+      const item = find(state, b.type, b.id);
+      if (!item) return send(res, 404, { error: 'Không có mục này' });
+      if (b.by !== ownerOf(item) && b.by !== 'chau') return send(res, 403, { error: 'Chỉ người viết hay Châu xóa được' });
+      const title = titleOf(state, b.type, b.id);
+      if (b.type === 'lesson' || b.type === 'note' || b.type === 'proposal') {
+        if (!['nhap', 'tra_lai'].includes(item.status)) return send(res, 409, { error: 'Chỉ xóa được mục đang Nháp hay Bị trả lại: rút về nháp trước' });
+      } else if (item.target === 'harness' && !['nhap', 'tra_lai'].includes(item.status)) {
+        return send(res, 409, { error: 'Tệp đang trong vòng thử, duyệt hay trong harness: không xóa được' });
+      }
+      if (b.type === 'file') {
+        const user = state.lessons.find((l) => l.source?.file === item.id);
+        if (user) return send(res, 409, { error: `Tệp đang là nguồn của bài học "${user.topic || user.id}": đổi nguồn trước` });
+      }
+      let reverted = false;
+      if (b.type === 'lesson' && item.live) {
+        // Dropping an edit brings back the version that is in harness.
+        Object.assign(item, item.live); delete item.live; item.status = 'trong_harness'; item.updatedAt = new Date().toISOString(); reverted = true;
+      } else if (b.type === 'lesson') state.lessons = state.lessons.filter((x) => x !== item);
+      else if (b.type === 'proposal') {
+        // Clear pending merge markers on any lessons attached to this deleted proposal.
+        for (const l of state.lessons) if (l.mergeProposal === item.id || (item.mergeLessons || []).includes(l.id)) {
+          if (l.status !== 'da_gop') { delete l.mergeInto; delete l.mergeAt; delete l.mergeProposal; }
+        }
+        state.proposals = state.proposals.filter((x) => x !== item);
+      } else if (b.type === 'note') {
+        delete state.drafts[b.id];
+        // Also clear orphan merge markers pointing to a deleted legacy note draft.
+        for (const l of state.lessons) if (l.mergeInto === b.id && !l.mergeProposal && l.status !== 'da_gop') { delete l.mergeInto; delete l.mergeAt; }
+      } else { state.files = state.files.filter((x) => x !== item); await rm(join(FILES, item.id), { force: true }); }
+      state.tests = state.tests.filter((t) => !(t.type === b.type && t.item === b.id));
+      state.requests = state.requests.filter((r) => !(r.type === b.type && r.item === b.id && r.status === 'cho_bat'));
+      if (!reverted) for (const t of state.tickets) t.links = (t.links || []).filter((k) => !(k.type === b.type && k.id === b.id));
+      log(state, b.by, reverted ? `bỏ bản sửa của ${title}, giữ bản trong harness` : `xóa ${title}`, reverted ? hrefOf(b.type, b.id) : '');
+      await save(state);
+      return send(res, 200, { deleted: !reverted, reverted });
     }
     if (path === '/api/publish') {
       if (b.by !== 'chau') return send(res, 403, { error: 'Chỉ Châu xuất bản' });
+      // Last gate before the harness: every approved item must still pass its checks (leaks, budget, format).
+      const out = [];
+      for (const l of state.lessons.filter((x) => x.status === 'da_duyet')) { const bad = await redIssues(state, 'lesson', l.id); if (bad.length) out.push(`bài học "${l.topic || l.id}": ${bad[0].msg}`); }
+      for (const [n, d] of Object.entries(state.drafts)) if (d.status === 'da_duyet') { const bad = await redIssues(state, 'note', n); if (bad.length) out.push(`${n}.md: ${bad[0].msg}`); }
+      for (const f of state.files.filter((x) => x.target === 'harness' && x.status === 'da_duyet')) { const bad = await redIssues(state, 'file', f.id); if (bad.length) out.push(`${f.name}: ${bad[0].msg}`); }
+      if (out.length) return send(res, 409, { error: `Chưa xuất bản: ${out.length} mục còn lỗi đỏ. ${out.slice(0, 3).join(' · ')}. Trả lại mục đó để sửa.` });
       const p = await publish(state, b.by);
       await save(state);
       return send(res, 200, { published: p });
     }
     return send(res, 404, { error: 'không có' });
+    });
   } catch (e) {
     return send(res, Number.isInteger(e.code) && e.code >= 400 && e.code < 500 ? e.code : 500, { error: e.message });
   }

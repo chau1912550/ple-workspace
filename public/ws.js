@@ -1,12 +1,13 @@
 // Knowledge workspace prototype (docs/WORKSPACE.md: 21 features on 5 pages). Talks to server.mjs only.
 // Every item (lesson, note, resource) shows the same lifecycle and the next action where the member works on it.
-import { S, $, h, raw, esc, toast, api, refresh, render as paintNow, setRender, copy, st, issuesHtml, meter, who, lessonTitle, hhmm, ago, today, openDialog, later, md, diff,
+import { S, $, h, raw, esc, toast, api, refresh, render as paintNow, setRender, copy, st, issuesHtml, meter, who, lessonTitle, hhmm, ago, today, openDialog, later, flushLater, md, diff,
   PEOPLE, DISC, STATUS, KIND, LICENSE, TARGET, TPL, CHECKS5, TEST_KIND, VERDICT, icon, allItems, itemOf, lifecycle, runInfo, nextStep, evidenceHtml, testsOf, similarHtml,
-  actions, changes, taskOf, scoreHtml, when, commentsHtml, unreadMentions, lessonLine, lessonsUsed, canMerge, OWNER_OF } from "./core.js";
+  actions, changes, taskOf, scoreHtml, when, commentsHtml, unreadMentions, lessonLine, lessonsUsed, canMerge, OWNER_OF, setNavPainter, hunksHtml, fieldDiffHtml } from "./core.js";
 import { viewCompare } from "./compare.js";
 import { viewDesk } from "./desks.js";
 import { viewRuns, viewTickets } from "./runs.js";
 import { viewAgent } from "./agent.js";
+import { viewProposals } from "./proposals.js";
 
 // ---------- zip, read in the browser without a library ----------
 async function readZip(file) {
@@ -69,9 +70,10 @@ function viewFiles(query) {
   const d = S.d; const m = S.meta;
   const keep = S.staged.filter((s) => s.keep);
   const harness = d.state.files.filter((f) => f.target === 'harness' && f.status !== 'tra_lai');
-  const rows = d.state.files.filter((f) => (!S.filter.disc || f.disc === S.filter.disc) && (!S.filter.target || f.target === S.filter.target));
+  const rows = fileRows();
   const open = new URLSearchParams(query).get('f');
-  if (open && !$('#dlg').open) setTimeout(() => fileDialog(open), 0);
+  if (open && S.fileHash !== location.hash) { S.fileHash = location.hash; setTimeout(() => fileDialog(open), 0); }
+  if (!open) S.fileHash = null;
   const needUse = m.target === 'harness' && keep.some((s) => !String(s.use || '').trim());
   return h`<div class="ph"><div><h1 tabindex="-1">Tài liệu</h1><p>Nguồn để viết bài học, và tài nguyên (bảng tra, script, mẫu) đi vào harness. Kéo cả một tệp .zip vào cũng được.</p></div></div>
   <section class="card stack">
@@ -94,30 +96,43 @@ function viewFiles(query) {
     </div>` : ''}
   </section>
   <section class="card stack" style="margin-top:16px">
-    <div class="row" style="justify-content:space-between"><h2>Kho tài liệu · ${rows.length}</h2>
-      <div class="row"><select data-filter="disc" aria-label="Lọc theo ngành"><option value="">Mọi ngành</option>${opt(DISC, S.filter.disc)}</select>
-      <select data-filter="target" aria-label="Lọc theo đích"><option value="">Mọi đích</option>${opt(TARGET, S.filter.target)}</select></div></div>
+    <div class="row" style="justify-content:space-between"><h2>Kho tài liệu · <span id="file-count">${rows.length}</span>/${d.state.files.length}</h2></div>
+    <div class="filters"><input type="search" data-ffilter value="${S.filter.q || ''}" placeholder="Tìm theo tên tệp hay chủ đề" aria-label="Tìm tài liệu">
+      <select data-filter="disc" aria-label="Lọc theo ngành"><option value="">Mọi ngành</option>${opt(DISC, S.filter.disc)}</select>
+      <select data-filter="kind" aria-label="Lọc theo loại"><option value="">Mọi loại</option>${opt(KIND, S.filter.kind)}</select>
+      <select data-filter="target" aria-label="Lọc theo đích"><option value="">Mọi đích</option>${opt(TARGET, S.filter.target)}</select>
+      <select data-filter="by" aria-label="Lọc theo người tải"><option value="">Mọi người</option>${opt(Object.fromEntries(Object.entries(PEOPLE).map(([k, p]) => [k, p.name])), S.filter.by)}</select></div>
     <div class="row small muted"><span>Tài nguyên vào harness: ${harness.length}/${d.limits.resCount} tệp</span>${meter(harness.length, d.limits.resCount)}
       <span>${(harness.reduce((s, f) => s + f.size, 0) / 1048576).toFixed(2)}/${d.limits.resTotal / 1048576} MB</span></div>
-    ${rows.length ? h`<div style="overflow-x:auto"><table class="tbl"><tr><th>Tệp</th><th>Ngành</th><th>Loại</th><th>Đích</th><th>Vòng đời</th><th>Người</th><th class="num">Cỡ</th></tr>
-      ${rows.map((f) => h`<tr class="click" data-file="${f.id}" tabindex="0"><td class="mono">${f.name}</td><td>${DISC[f.disc]}</td><td>${KIND[f.kind]}</td><td>${TARGET[f.target]}</td><td>${f.target === 'harness' ? st(f.status) : h`<span class="small muted">nguồn tham khảo</span>`}</td><td>${PEOPLE[f.by]?.name || f.by}</td><td class="num">${Math.max(1, Math.round(f.size / 1024))} KB</td></tr>`)}</table></div>`
-      : h`<p class="empty">Chưa có tài liệu. Kéo tệp hay .zip vào ô phía trên.</p>`}
+    <div id="file-table">${fileTable(rows)}</div>
   </section>`;
+}
+function fileRows() {
+  const f0 = S.filter; const q = String(f0.q || '').toLowerCase().trim();
+  return S.d.state.files.filter((f) => (!f0.disc || f.disc === f0.disc) && (!f0.target || f.target === f0.target) && (!f0.kind || f.kind === f0.kind)
+    && (!f0.by || f.by === f0.by) && (!q || `${f.name} ${f.topic || ''}`.toLowerCase().includes(q)));
+}
+function fileTable(rows) {
+  if (!S.d.state.files.length) return h`<p class="empty">Chưa có tài liệu. Kéo tệp hay .zip vào ô phía trên.</p>`;
+  if (!rows.length) return h`<p class="empty">Không có tệp nào khớp bộ lọc.</p>`;
+  return h`<div style="overflow-x:auto"><table class="tbl"><tr><th>Tệp</th><th>Ngành</th><th>Loại</th><th>Đích</th><th>Vòng đời</th><th>Người</th><th class="num">Cỡ</th></tr>
+      ${rows.map((f) => h`<tr class="click" data-file="${f.id}" tabindex="0"><td class="mono">${f.name}${f.topic ? h`<div class="small muted">${f.topic}</div>` : ''}</td><td>${DISC[f.disc]}</td><td>${KIND[f.kind]}</td><td>${TARGET[f.target]}</td><td>${f.target === 'harness' ? st(f.status) : h`<span class="small muted">nguồn tham khảo</span>`}</td><td>${PEOPLE[f.by]?.name || f.by}</td><td class="num">${Math.max(1, Math.round(f.size / 1024))} KB</td></tr>`)}</table></div>`;
 }
 async function upload() {
   const list = S.staged.filter((s) => s.keep);
   const msg = $('#up-msg');
   let ok = 0;
+  const failed = [];
   for (const [k, s] of list.entries()) {
     msg.textContent = `Đang tải ${k + 1}/${list.length}: ${s.name}`;
     try {
       const blob = await s.get();
       await api('/api/file', { name: s.name.split('/').pop(), data: await toB64(blob), meta: { ...S.meta, use: s.use || '', fromZip: s.fromZip || '' } });
       ok++;
-    } catch (e) { toast(`${s.name}: ${e.message}`, 'bad'); }
+    } catch (e) { failed.push(s); toast(`${s.name}: ${e.message}`, 'bad'); }
   }
-  S.staged = [];
-  toast(`Đã tải lên ${ok}/${list.length} tệp`);
+  S.staged = failed;
+  toast(failed.length ? `Đã tải ${ok}/${list.length} tệp · còn ${failed.length} tệp lỗi được giữ lại để thử lại` : `Đã tải lên ${ok}/${list.length} tệp`, failed.length ? 'bad' : 'ok');
   await refresh();
 }
 async function fileDialog(id) {
@@ -142,7 +157,8 @@ async function fileDialog(id) {
         ${f.target === 'harness' ? h`<label>Use when<input data-fm="use" value="${f.use}" placeholder="When a task needs …"></label>` : ''}
         <button class="btn" data-fsave>Lưu thông tin</button></div>
       ${f.target === 'harness' ? h`<div class="card stack"><b>Kiểm tệp vào harness</b>${issuesHtml(chk.issues)}</div><div class="card">${nextStep(x, bad)}</div>`
-        : h`<p class="small muted">Nguồn tham khảo: không vào harness. Dùng để viết bài học.</p><a class="btn primary" href="#/bai-hoc/moi?file=${f.id}">Viết bài học từ tệp này</a>`}
+        : h`<p class="small muted">Nguồn tham khảo: không vào harness. Dùng để viết bài học.</p><a class="btn primary" href="#/bai-hoc/moi?file=${f.id}">Viết bài học từ tệp này</a>
+          ${f.by === S.as || S.as === 'chau' ? h`<div class="row"><button class="btn sm" data-flow="del:file:${f.id}">Xóa tệp</button></div>` : ''}`}
     </div></div>`);
   dlg.onclick = async (e) => {
     const b = e.target.closest('button, a');
@@ -159,9 +175,11 @@ async function fileDialog(id) {
 function lessonForm() {
   const l = S.lesson; const t = TPL[l.tpl] || TPL.quy_trinh;
   const files = S.d.state.files;
-  const locked = ['cho_duyet', 'da_duyet', 'da_gop'].includes(l.status);
-  return h`<div class="pane-h"><h3>${l.id ? lessonTitle(l) : 'Bài học mới'}</h3><span class="small muted" id="save-state">${l.updatedAt ? `Đã lưu lúc ${hhmm(l.updatedAt)}` : 'Chưa lưu'}</span></div>
-  ${locked && l.status !== 'da_gop' ? h`<p class="note-info">Bài học đang ${STATUS[l.status].toLowerCase()}: tạm khóa sửa để Châu duyệt đúng bản đã gửi.</p>` : ''}
+  const locked = ['cho_duyet', 'da_duyet', 'da_gop'].includes(l.status) || (l.status === 'trong_harness' && !!l.mergeInto);
+  return h`<div class="pane-h"><h3>${l.id ? lessonTitle(l) : 'Bài học mới'}</h3><span class="small muted" id="save-state">${l.updatedAt ? `Đã lưu lúc ${hhmm(l.updatedAt)}` : l.id ? (STATUS[l.status] || 'Đã lưu') : 'Chưa lưu'}</span></div>
+  ${l.status === 'trong_harness' && !l.mergeInto ? h`<div class="note-info row" style="justify-content:space-between"><span>Bài học đang trong harness. Nên tạo <b>Đơn sửa</b> riêng để tránh đè bài người khác (xem rõ Trước ↔ Sau khi Châu duyệt).</span><button class="btn sm" type="button" data-act="prop-new" data-type="lesson" data-target="${l.id}">Tạo đơn sửa</button></div>` : ''}
+  ${l.live && !['trong_harness', 'da_gop'].includes(l.status) ? h`<div class="note-info stack" style="gap:4px"><b>Bản đang trong harness</b><span class="catline">- ${lessonLine(l.live)}</span><span class="small">Bỏ bản sửa ở cột Vòng đời để quay về bản này.</span></div>` : ''}
+  ${locked && ['cho_duyet', 'da_duyet'].includes(l.status) ? h`<p class="note-info">Bài học đang ${STATUS[l.status].toLowerCase()}: tạm khóa sửa để Châu duyệt đúng bản đã gửi.</p>` : ''}
   ${ticketBanner(l)}
   ${l.mergeInto ? h`<div class="note-info row" style="justify-content:space-between">${l.status === 'da_gop'
     ? h`<span>Đã gộp vào <a href="#/skill/${l.mergeInto}">${l.mergeInto}.md</a> ở phiên bản ${l.mergedIn}. Bài học giữ lại để tra cứu, không còn chiếm chữ trong file bài học.</span>`
@@ -214,7 +232,7 @@ async function lessonChecks() {
   const l = S.lesson;
   const sim = await api('/api/similar', { text: [l.en, l.khi, l.lam, l.kiem].join('\n'), self: l.id ? { type: 'lesson', id: l.id } : null }).catch(() => ({ similar: [] }));
   if (S.lesson !== l) return;
-  el.innerHTML = h`<div class="pane-h"><h3>Vòng đời</h3></div><div class="detail">${nextStep({ type: 'lesson', id: l.id, by: l.by || S.as, status: l.status, review: l.review, ticket: l.ticket }, bad)}</div>
+  el.innerHTML = h`<div class="pane-h"><h3>Vòng đời</h3></div><div class="detail">${nextStep({ type: 'lesson', id: l.id, by: l.by || S.as, status: l.status, review: l.review, ticket: l.ticket, mergeInto: l.mergeInto, mergedIn: l.mergedIn, live: l.live }, bad)}</div>
     <div class="pane-h"><h3>Kiểm</h3></div><div class="detail">${issuesHtml(c.issues)}
     <div class="stack" style="gap:4px"><span class="small"><b>${c.file}</b> · ${c.used + c.words}/${c.limit} chữ (bài này ${c.words})</span>${meter(c.used + c.words, c.limit)}
       ${c.used + c.words >= MERGE_AT * c.limit ? h`<p class="small tag-warn">File bài học sắp đầy. Gộp các bài học đã chạy ổn vào note của ngành để có chỗ viết tiếp.</p>
@@ -226,11 +244,13 @@ async function lessonChecks() {
 async function autosaveLesson() {
   readLessonForm();
   const l = S.lesson;
-  if (!l || ['cho_duyet', 'da_duyet', 'da_gop'].includes(l.status) || !String(l.khi || l.topic || '').trim()) return;
+  if (!l || ['cho_duyet', 'da_duyet', 'da_gop'].includes(l.status) || (l.status === 'trong_harness' && l.mergeInto) || !String(l.khi || l.topic || '').trim()) return;
+  const before = l.status;
   const ss = $('#save-state'); if (ss) ss.textContent = 'Đang lưu…';
   const r = await api('/api/lesson', { lesson: l });
   const isNew = !l.id;
-  Object.assign(S.lesson, { id: r.lesson.id, by: r.lesson.by, status: r.lesson.status, updatedAt: r.lesson.updatedAt });
+  Object.assign(S.lesson, { id: r.lesson.id, by: r.lesson.by, status: r.lesson.status, updatedAt: r.lesson.updatedAt, live: r.lesson.live });
+  if (before !== r.lesson.status) { later('check', lessonChecks, 50); toast('Đã mở bản sửa: harness vẫn dùng bản cũ tới khi bản sửa được xuất bản'); }
   const list = S.d.state.lessons; const i = list.findIndex((x) => x.id === r.lesson.id);
   if (i >= 0) list[i] = r.lesson; else list.unshift(r.lesson);
   if (isNew) history.replaceState(null, '', `#/bai-hoc/${r.lesson.id}`);
@@ -240,8 +260,16 @@ async function autosaveLesson() {
   if ($('#save-state')) $('#save-state').textContent = `Đã lưu lúc ${hhmm(r.lesson.updatedAt)}`;
   const ul = $('#lesson-list'); if (ul) ul.innerHTML = lessonList().s;
 }
+function lessonRows() {
+  const f = S.lessonFilter; const q = f.q.toLowerCase().trim();
+  return S.d.state.lessons.filter((l) => (!f.disc || l.disc === f.disc) && (!f.status || l.status === f.status) && (!f.mine || l.by === S.as)
+    && (!q || [l.topic, l.khi, l.lam, l.kiem, l.en].join(' ').toLowerCase().includes(q)));
+}
 function lessonList() {
-  return h`${S.d.state.lessons.map((l) => h`<li><a class="lrow flat" href="#/bai-hoc/${l.id}" ${S.lesson?.id === l.id ? raw('aria-current="true"') : ''}>
+  const list = lessonRows();
+  const c = $('#lesson-count'); if (c) c.textContent = `${list.length}/${S.d.state.lessons.length}`;
+  if (!list.length) return h`<li class="small muted" style="padding:8px">Không có bài học nào khớp bộ lọc.</li>`;
+  return h`${list.map((l) => h`<li><a class="lrow flat" href="#/bai-hoc/${l.id}" ${S.lesson?.id === l.id ? raw('aria-current="true"') : ''}>
     <div><div>${lessonTitle(l)}</div><div class="sub">${DISC[l.disc]} · ${PEOPLE[l.by]?.name || l.by}${l.seed ? ' · mẫu' : ''}${l.mergeInto && l.status !== 'da_gop' ? ` · chờ gộp vào ${l.mergeInto}` : ''}</div></div>${st(l.status)}</a></li>`)}`;
 }
 function viewLessons(id, query) {
@@ -255,14 +283,19 @@ function viewLessons(id, query) {
   } else if (id && id !== 'moi') {
     const fresh = d.state.lessons.find((x) => x.id === id) || null;
     if (S.lesson?.id !== id) S.lesson = structuredClone(fresh);
-    else if (fresh) Object.assign(S.lesson, { status: fresh.status, review: fresh.review, updatedAt: fresh.updatedAt });
+    else if (fresh) Object.assign(S.lesson, { status: fresh.status, review: fresh.review, updatedAt: fresh.updatedAt, mergeInto: fresh.mergeInto, mergedIn: fresh.mergedIn, live: fresh.live, ticket: fresh.ticket });
   } else if (!id) S.lesson = null;
   setTimeout(lessonChecks, 0);
   const mergeable = Object.keys(DISC).some((k) => canMerge(k));
   return h`<div class="ph"><div><h1 tabindex="-1">Bài học</h1><p>Một quy tắc nhỏ: khi gặp dấu hiệu gì, làm gì, kiểm thế nào. Viết tiếng Việt; bản tiếng Anh là bản vào harness. Tự lưu khi gõ.</p></div>
     <div class="row">${mergeable ? h`<button class="btn" data-act="merge-open" data-disc="${S.lesson?.disc || ''}">Gộp vào note</button>` : ''}<a class="btn" href="#/bai-hoc/moi">Bài học mới</a></div></div>
   <div class="three">
-    <aside class="pane sticky"><div class="pane-h"><h3>Bài học · ${d.state.lessons.length}</h3></div><ul class="nlist" id="lesson-list">${lessonList()}</ul></aside>
+    <aside class="pane sticky"><div class="pane-h"><h3>Bài học · <span id="lesson-count">${lessonRows().length}/${d.state.lessons.length}</span></h3></div>
+      <div class="filters col"><input type="search" data-lfilter="q" value="${S.lessonFilter.q}" placeholder="Tìm trong bài học" aria-label="Tìm bài học">
+        <div class="row"><select data-lfilter="disc" aria-label="Lọc theo ngành"><option value="">Mọi ngành</option>${opt(DISC, S.lessonFilter.disc)}</select>
+        <select data-lfilter="status" aria-label="Lọc theo trạng thái"><option value="">Mọi trạng thái</option>${opt(STATUS, S.lessonFilter.status)}</select></div>
+        <label class="row small"><input type="checkbox" data-lfilter="mine" ${S.lessonFilter.mine ? 'checked' : ''}> Của tôi</label></div>
+      <ul class="nlist" id="lesson-list">${lessonList()}</ul></aside>
     <section class="pane">${S.lesson ? lessonForm() : h`<div class="empty" style="margin:16px"><p>Chọn một bài học ở cột trái, hoặc viết bài học mới.</p><a class="btn" href="#/bai-hoc/moi" style="margin-top:8px">Bài học mới</a></div>`}</section>
     <aside class="pane sticky" id="checks">${S.lesson ? h`<div class="pane-h"><h3>Vòng đời</h3></div><div class="detail">${lifecycle(S.lesson.status)}<p class="small muted">Đang kiểm…</p></div>` : h`<div class="pane-h"><h3>Vòng đời</h3></div><p class="detail small muted">Mở một bài học để xem bước tiếp theo.</p>`}</aside>
   </div>`;
@@ -335,10 +368,14 @@ function viewSkill(name) {
     const body = S.noteTab === 'preview' ? h`<div class="preview">${raw(md(S.noteText))}</div>`
       : S.noteTab === 'diff' ? (df.changed ? h`<p class="small muted" style="margin-bottom:8px">${df.changed} dòng đổi so với bản đang dùng.</p><pre class="diff">${raw(df.html)}</pre>` : h`<p class="muted">Chưa đổi gì so với bản đang dùng.</p>`)
       : h`<textarea class="code" data-note aria-label="Nội dung note" spellcheck="false" ${locked ? 'readonly' : ''}>${S.noteText}</textarea><div class="edbar" id="ed-status"></div>`;
-    center = h`<div class="pane-h"><h3 class="mono">${S.note}.md</h3><span class="small muted" id="save-state">${S.noteSaved ? `Đã lưu nháp lúc ${hhmm(S.noteSaved)}` : n?.draft ? '' : 'Bản đang dùng'}</span></div>
-      ${locked ? h`<p class="note-info">Note đang ${STATUS[n.draft.status].toLowerCase()}: tạm khóa sửa.</p>` : ''}
+    const openProps = (S.d.state.proposals || []).filter((p) => p.targetType === 'note' && p.targetId === S.note && ['nhap', 'dang_thu', 'cho_duyet', 'tra_lai'].includes(p.status));
+    center = h`<div class="pane-h"><div class="row"><h3 class="mono">${S.note}.md</h3><span class="small muted" id="save-state">${S.noteSaved ? `Đã lưu nháp lúc ${hhmm(S.noteSaved)}` : n?.draft ? '' : 'Bản đang dùng'}</span></div>
+        <button class="btn sm primary" data-act="prop-new" data-type="note" data-target="${S.note}">Tạo đơn sửa</button></div>
+      ${openProps.length ? h`<div class="note-info">Đang có <b>${openProps.length} đơn sửa mở</b> cho note này: ${openProps.map((p) => h`<a href="#/don/${p.id}">${p.id} · ${who(p.by)} (${STATUS[p.status]})</a>`).reduce((a, b) => [...a, ' · ', b], []).slice(1)}. Dùng <b>Tạo đơn sửa</b> để không ghi đè nhau.</div>` : ''}
+      ${locked ? h`<p class="note-info">Note đang ${STATUS[n.draft.status].toLowerCase()}: tạm khóa sửa trực tiếp. Hãy bấm <b>Tạo đơn sửa</b> ở trên để đề xuất thay đổi riêng.</p>` : ''}
       <div class="tabs" role="tablist">${[['edit', 'Soạn'], ['preview', 'Xem trước'], ['diff', `So sánh · ${df.changed}`]].map(([k, l]) => h`<button role="tab" data-ntab="${k}" aria-selected="${S.noteTab === k}">${l}</button>`)}
-        <label class="btn sm tab-act">Thay bằng file .md<input type="file" accept=".md,text/markdown" id="md-up" hidden></label></div>
+        ${S.noteText.includes(MERGED_HEAD) ? h`<button class="btn sm tab-act" data-act="merge-prompt-note">Chép prompt gộp gọn</button>` : ''}
+        <label class="btn sm ${S.noteText.includes(MERGED_HEAD) ? '' : 'tab-act'}">Thay bằng file .md<input type="file" accept=".md,text/markdown" id="md-up" hidden></label></div>
       <div class="tabbody">${body}</div>
       <div class="detail">${commentsHtml('note', S.note)}</div>`;
     setTimeout(noteChecks, 0);
@@ -371,7 +408,7 @@ function viewTest(query) {
   let body;
   if (tab === 'thu') body = testing.length ? h`<div class="cards">${testing.map((x) => itemCard(x))}</div>` : h`<div class="empty"><p>Không có mục nào đang thử. Mục chỉ vào đây sau khi bạn bấm "Gửi thử" ở trang Bài học, Skill hay Tài liệu.</p></div>`;
   else if (tab === 'duyet') body = review.length ? h`<div class="cards">${review.map((x) => itemCard(x))}</div>` : h`<div class="empty"><p>Không có mục nào chờ duyệt.</p></div>`;
-  else if (tab === 'chay') body = reqs.length ? h`<div class="list-rows">${reqs.map((r) => { const x = itemOf(r.type, r.item); return h`<div class="lrow"><div>${x?.title || r.item}<div class="sub">${PEOPLE[r.by]?.name || r.by} xin chạy ${r.tasks.join(', ')} · ${hhmm(r.at)}</div></div><button class="btn sm" data-run="${r.id}">Bật chạy thử</button></div>`; })}</div>
+  else if (tab === 'chay') body = reqs.length ? h`<div class="list-rows">${reqs.map((r) => { const x = itemOf(r.type, r.item); return h`<div class="lrow"><div>${x?.title || r.item}<div class="sub">${PEOPLE[r.by]?.name || r.by} xin chạy ${r.tasks.join(', ')} · ${hhmm(r.at)}</div></div><div class="row"><button class="btn sm" data-refuse="${r.id}">Từ chối</button><button class="btn sm" data-run="${r.id}">Bật chạy thử</button></div></div>`; })}</div>
       <p class="small muted">Bản thật: máy chạy bài kéo yêu cầu về, chạy sau bài hiện tại của hàng đợi chính, không chạy song song bài 8–12 GB.</p>` : h`<div class="empty"><p>Không có yêu cầu chạy thử nào.</p></div>`;
   else body = h`<div class="stack">${approved.length ? h`<div class="list-rows">${approved.map((x) => h`<a class="lrow" href="${x.href}"><div>${x.title}<div class="sub">${x.kind} · ${DISC[x.disc]} · ${PEOPLE[x.by]?.name || x.by}</div></div>${st(x.status)}</a>`)}</div>` : h`<div class="empty"><p>Chưa có mục nào đã duyệt chờ xuất bản.</p></div>`}
     <div class="row"><button class="btn primary" data-act="publish" ${approved.length ? '' : 'disabled'}>Xuất bản phiên bản ${pub.version + 1}</button><span class="small muted">${approved.length ? `${approved.length} mục sẽ vào harness. Phiếu lỗi gắn với các mục này chuyển sang "Chờ đo lại".` : 'Cần ít nhất một mục đã duyệt.'}</span></div>
@@ -423,7 +460,14 @@ TRẢ LỜI: LẦN 1 · LẦN 2 · KHÁC BIỆT · CHỖ MƠ HỒ · KẾT LUẬ
       } catch (err) { msg.textContent = err.message; }
     };
   };
-  if (type === 'note') api(`/api/note/${id}`).then((r) => go(r.text)); else go(x.text || '');
+  if (type === 'note') api(`/api/note/${id}`).then((r) => go(r.text));
+  else if (type === 'proposal') api(`/api/proposal/${id}`).then((r) => {
+    const p = r.proposal;
+    const ev = r.eval;
+    if (p.targetType === 'note') go(ev.merge.status === 'conflict' ? p.afterText : ev.merge.merged);
+    else { const f = ev.merge.status === 'conflict' ? p.afterFields : ev.merge.merged; go(f?.en || [f?.khi, f?.lam, f?.kiem].filter(Boolean).join(' · ')); }
+  });
+  else go(x.text || '');
 }
 function reqDialog(type, id) {
   const x = itemOf(type, id);
@@ -439,24 +483,69 @@ function reqDialog(type, id) {
     await api('/api/request', { type, id, tasks: picked }); dlg.close(); toast('Đã gửi yêu cầu chạy thử: chờ Châu bật'); await refresh();
   };
 }
-function reviewDialog(type, id) {
+async function reviewDialog(type, id) {
   const x = itemOf(type, id);
   const tk = x.ticket && S.d.state.tickets.find((t) => t.id === x.ticket);
   const tried = testsOf(type, id).length;
-  const dlg = openDialog(`Duyệt · ${x.title}`, h`${x.text ? h`<div class="catline">${x.text}</div>` : h`<a href="${x.href}">Mở để đọc toàn văn</a>`}
-    ${tk ? h`<p class="small">Sửa cho phiếu <a href="#/phieu?p=${tk.id}">${tk.id}: ${tk.title}</a>${tk.task ? ` · bài ${tk.task}` : ''}</p>` : ''}
+  let content; let chk; let blockedMsg = '';
+  if (type === 'proposal') {
+    const res = await api(`/api/proposal/${id}`);
+    const p = res.proposal; const ev = res.eval;
+    chk = ev.check;
+    const hasConflict = ev.merge.status === 'conflict';
+    const isNoop = ev.merge.status === 'noop';
+    if (hasConflict) blockedMsg = `Có ${ev.merge.conflicts.length} đoạn xung đột với bản vừa duyệt: mở màn hình xử lý xung đột hoặc trả lại người viết.`;
+    else if (isNoop) blockedMsg = 'Đơn không còn thay đổi nào so với bản hiện tại.';
+    const targetLabel = p.targetType === 'note' ? `${p.targetId}.md` : `Bài học ${p.targetId}`;
+    content = h`<dl class="kv"><dt>File sửa</dt><dd class="mono">${targetLabel} · <a href="#/don/${p.id}" data-close>Mở đơn ${p.id}</a></dd>
+        <dt>Người gửi</dt><dd>${who(p.by)} · ${ago(p.at)}</dd>
+        <dt>Lý do</dt><dd>${p.reason || '—'}</dd></dl>
+      ${ev.otherOpen.length ? h`<p class="prop-bar">Cùng sửa ${targetLabel} với ${ev.otherOpen.length} đơn khác (${ev.otherOpen.map((o) => `${o.id} · ${who(o.by)}`).join(', ')}).</p>` : ''}
+      ${hasConflict ? h`<div class="prop-bar bad"><span><b>Xung đột (${ev.merge.conflicts.length} chỗ):</b> không thể nhận trực tiếp.</span><a class="btn sm" href="#/don/${p.id}?tab=xung-dot" data-close>Xử lý xung đột</a></div>`
+        : ev.drifted && ev.merge.autoMerged ? h`<div class="prop-bar ok"><span><b>Đã tự ghép sạch 3 chiều:</b> bản gốc vừa đổi bởi đơn khác nhưng không đụng dòng. Diff dưới đây là thay đổi thực tế sẽ áp dụng.</span></div>` : ''}
+      <span class="small"><b>So sánh Trước ↔ Sau</b>${p.targetType === 'note' ? ` · ${chk.words}/${chk.limit} chữ` : ''}</span>
+      <div class="review-diff">${p.targetType === 'note' ? hunksHtml(hasConflict ? ev.origDiff : ev.effectiveDiff) : fieldDiffHtml(hasConflict ? ev.changedFields : ev.effectiveChanges)}</div>`;
+  } else if (type === 'lesson') {
+    const l = S.d.state.lessons.find((y) => y.id === id);
+    const src = l.source?.file ? (S.d.state.files.find((f) => f.id === l.source.file)?.name || l.source.file) : 'Kinh nghiệm của người viết';
+    chk = await api('/api/check', { kind: 'lesson', lesson: l });
+    content = h`<dl class="kv"><dt>Ngành · mẫu</dt><dd>${DISC[l.disc]} · ${TPL[l.tpl]?.[0] || ''}</dd><dt>Khi</dt><dd>${l.khi}</dd><dt>Làm</dt><dd>${l.lam}</dd>
+        <dt>Kiểm</dt><dd>${l.kiem}</dd><dt>Vì sao</dt><dd>${l.visao || '—'}</dd><dt>Nguồn</dt><dd>${src}${l.source?.where ? ` · ${l.source.where}` : ''}</dd></dl>
+      <span class="small"><b>Bản vào harness (${chk.file}, ${chk.used + chk.words}/${chk.limit} chữ)</b></span><div class="catline">- ${l.en}</div>
+      ${l.live ? h`<span class="small"><b>So với bản đang trong harness</b></span><pre class="diff">${raw(diff(`- ${lessonLine(l.live)}`, `- ${lessonLine(l)}`).html)}</pre>` : ''}`;
+  } else if (type === 'note') {
+    const r = await api(`/api/note/${id}`);
+    const df = diff(r.current, r.text);
+    chk = await api('/api/check', { kind: 'note', name: id, text: r.text });
+    content = h`<p class="small"><b>${id}.md</b> · ${chk.words}/${chk.limit} chữ · ${r.current ? `${df.changed} dòng đổi so với bản đang dùng` : 'note mới'} · <a href="#/skill/${id}" data-close>Mở note</a></p>
+      <pre class="diff review-diff">${raw(r.current ? (df.html || '(không có dòng đổi)') : esc(r.text))}</pre>`;
+  } else {
+    const f = S.d.state.files.find((y) => y.id === id);
+    chk = await api('/api/check', { kind: 'file', id });
+    content = h`<dl class="kv"><dt>Tệp</dt><dd class="mono">${f.name} · ${Math.max(1, Math.round(f.size / 1024))} KB</dd><dt>Ngành · loại</dt><dd>${DISC[f.disc]} · ${KIND[f.kind]}</dd>
+      <dt>Bản quyền</dt><dd>${LICENSE[f.license]}</dd><dt>Use when</dt><dd>${f.use || '—'}</dd></dl><a href="/api/file/${f.id}" target="_blank" rel="noopener">Mở tệp</a>`;
+  }
+  const bad = chk.issues.filter((i) => i.level === 'bad');
+  const cannotAccept = bad.length > 0 || !!blockedMsg;
+  const dlg = openDialog(`Duyệt · ${x.title}`, h`${content}
+    <div class="stack" style="gap:6px"><span class="small"><b>Kiểm của máy</b></span>${issuesHtml(chk.issues)}</div>
+    ${tk ? h`<p class="small">Sửa cho phiếu <a href="#/phieu?p=${tk.id}" data-close>${tk.id}: ${tk.title}</a>${tk.task ? ` · bài ${tk.task}` : ''}</p>` : ''}
     <div class="stack" style="gap:6px"><span class="small"><b>Bằng chứng thử · ${tried}</b></span>${evidenceHtml(type, id, true)}</div>
     <fieldset class="checks5"><legend class="small"><b>Kiểm 5 điều</b> (đủ 5 mới nhận được)</legend>${CHECKS5.map((c, i) => h`<label><input type="checkbox" data-c="${i}" ${i === 4 && tried ? 'checked' : ''}> ${c}</label>`)}</fieldset>
     <label class="f">Nhận xét<textarea rows="3" data-comment placeholder="Bắt buộc khi trả lại: nói rõ cần sửa gì"></textarea></label>`,
-  h`<span class="small tag-bad" data-msg></span><button class="btn" data-ret>Trả lại</button><button class="btn primary" data-acc>Nhận</button>`);
+  h`<span class="small tag-bad" data-msg>${blockedMsg || (bad.length ? `Còn ${bad.length} lỗi đỏ: chỉ trả lại được.` : '')}</span><button class="btn" data-ret>Trả lại</button><button class="btn primary" data-acc ${cannotAccept ? 'disabled' : ''}>${type === 'proposal' ? 'Nhận & áp dụng' : 'Nhận'}</button>`);
   dlg.onclick = async (e) => {
-    const b = e.target.closest('button'); if (!b || b.matches('[data-close]')) return;
+    const b = e.target.closest('button, a'); if (!b) return;
+    if (b.tagName === 'A') { if (b.matches('[data-close]')) dlg.close(); return; }
+    if (b.matches('[data-close]')) return;
     const comment = dlg.querySelector('[data-comment]').value.trim();
     const checks = [...dlg.querySelectorAll('[data-c]')].map((c) => c.checked);
     const msg = dlg.querySelector('[data-msg]');
-    if (b.matches('[data-ret]')) { if (!comment) { msg.textContent = 'Ghi nhận xét khi trả lại.'; return; } await api('/api/status', { type, id, status: 'tra_lai', review: { comment, checks } }); toast('Đã trả lại kèm nhận xét'); }
-    else if (b.matches('[data-acc]')) { if (checks.some((c) => !c)) { msg.textContent = 'Chưa đánh đủ 5 điều.'; return; } await api('/api/status', { type, id, status: 'da_duyet', review: { comment, checks } }); toast('Đã nhận: vào harness ở lần xuất bản tới'); }
-    else return;
+    try {
+      if (b.matches('[data-ret]')) { if (!comment) { msg.textContent = 'Ghi nhận xét khi trả lại.'; dlg.querySelector('[data-comment]').focus(); return; } await api('/api/status', { type, id, status: 'tra_lai', review: { comment, checks } }); toast('Đã trả lại kèm nhận xét'); }
+      else if (b.matches('[data-acc]')) { if (checks.some((c) => !c)) { msg.textContent = 'Chưa đánh đủ 5 điều.'; return; } await api('/api/status', { type, id, status: 'da_duyet', review: { comment, checks } }); toast('Đã nhận: vào harness ở lần xuất bản tới'); }
+      else return;
+    } catch (err) { msg.textContent = err.message; return; }
     dlg.close(); await refresh();
   };
 }
@@ -472,6 +561,12 @@ async function flow(spec) {
       const r = await api('/api/lesson', { lesson: S.lesson });
       await api('/api/status', { type, id: r.lesson.id, status: 'dang_thu' });
       S.lesson = null; location.hash = `#/bai-hoc/${r.lesson.id}`;
+    } else if (type === 'proposal') {
+      flushLater(['prop-save']);
+      const res = await api(`/api/proposal/${id}`);
+      if (res.eval.merge.status === 'conflict') return toast('Đơn đang có xung đột: xử lý xung đột trước khi gửi thử', 'bad');
+      if (res.eval.check.issues.some((i) => i.level === 'bad')) return toast('Còn lỗi đỏ: sửa trước khi gửi thử', 'bad');
+      await api('/api/status', { type, id, status: 'dang_thu' });
     } else if (type === 'note') {
       await noteChecks();
       if (S.issues.some((i) => i.level === 'bad')) return toast('Còn lỗi đỏ: sửa trước khi gửi thử', 'bad');
@@ -489,25 +584,68 @@ async function flow(spec) {
   if (action === 'req') return reqDialog(type, id);
   if (action === 'send') { await api('/api/status', { type, id, status: 'cho_duyet' }); toast('Đã gửi Châu duyệt'); return refresh(); }
   if (action === 'review') return reviewDialog(type, id);
+  if (action === 'back') {
+    await api('/api/status', { type, id, status: 'nhap' });
+    toast('Đã rút về nháp: sửa xong thì gửi thử lại');
+    return refresh();
+  }
+  if (action === 'del') return deleteDialog(type, id);
+}
+// Delete a draft (or drop an edit of a lesson in harness): always confirmed, says what happens and that it cannot be undone.
+function deleteDialog(type, id) {
+  const x = type === 'file' ? { title: S.d.state.files.find((f) => f.id === id)?.name } : itemOf(type, id) || { title: id };
+  const live = type === 'lesson' && S.d.state.lessons.find((l) => l.id === id)?.live;
+  const what = live ? 'Bỏ bản sửa này và quay về bản đang trong harness. Phần đã sửa mất hẳn.'
+    : type === 'proposal' ? 'Xóa đơn sửa này (bản gốc của file giữ nguyên; bài học chờ gộp gắn với đơn này sẽ tự bỏ cờ gộp). Không lấy lại được.'
+      : type === 'note' ? 'Xóa bản nháp này. Note đang dùng trong harness (nếu có) giữ nguyên. Không lấy lại được bản nháp.'
+        : type === 'file' ? 'Xóa tệp khỏi kho tài liệu. Không lấy lại được.' : 'Xóa bài học này cùng bằng chứng thử của nó. Không lấy lại được.';
+  const dlg = openDialog(live ? 'Bỏ bản sửa?' : 'Xóa?', h`<p><b>${x.title}</b></p><p>${what}</p>`,
+    h`<span class="small tag-bad" data-msg></span><button class="btn primary" data-yes>${live ? 'Bỏ bản sửa' : 'Xóa hẳn'}</button>`);
+  dlg.onclick = async (e) => {
+    const b = e.target.closest('button'); if (!b || !b.matches('[data-yes]')) return;
+    try {
+      const r = await api('/api/delete', { type, id });
+      dlg.close();
+      toast(r.reverted ? 'Đã bỏ bản sửa: bài học quay về bản trong harness' : 'Đã xóa');
+      if (!r.reverted && type === 'lesson') { S.lesson = null; location.hash = '#/bai-hoc'; }
+      if (type === 'proposal') { S.propView.id = ''; location.hash = '#/don'; }
+      if (type === 'note') S.note = null;
+      if (r.reverted && S.lesson?.id === id) S.lesson = null;
+      await refresh();
+    } catch (err) { dlg.querySelector('[data-msg]').textContent = err.message; }
+  };
 }
 
 // ---------- shell ----------
 // Two groups: see what the agent does and what went wrong; write and ship knowledge.
 const NAV = [['Agent và lỗi', [['ban', 'Bàn của tôi'], ['luot', 'Lượt chạy'], ['do', 'So sánh phiên bản'], ['phieu', 'Phiếu lỗi'], ['agent', 'Agent thấy gì']]],
-  ['Kiến thức', [['tai-lieu', 'Tài liệu'], ['bai-hoc', 'Bài học'], ['skill', 'Skill'], ['thu', 'Thử và duyệt']]]];
+  ['Kiến thức', [['tai-lieu', 'Tài liệu'], ['bai-hoc', 'Bài học'], ['skill', 'Skill'], ['don', 'Đơn sửa'], ['thu', 'Thử và duyệt']]]];
 setRender(render);
+setNavPainter(() => paintNav());
+// The nav alone, so a badge (mentions, reviews, tickets) can change without repainting the page.
+function paintNav() {
+  if (!S.d) return;
+  const page = (location.hash || '#/ban').split('?')[0].split('/')[1] || 'ban';
+  const chau = S.as === 'chau';
+  const props = S.d.state.proposals || [];
+  const pm = S.d.proposalMeta || {};
+  const donBadge = chau
+    ? props.filter((p) => p.status === 'cho_duyet' || pm[p.id]?.mergeStatus === 'conflict').length
+    : props.filter((p) => p.by === S.as && (p.status === 'tra_lai' || pm[p.id]?.mergeStatus === 'conflict')).length;
+  const badge = { thu: allItems().filter((x) => (chau ? x.status === 'cho_duyet' : x.status === 'dang_thu' && x.by === S.as)).length,
+    don: donBadge,
+    phieu: S.d.state.tickets.filter((t) => t.owner === S.as && ['mo', 'dang_sua'].includes(t.status)).length, ban: unreadMentions().length };
+  $('#nav').innerHTML = NAV.map(([grp, list]) => h`<p class="grp">${grp}</p>${list.map(([k, label]) => h`<a href="#/${k}" ${page === k ? raw('aria-current="page"') : ''}><span class="row" style="gap:10px">${raw(icon(k))}${label}</span>${badge[k] ? h`<span class="badge-n" aria-label="${badge[k]} việc">${badge[k]}</span>` : ''}</a>`)}`.s).join('');
+}
 function render() {
   if (!S.d) return;
   const hash = location.hash || '#/ban';
   const [path, query] = hash.split('?');
   const parts = path.split('/');
   const page = parts[1] || 'ban';
-  const chau = S.as === 'chau';
-  const badge = { thu: allItems().filter((x) => (chau ? x.status === 'cho_duyet' : x.status === 'dang_thu' && x.by === S.as)).length,
-    phieu: S.d.state.tickets.filter((t) => t.owner === S.as && ['mo', 'dang_sua'].includes(t.status)).length, ban: unreadMentions().length };
-  $('#nav').innerHTML = NAV.map(([grp, list]) => h`<p class="grp">${grp}</p>${list.map(([k, label]) => h`<a href="#/${k}" ${page === k ? raw('aria-current="page"') : ''}><span class="row" style="gap:10px">${raw(icon(k))}${label}</span>${badge[k] ? h`<span class="badge-n" aria-label="${badge[k]} việc">${badge[k]}</span>` : ''}</a>`)}`.s).join('');
+  paintNav();
   const view = { ban: () => viewDesk(), luot: () => viewRuns(parts[2], query), do: () => viewCompare(), phieu: () => viewTickets(query), agent: () => viewAgent(query),
-    'tai-lieu': () => viewFiles(query), 'bai-hoc': () => viewLessons(parts[2], query), skill: () => viewSkill(parts[2]), thu: () => viewTest(query) }[page] || viewDesk;
+    'tai-lieu': () => viewFiles(query), 'bai-hoc': () => viewLessons(parts[2], query), skill: () => viewSkill(parts[2]), don: () => viewProposals(parts[2], query), thu: () => viewTest(query) }[page] || viewDesk;
   const changed = S.route !== hash.split('?')[0].split('/').slice(0, 2).join('/');
   const paint = () => {
     $('#main').innerHTML = view().s;
@@ -561,6 +699,16 @@ Yêu cầu: bắt đầu bằng "When …"; văn phong mệnh lệnh, ngắn (t�
       };
       return;
     }
+    if (t.dataset.refuse) {
+      const dlg = openDialog('Từ chối yêu cầu chạy thử', h`<label class="f">Lý do (người xin sẽ thấy)<textarea rows="3" data-reason placeholder="Ví dụ: hôm nay hết lượt; hỏi thử trước đã"></textarea></label>`,
+        h`<span class="small tag-bad" data-msg></span><button class="btn primary" data-go>Từ chối</button>`);
+      dlg.querySelector('[data-go]').onclick = async () => {
+        const reason = dlg.querySelector('[data-reason]').value.trim();
+        if (!reason) { dlg.querySelector('[data-msg]').textContent = 'Ghi lý do.'; return; }
+        try { await api('/api/request-run', { id: t.dataset.refuse, decision: 'tu_choi', reason }); dlg.close(); toast('Đã từ chối, người xin thấy lý do'); await refresh(); } catch (err) { dlg.querySelector('[data-msg]').textContent = err.message; }
+      };
+      return;
+    }
     if (t.dataset.run) { await api('/api/request-run', { id: t.dataset.run }); toast('Bản mẫu: đã đánh dấu bật; kết quả lấy lượt gần nhất có log'); return refresh(); }
     if (a === 'publish') {
       const r = await api('/api/publish', {});
@@ -585,6 +733,8 @@ document.addEventListener('input', (e) => {
   if (el.matches('[data-use]')) { S.staged[Number(el.dataset.use)].use = el.value; return; }
   if (el.matches('[data-meta="topic"]')) { S.meta.topic = el.value; return; }
   if (el.matches('[data-nfilter]')) { S.noteFilter = el.value; const ul = $('#note-list'); if (ul) ul.innerHTML = noteList().s; }
+  if (el.matches('[data-lfilter]')) { S.lessonFilter[el.dataset.lfilter] = el.type === 'checkbox' ? el.checked : el.value; const ul = $('#lesson-list'); if (ul) ul.innerHTML = lessonList().s; return; }
+  if (el.matches('[data-ffilter]')) { S.filter.q = el.value; const rows = fileRows(); $('#file-table').innerHTML = fileTable(rows).s; $('#file-count').textContent = rows.length; }
 });
 document.addEventListener('change', async (e) => {
   const el = e.target;
@@ -607,44 +757,77 @@ document.addEventListener('change', async (e) => {
   }
 });
 $('#as').value = S.as;
+// Theme: automatic (system), light or dark, kept in localStorage (DESIGN.md); index.html applies it before first paint.
+$('#theme').value = localStorage.getItem('ws.theme') || '';
+$('#theme').addEventListener('change', (e) => { const v = e.target.value; if (v) localStorage.setItem('ws.theme', v); else localStorage.removeItem('ws.theme'); document.documentElement.dataset.theme = v; });
 $('#as').addEventListener('change', (e) => { S.as = e.target.value; localStorage.setItem('ws.as', S.as); S.lesson = null; S.route = ''; render(); });
-window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { flushLater(); render(); window.scrollTo(0, 0); });
+window.addEventListener('beforeunload', () => { flushLater(); });
 refresh().catch((e) => { $('#main').innerHTML = h`<p class="empty">Không tải được: ${e.message}</p>`.s; });
 
 // ---------- #6 Gộp bài học vào note: when lessons-<ngành>.md nears 1.000 words, move proven lessons into a note ----------
 // The lessons go into a draft of the chosen note (normal lifecycle: thử, duyệt, xuất bản). When that note is published,
 // the lessons become "Đã gộp vào note" and leave the lessons file (server.mjs publish).
 const MERGE_AT = 0.85;
+const MERGED_HEAD = '## Team lessons (merged';
+// The prompt that asks an AI to fold lessons into a note within its budget. Works before or after the draft exists.
+function mergePrompt(note, disc, rules, noteText, limit) {
+  const inside = noteText.includes(MERGED_HEAD);
+  return `Gộp các quy tắc sau vào note kỹ năng "${note}.md" của một AI agent làm bài kỹ thuật ngành ${DISC[disc] || ''}.
+Yêu cầu:
+- Giữ nguyên dòng 1 (# tiêu đề) và dòng 2 (Use when: …); dòng Use when tối đa 30 chữ.
+- Viết tiếng Anh, câu mệnh lệnh ngắn. Đưa mỗi quy tắc vào đúng mục có sẵn của note; không lặp ý đã có; hai quy tắc trùng thì hợp nhất.${inside ? `
+- Note bên dưới đã có mục "${MERGED_HEAD} …)" ở cuối: đưa từng quy tắc của mục đó vào đúng chỗ trong note, rồi bỏ hẳn mục đó.` : ''}
+- Quy tắc nào mâu thuẫn với nội dung có sẵn thì KHÔNG tự chọn: liệt kê ở cuối câu trả lời, ngoài note.
+- Toàn bộ note tối đa ${limit || 1700} chữ. Không tên dự án, tên bài hay số riêng của một đề; không tên công cụ.
+- Trả lại toàn bộ note đã sửa, rồi danh sách mâu thuẫn (nếu có).
+
+Quy tắc cần gộp:
+${rules}
+
+Note hiện tại:
+"""
+${noteText}
+"""`;
+}
 function mergeDialog(disc0) {
   const discs = Object.keys(DISC).filter((k) => canMerge(k));
   let disc = discs.includes(disc0) ? disc0 : discs[0];
   const dlg = openDialog('Gộp bài học vào note', h`<div data-mbody></div>`,
     h`<span class="small tag-bad" data-msg></span><button class="btn" data-mprompt>Chép prompt gộp gọn</button><button class="btn primary" data-mgo>Tạo bản nháp note</button>`);
   const body = dlg.querySelector('[data-mbody]');
-  const picked = () => [...dlg.querySelectorAll('[data-ml]:checked')].map((x) => x.value);
   const lessonsOf = () => S.d.state.lessons.filter((l) => l.disc === disc && l.status === 'trong_harness');
   const notesOf = () => S.d.notes.filter((n) => n.disc === disc && n.type !== 'lessons');
+  const picked = () => [...dlg.querySelectorAll('[data-ml]:checked')].map((x) => x.value);
+  const pendingPicked = () => S.d.state.lessons.filter((l) => picked().includes(l.id) && l.mergeInto);
   const words = (t) => String(t).split(/\s+/).filter(Boolean).length;
   const section = (ids) => S.d.state.lessons.filter((l) => ids.includes(l.id)).map((l) => `- ${lessonLine(l)}`).join('\n');
+  // The target note: the one chosen, or the one the picked pending lessons already go to.
+  const target = () => pendingPicked()[0]?.mergeInto || dlg.querySelector('[data-mn]')?.value;
   const update = () => {
-    const note = dlg.querySelector('[data-mn]')?.value; const n = notesOf().find((x) => x.name === note);
-    const sec = section(picked());
-    const after = (n?.words || 0) + words(sec) + (sec ? 5 : 0);
-    dlg.querySelector('[data-mp]').textContent = sec ? `## Team lessons (merged ${new Date().toISOString().slice(0, 10)})\n${sec}` : 'Chọn bài học ở trên.';
-    dlg.querySelector('[data-mw]').innerHTML = n ? h`${note}.md sẽ có khoảng <b>${after}</b>/${n.limit} chữ ${after > n.limit ? h`<span class="tag-bad">: vượt ngân sách. Tạo bản nháp xong, dùng "Chép prompt gộp gọn" để AI viết lại gọn hơn, rồi dán vào note.</span>` : ''}`.s : '';
-    dlg.querySelector('[data-mgo]').disabled = !picked().length || !note;
+    const note = target(); const n = notesOf().find((x) => x.name === note);
+    const ids = picked(); const pend = pendingPicked(); const sec = section(ids);
+    const after = (n?.words || 0) + (pend.length ? 0 : words(sec) + (sec ? 5 : 0));
+    dlg.querySelector('[data-mp]').textContent = sec ? `${MERGED_HEAD} ${new Date().toISOString().slice(0, 10)})\n${sec}` : 'Chọn bài học ở trên.';
+    dlg.querySelector('[data-mw]').innerHTML = !n ? '' : pend.length
+      ? h`Bài đang chờ gộp đã nằm trong bản nháp ${note}.md (${n.words}/${n.limit} chữ). Chỉ chép prompt được: dán kết quả của AI vào note đó.`.s
+      : h`${note}.md sẽ có khoảng <b>${after}</b>/${n.limit} chữ ${after > n.limit ? h`<span class="tag-bad">: vượt ngân sách. Chép prompt gộp gọn (trước hay sau khi tạo bản nháp đều được), dán kết quả của AI vào note.</span>` : ''}`.s;
+    const mixed = pend.length && (pend.length !== ids.length || new Set(pend.map((l) => l.mergeInto)).size > 1);
+    const go = dlg.querySelector('[data-mgo]');
+    go.disabled = !ids.length || !note || pend.length > 0;
+    dlg.querySelector('[data-msg]').textContent = mixed ? 'Chọn hoặc toàn bài chưa gộp, hoặc toàn bài đang chờ gộp vào cùng một note.' : '';
   };
   const draw = () => {
     const used = lessonsUsed(disc); const list = lessonsOf(); const ready = list.filter((l) => !l.mergeInto); const pending = list.filter((l) => l.mergeInto);
     const notes = notesOf();
-    body.innerHTML = h`<div class="ctl3"><label class="f">Ngành<select data-md>${discs.map((k) => h`<option value="${k}" ${k === disc ? 'selected' : ''}>${DISC[k]}</option>`)}</select></label>
+    const row = (l) => h`<label><input type="checkbox" data-ml value="${l.id}"> ${lessonTitle(l)} <span class="small muted">· ${words(lessonLine(l))} chữ · ${who(l.by)}${l.mergeInto ? ` · đang chờ gộp vào ${l.mergeInto}.md` : ''}</span></label>`;
+    body.innerHTML = h`<div class="ctl2"><label class="f">Ngành<select data-md>${discs.map((k) => h`<option value="${k}" ${k === disc ? 'selected' : ''}>${DISC[k]}</option>`)}</select></label>
         <label class="f">Note đích<select data-mn>${notes.map((n) => h`<option value="${n.name}" ${n.name === (DISC_NOTE[disc] || '') ? 'selected' : ''}>${n.name}.md · ${n.words}/${n.limit}${n.draft ? ` · ${STATUS[n.draft.status].toLowerCase()}` : ''}</option>`)}</select></label></div>
       <div class="stack" style="gap:4px"><span class="small"><b>lessons-${FILE_OF[disc]}.md</b> · ${used}/1000 chữ</span>${meter(used, 1000)}
         <span class="small muted">${used >= MERGE_AT * 1000 ? 'Sắp đầy: nên gộp ngay.' : `Còn ${1000 - used} chữ. Gộp sớm cũng được nếu các bài học đã chạy ổn.`}</span></div>
       <fieldset class="checks5"><legend class="small"><b>Bài học đang trong harness · ${ready.length}</b> (chọn những bài đã chạy ổn, cùng chủ đề càng tốt)</legend>
-        ${ready.length ? ready.map((l) => h`<label><input type="checkbox" data-ml value="${l.id}"> ${lessonTitle(l)} <span class="small muted">· ${words(lessonLine(l))} chữ · ${who(l.by)}</span></label>`)
-          : h`<p class="small muted">Chưa có bài học nào của ngành này đang trong harness. Bài học phải được duyệt và xuất bản trước khi gộp.</p>`}</fieldset>
-      ${pending.length ? h`<p class="small muted">Đang chờ gộp: ${pending.map((l) => `${lessonTitle(l)} → ${l.mergeInto}`).join('; ')}.</p>` : ''}
+        ${ready.length ? ready.map(row) : h`<p class="small muted">Chưa có bài học nào của ngành này đang trong harness. Bài học phải được duyệt và xuất bản trước khi gộp.</p>`}</fieldset>
+      ${pending.length ? h`<fieldset class="checks5"><legend class="small"><b>Đang chờ gộp · ${pending.length}</b> (đã nằm trong bản nháp note; chọn để chép lại prompt gộp gọn)</legend>${pending.map(row)}</fieldset>` : ''}
       <span class="small"><b>Phần sẽ thêm vào cuối note</b></span><pre class="log" data-mp></pre><p class="small" data-mw></p>`.s;
     update();
   };
@@ -652,37 +835,30 @@ function mergeDialog(disc0) {
   dlg.onchange = (e) => { if (e.target.matches('[data-md]')) { disc = e.target.value; draw(); } else update(); };
   dlg.onclick = async (e) => {
     const b = e.target.closest('button'); if (!b || b.matches('[data-close]')) return;
-    const msg = dlg.querySelector('[data-msg]'); const note = dlg.querySelector('[data-mn]')?.value; const ids = picked();
+    const msg = dlg.querySelector('[data-msg]'); const note = target(); const ids = picked();
     try {
       if (b.matches('[data-mprompt]')) {
         if (!ids.length || !note) { msg.textContent = 'Chọn bài học và note đích trước.'; return; }
         const cur = await api(`/api/note/${note}`); const n = notesOf().find((x) => x.name === note);
-        return copy(`Gộp các quy tắc sau vào note kỹ năng "${note}.md" của một AI agent làm bài kỹ thuật ngành ${DISC[disc]}.
-Yêu cầu:
-- Giữ nguyên dòng 1 (# tiêu đề) và dòng 2 (Use when: …); dòng Use when tối đa 30 chữ.
-- Viết tiếng Anh, câu mệnh lệnh ngắn. Đưa mỗi quy tắc vào đúng mục có sẵn của note; không lặp ý đã có; hai quy tắc trùng thì hợp nhất.
-- Quy tắc nào mâu thuẫn với nội dung có sẵn thì KHÔNG tự chọn: liệt kê ở cuối câu trả lời, ngoài note.
-- Toàn bộ note tối đa ${n?.limit || 1700} chữ. Không tên dự án, tên bài hay số riêng của một đề; không tên công cụ.
-- Trả lại toàn bộ note đã sửa, rồi danh sách mâu thuẫn (nếu có).
-
-Quy tắc cần gộp:
-${section(ids)}
-
-Note hiện tại:
-"""
-${cur.text}
-"""`, 'Đã chép prompt gộp. Dán kết quả của AI vào note đích, xem tab So sánh rồi gửi thử.');
+        return copy(mergePrompt(note, disc, section(ids), cur.text, n?.limit), 'Đã chép prompt gộp. Dán kết quả của AI vào note đích, xem tab So sánh rồi gửi thử.');
       }
       if (b.matches('[data-mgo]')) {
         const r = await api('/api/merge', { disc, note, lessons: ids });
         dlg.close();
-        toast(`Đã đưa ${r.lessons.length} bài học vào bản nháp ${note}.md (${r.words} chữ). Xem tab So sánh, rút gọn nếu cần, rồi gửi thử.`);
+        toast(`Đã tạo đơn sửa ${r.proposal.id} gộp ${r.lessons.length} bài học vào ${note}.md (${r.words} chữ). Xem Trước ↔ Sau; vượt ngân sách thì bấm "Chép prompt gộp gọn".`);
         await refresh();
-        S.note = null; S.noteOpenTab = 'diff'; location.hash = `#/skill/${note}`;
+        S.propView.id = ''; location.hash = `#/don/${r.proposal.id}?tab=diff`;
       }
     } catch (err) { msg.textContent = err.message; }
   };
 }
+// On the note page: the merged section is already in the draft; the prompt asks the AI to fold it in.
+actions['merge-prompt-note'] = () => {
+  const n = S.d.notes.find((x) => x.name === S.note);
+  const part = S.noteText.split(MERGED_HEAD)[1] || '';
+  const rules = part.split(/\r?\n/).filter((x) => /^\s*-\s+/.test(x)).join('\n');
+  copy(mergePrompt(S.note, n?.disc, rules, S.noteText, n?.limit), 'Đã chép prompt gộp gọn. Dán kết quả của AI thay toàn bộ nội dung note, xem tab So sánh rồi gửi thử.');
+};
 const FILE_OF = { E: 'electrical', M: 'mechanical', F: 'fire', C: 'civil', S: 'structural', G: 'general' };
 const DISC_NOTE = { E: 'electrical', M: 'mechanical', F: 'fire', C: 'civil', S: 'structural', G: 'general' };
 actions['merge-open'] = (t) => mergeDialog(t.dataset.disc);
