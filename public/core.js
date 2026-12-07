@@ -9,7 +9,7 @@ export const PEOPLE = {
 };
 export const DISC = { E: 'Điện', M: 'Cơ khí', F: 'Phòng cháy', C: 'Xây dựng', S: 'Kết cấu', G: 'Chung' };
 export const OWNER_OF = { E: 'chau', M: 'hung', F: 'hung', C: 'tuan', S: 'tuan', G: 'phuong' };
-export const STATUS = { nhap: 'Nháp', dang_thu: 'Đang thử', cho_duyet: 'Chờ duyệt', da_duyet: 'Đã duyệt', trong_harness: 'Trong harness', tra_lai: 'Bị trả lại' };
+export const STATUS = { nhap: 'Nháp', dang_thu: 'Đang thử', cho_duyet: 'Chờ duyệt', da_duyet: 'Đã duyệt', trong_harness: 'Trong harness', tra_lai: 'Bị trả lại', da_gop: 'Đã gộp vào note' };
 export const NEXT = { tra_lai: 'Sửa theo nhận xét', nhap: 'Hoàn thiện rồi gửi thử', dang_thu: 'Tự thử rồi gửi duyệt', cho_duyet: 'Chờ Châu duyệt', da_duyet: 'Chờ xuất bản' };
 export const KIND = { tieu_chuan: 'Tiêu chuẩn', sach: 'Sách', catalogue: 'Catalogue hãng', bang_tra: 'Bảng tra', script: 'Script tính', mau: 'Mẫu', vi_du: 'Ví dụ đã giải', ghi_chu: 'Ghi chú' };
 export const LICENSE = { tu_lam: 'Tự làm', cong_khai: 'Công khai miễn phí', ban_quyen: 'Có bản quyền (chỉ đội đọc)' };
@@ -34,6 +34,7 @@ export const HARNESS_TODO = ['Đẩy lessons-<ngành> cùng note ngành được
 const ICON = {
   ban: '<path d="M3 10.5 12 4l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   luot: '<path d="M4 6h16M4 12h10M4 18h7"/><circle cx="18" cy="16" r="3"/>',
+  do: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
   phieu: '<path d="M5 21V4h11l-2 4 2 4H5"/>',
   agent: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   'tai-lieu': '<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
@@ -46,7 +47,7 @@ export const icon = (k) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="tr
 export const S = { as: localStorage.getItem('ws.as') || 'chau', d: null, lesson: null, note: null, noteText: '', noteCur: '', noteTab: 'edit', noteFilter: '', noteMine: false,
   staged: [], meta: { disc: 'G', topic: '', kind: 'ghi_chu', license: 'tu_lam', target: 'tham_khao' }, filter: { disc: '', target: '' }, issues: [], route: '',
   runCache: {}, runView: { flag: '', tab: 'tl', round: '', kind: '', flagged: false }, runsFilter: { disc: '', mine: false },
-  routeCache: {}, routes: null, ticketFilter: { mine: true }, similar: [], machine: null };
+  routeCache: {}, routes: null, ticketFilter: { mine: true }, similar: [], machine: null, engEdit: {}, cmp: null, sim: null };
 export const $ = (s, r = document) => r.querySelector(s);
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 class Raw { constructor(s) { this.s = s; } }
@@ -118,6 +119,8 @@ export function openDialog(title, body, foot = '') {
   if (!dlg.open) dlg.showModal();
   return dlg;
 }
+// Every dialog's "Đóng" button (and links marked data-close) closes it. Lost in the split of 6aae651, restored here.
+document.addEventListener('click', (e) => { if (e.target.closest('#dlg [data-close]')) $('#dlg').close(); });
 const timers = {};
 export const later = (key, fn, ms = 350) => { clearTimeout(timers[key]); timers[key] = setTimeout(fn, ms); };
 
@@ -174,7 +177,7 @@ export function allItems() {
   const d = S.d;
   return [
     ...d.state.lessons.map((l) => ({ type: 'lesson', id: l.id, kind: 'Bài học', title: lessonTitle(l), disc: l.disc, by: l.by, status: l.status, review: l.review,
-      text: l.en || [l.khi, l.lam, l.kiem].join(' · '), href: `#/bai-hoc/${l.id}`, seed: l.seed, ticket: l.ticket })),
+      text: l.en || [l.khi, l.lam, l.kiem].join(' · '), href: `#/bai-hoc/${l.id}`, seed: l.seed, ticket: l.ticket, mergeInto: l.mergeInto, mergedIn: l.mergedIn })),
     ...d.notes.filter((n) => n.draft).map((n) => ({ type: 'note', id: n.name, kind: 'Note', title: `${n.name}.md`, disc: n.disc, by: n.draft.by, status: n.draft.status, review: n.draft.review, href: `#/skill/${n.name}` })),
     ...d.state.files.filter((f) => f.target === 'harness').map((f) => ({ type: 'file', id: f.id, kind: 'Tài nguyên', title: f.name, disc: f.disc, by: f.by, status: f.status, review: f.review, text: f.use, href: `#/tai-lieu?f=${f.id}` })),
   ];
@@ -182,7 +185,7 @@ export function allItems() {
 export const itemOf = (type, id) => allItems().find((x) => x.type === type && x.id === id);
 export const testsOf = (type, id) => S.d.state.tests.filter((t) => t.type === type && t.item === id);
 export function lifecycle(status) {
-  const idx = status === 'tra_lai' || !status ? 0 : FLOW.findIndex(([k]) => k === status);
+  const idx = status === 'tra_lai' || !status ? 0 : status === 'da_gop' ? FLOW.length - 1 : FLOW.findIndex(([k]) => k === status);
   return h`<ol class="flow" aria-label="Vòng đời">${FLOW.map(([k, l], i) => h`<li class="${i < idx ? 'done' : i === idx ? 'now' : ''}" ${i === idx ? raw('aria-current="step"') : ''}><span class="fd"></span><span class="fl">${l}</span></li>`)}</ol>`;
 }
 export function requestsHtml(type, id) {
@@ -229,8 +232,10 @@ export function nextStep(x, bad = 0, inList = false) {
       ${chau ? h`<button class="${main}" data-flow="review:${key}">Duyệt</button>` : h`<p class="small muted">Đang chờ Châu duyệt. Bạn sẽ thấy kết quả ở Bàn của tôi.</p>`}`;
   } else if (s === 'da_duyet') {
     body = h`<p class="small muted">Đã duyệt. Mục này vào harness ở lần xuất bản tới.</p>${chau ? h`<a class="btn block" href="#/thu?tab=xuat-ban">Mở trang xuất bản</a>` : ''}`;
+  } else if (s === 'da_gop') {
+    body = h`<p class="small muted">Đã gộp vào <a href="#/skill/${x.mergeInto}">${x.mergeInto}.md</a> ở phiên bản kiến thức ${x.mergedIn}. Bài học này không còn chiếm chữ trong file bài học của ngành.</p>`;
   } else {
-    body = h`<p class="small muted">Đang nằm trong harness (phiên bản kiến thức ${S.d.state.published.version}). Sửa nội dung sẽ tạo một bản nháp mới.</p>`;
+    body = h`<p class="small muted">Đang nằm trong harness (phiên bản kiến thức ${S.d.state.published.version}).${x.mergeInto ? h` Đang chờ gộp vào <a href="#/skill/${x.mergeInto}">${x.mergeInto}.md</a>: rời file bài học khi note đó được xuất bản.` : ' Sửa nội dung sẽ tạo một bản nháp mới.'}</p>`;
   }
   return h`<div class="stack" style="gap:10px">${lifecycle(s)}
     ${tk ? h`<a class="small" href="#/phieu?p=${tk.id}">Sửa cho phiếu ${tk.id}: ${tk.title} (${TSTATUS[tk.status]})</a>` : ''}
@@ -242,3 +247,62 @@ export function similarHtml(list) {
   return h`<ul class="sim">${list.map((x) => h`<li><a href="${x.type === 'lesson' ? `#/bai-hoc/${x.id}` : `#/skill/${x.id}`}">${x.title}</a> <span class="chip">${x.score}% chữ chung</span>
     <span class="small muted clamp">${x.snippet}</span></li>`)}</ul>`;
 }
+
+// ---------- comments (#5): talk on the item itself; @Tên nhắc người, thông báo hiện trên Bàn của tôi ----------
+export const hrefOfItem = (type, id) => (type === 'ticket' ? `#/phieu?p=${id}` : type === 'lesson' ? `#/bai-hoc/${id}` : type === 'file' ? `#/tai-lieu?f=${id}` : `#/skill/${id}`);
+export function labelOfItem(type, id) {
+  if (type === 'ticket') { const t = S.d.state.tickets.find((x) => x.id === id); return `phiếu ${id}${t ? `: ${t.title}` : ''}`; }
+  if (type === 'lesson') { const l = S.d.state.lessons.find((x) => x.id === id); return `bài học "${l ? lessonTitle(l) : id}"`; }
+  if (type === 'file') return `tệp ${S.d.state.files.find((x) => x.id === id)?.name || id}`;
+  return `note ${id}.md`;
+}
+export const commentsOf = (type, id) => S.d.state.comments.filter((c) => c.type === type && c.item === id);
+export const unreadMentions = (u = S.as) => S.d.state.comments.filter((c) => c.mentions.includes(u) && !c.read?.[u]);
+const reading = new Set();
+function markRead(type, id) {
+  const k = `${S.as}|${type}:${id}`;
+  if (reading.has(k)) return;
+  reading.add(k);
+  const me = S.as;
+  api('/api/comment-read', { type, id }).then(() => {
+    for (const c of commentsOf(type, id)) if (c.mentions.includes(me)) c.read = { ...c.read, [me]: new Date().toISOString() };
+  }).catch(() => {}).finally(() => reading.delete(k));
+}
+const withMentions = (t) => esc(t).replace(/@([\p{L}]+)/gu, '<b class="at">@$1</b>');
+export function commentsHtml(type, id) {
+  if (!id) return h`<section class="cmts"><h3>Trao đổi</h3><p class="small muted">Lưu mục này trước (gõ vài chữ là tự lưu) rồi trao đổi ở đây.</p></section>`;
+  const list = commentsOf(type, id);
+  if (list.some((c) => c.mentions.includes(S.as) && !c.read?.[S.as])) setTimeout(() => markRead(type, id), 0);
+  const target = `${type}:${id}`;
+  return h`<section class="cmts" aria-label="Trao đổi"><h3>Trao đổi · ${list.length}</h3>
+    ${list.length ? h`<ul class="cmt-list">${list.map((c) => h`<li class="${c.mentions.includes(S.as) ? 'me' : ''}"><div class="row small"><b>${who(c.by)}</b><span class="muted">${ago(c.at)}</span></div><p>${raw(withMentions(c.text))}</p></li>`)}</ul>`
+      : h`<p class="small muted">Chưa có trao đổi. Hỏi ngay ở đây để câu trả lời nằm cùng mục này.</p>`}
+    <label class="f">Viết trao đổi<textarea rows="2" data-cmt="${target}" placeholder="Câu hỏi hay ý kiến. Gõ @Tên để nhắc người."></textarea></label>
+    <div class="row"><span class="small muted">Nhắc:</span>${Object.entries(PEOPLE).filter(([k]) => k !== S.as).map(([, p]) => h`<button type="button" class="chipbtn" data-act="cmt-at" data-name="${p.name}" data-target="${target}">@${p.name}</button>`)}
+      <button type="button" class="btn sm" data-act="cmt-send" data-target="${target}">Gửi trao đổi</button></div></section>`;
+}
+export async function sendComment(target, root = document) {
+  const ta = root.querySelector(`[data-cmt="${target}"]`);
+  const text = ta?.value.trim();
+  if (!text) { toast('Viết nội dung trước', 'bad'); ta?.focus(); return false; }
+  const [type, id] = target.split(/:(.*)/s);
+  const r = await api('/api/comment', { type, id, text });
+  ta.value = '';
+  toast(r.comment.mentions.length ? `Đã gửi, nhắc ${r.comment.mentions.map(who).join(', ')}` : 'Đã gửi trao đổi');
+  await refresh();
+  return true;
+}
+export function insertMention(target, name, root = document) {
+  const ta = root.querySelector(`[data-cmt="${target}"]`);
+  if (!ta) return;
+  ta.value += `${ta.value && !/\s$/.test(ta.value) ? ' ' : ''}@${name} `;
+  ta.focus();
+}
+actions['cmt-send'] = (t) => sendComment(t.dataset.target);
+actions['cmt-at'] = (t) => insertMention(t.dataset.target, t.dataset.name);
+
+// Lessons file budget of one discipline, the same count as the server (statuses that are tried or in harness).
+export const lessonLine = (l) => String(l.en || '').trim().replace(/^[-*]\s*/, '');
+export const lessonsUsed = (disc) => S.d.state.lessons.filter((l) => l.disc === disc && ['dang_thu', 'cho_duyet', 'da_duyet', 'trong_harness'].includes(l.status))
+  .reduce((s, l) => s + lessonLine(l).split(/\s+/).filter(Boolean).length, 0);
+export const canMerge = (disc, u = S.as) => u === 'chau' || OWNER_OF[disc] === u;

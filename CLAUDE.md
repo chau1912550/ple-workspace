@@ -48,7 +48,8 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
 - Nút "Kiểm máy chạy bài" (bàn của Học) chạy `wsl.exe … tools/queue_alive.sh` (chỉ đọc), chỉ khi bấm.
 - **Máy chủ chỉ ghi vào `.data/` của folder này:**
   - `state.json`: bài học, tệp, nháp note, yêu cầu chạy thử; từ phiên 2 thêm `tickets` (phiếu lỗi), `verdicts` (kỹ sư
-    chấm cờ D1, D2), `tests` (bằng chứng thử), `activity`, `harnessTodo`, `versions`;
+    chấm cờ D1, D2), `tests` (bằng chứng thử), `activity`, `harnessTodo`, `versions`, `engChecks` (đối chiếu kỹ sư theo
+    lượt), `comments` (trao đổi, `@Tên` nhắc người);
   - `files/`: tệp tải lên;
   - `published/v<N>/`: bản xuất bản.
 
@@ -59,7 +60,8 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   - `ws.js`: khung trang, điều hướng, trang Tài liệu, Bài học, Skill, Thử và duyệt;
   - `desks.js`: Bàn của tôi theo vai (Châu duyệt, Phương harness, Học máy chạy bài, Tuấn và Hưng kỹ sư ngành);
   - `runs.js`: Lượt chạy (Phòng xem lượt chạy) và Phiếu lỗi;
-  - `agent.js`: Agent thấy gì (ghép prompt một bài, ma trận 29 bài, danh mục note);
+  - `agent.js`: Agent thấy gì (ghép prompt một bài, ma trận 29 bài kèm khung thử luật định tuyến, danh mục note);
+  - `compare.js`: So sánh phiên bản (hai mốc harness trên 29 bài, bài tụt lên đầu);
   - `base.css` (token thiết kế), `ws.css`.
 - Những gì bản mẫu chưa làm thật:
   - **Đăng nhập:** chỉ có ô "Xem như" để đổi người dùng.
@@ -67,6 +69,10 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   - **"Hỏi thử" và nút dịch tiếng Anh:** chỉ tạo prompt để người dùng chép sang AI của họ, không gọi API (Châu chốt
     giữ như vậy). Câu trả lời dán về được lưu làm bằng chứng thử.
 - Luật vòng đời thêm ở phiên 2: **gửi duyệt cần ít nhất một bằng chứng thử** (máy chủ chặn, mã 409).
+- Bài học gộp vào note: trạng thái `da_gop`. Bài học chỉ rời `lessons-<ngành>.md` khi bản sửa của note đích được xuất
+  bản. Một phiên bản xuất bản là **bản chụp đủ**: ngành hết bài học thì không có `lessons-<ngành>.md`, nên script kéo về
+  phải xóa file cũ, không chỉ chép đè.
+- Khung thử luật định tuyến (`/api/routes-sim`) chỉ mô phỏng; luật thật vẫn là bản chép của harness (`routeFor`).
 
 ## Luật kiểm có sẵn (giữ nguyên khi sửa)
 - **Note:** giống `hackathon/tools/check_skill_drafts.py`:

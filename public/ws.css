@@ -182,3 +182,36 @@ details summary { cursor: pointer; color: var(--accent); }
 .panes { grid-template-columns: 260px minmax(0, 1fr) 300px; }
 @media (max-width: 1280px) { .panes { grid-template-columns: 260px minmax(0, 1fr); } }
 @media (max-width: 860px) { .panes { grid-template-columns: 1fr; } }
+
+/* ---------- #3–#7: compare, engineer check, comments, merge, routing sandbox ---------- */
+.ctl3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); align-items: end; }
+.ctl2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s3); }
+.ctl2 .f > span, .ctl3 .f { font-size: 13px; font-weight: 500; }
+.ctl2 .f { display: grid; gap: 6px; }
+.ctl2 .row > input, .ctl2 .row > select { flex: 1 1 140px; width: auto; min-width: 0; }
+.delta { font-variant-numeric: tabular-nums; font-weight: 600; }
+.delta.up { color: var(--ok); } .delta.down { color: var(--bad); }
+.tbl tr.drop td { background: var(--bad-soft); }
+.stat .n .tag-ok, .stat .n .tag-bad { font-size: inherit; }
+.tbl.ec td { padding: 6px 4px; }
+.tbl.ec input, .tbl.ec select { min-height: 36px; padding: 6px 8px; font-size: 14px; min-width: 90px; }
+.tbl.ec input.unit { min-width: 56px; width: 70px; }
+.tbl.ec td:first-child input { min-width: 180px; }
+select.ok-sai { border-color: var(--bad); color: var(--bad); } select.ok-dung { border-color: var(--ok); color: var(--ok); }
+.cmts { display: grid; gap: var(--s2); border-top: 1px solid var(--line); padding-top: var(--s3); }
+.cmts h3 { font-size: 14px; }
+.cmt-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
+.cmt-list li { padding: 8px 10px; border-radius: var(--r-sm); background: var(--surface-2); display: grid; gap: 2px; }
+.cmt-list li.me { box-shadow: inset 3px 0 0 var(--accent); }
+.cmt-list p { overflow-wrap: anywhere; white-space: pre-wrap; }
+.at { color: var(--accent); font-weight: 600; }
+.chipbtn { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; transition: border-color 150ms var(--ease); }
+.chipbtn:hover { border-color: var(--accent); }
+.chipbtn code { font-size: 12px; }
+.attn-card { border-color: var(--accent); }
+.st.da_gop { color: var(--muted); border-style: dashed; }
+.sim .status-grid { margin: 0; }
+@media (max-width: 860px) { .ctl3, .ctl2 { grid-template-columns: 1fr; } }
+label.row.small { flex-wrap: nowrap; align-items: flex-start; }
+label.row.small input[type=checkbox] { margin-top: 2px; }

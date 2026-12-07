@@ -2,7 +2,8 @@
 // Every item (lesson, note, resource) shows the same lifecycle and the next action where the member works on it.
 import { S, $, h, raw, esc, toast, api, refresh, render as paintNow, setRender, copy, st, issuesHtml, meter, who, lessonTitle, hhmm, ago, today, openDialog, later, md, diff,
   PEOPLE, DISC, STATUS, KIND, LICENSE, TARGET, TPL, CHECKS5, TEST_KIND, VERDICT, icon, allItems, itemOf, lifecycle, runInfo, nextStep, evidenceHtml, testsOf, similarHtml,
-  actions, changes, taskOf, scoreHtml, when } from "./core.js";
+  actions, changes, taskOf, scoreHtml, when, commentsHtml, unreadMentions, lessonLine, lessonsUsed, canMerge, OWNER_OF } from "./core.js";
+import { viewCompare } from "./compare.js";
 import { viewDesk } from "./desks.js";
 import { viewRuns, viewTickets } from "./runs.js";
 import { viewAgent } from "./agent.js";
@@ -158,10 +159,13 @@ async function fileDialog(id) {
 function lessonForm() {
   const l = S.lesson; const t = TPL[l.tpl] || TPL.quy_trinh;
   const files = S.d.state.files;
-  const locked = ['cho_duyet', 'da_duyet'].includes(l.status);
+  const locked = ['cho_duyet', 'da_duyet', 'da_gop'].includes(l.status);
   return h`<div class="pane-h"><h3>${l.id ? lessonTitle(l) : 'Bài học mới'}</h3><span class="small muted" id="save-state">${l.updatedAt ? `Đã lưu lúc ${hhmm(l.updatedAt)}` : 'Chưa lưu'}</span></div>
-  ${locked ? h`<p class="note-info">Bài học đang ${STATUS[l.status].toLowerCase()}: tạm khóa sửa để Châu duyệt đúng bản đã gửi.</p>` : ''}
+  ${locked && l.status !== 'da_gop' ? h`<p class="note-info">Bài học đang ${STATUS[l.status].toLowerCase()}: tạm khóa sửa để Châu duyệt đúng bản đã gửi.</p>` : ''}
   ${ticketBanner(l)}
+  ${l.mergeInto ? h`<div class="note-info row" style="justify-content:space-between">${l.status === 'da_gop'
+    ? h`<span>Đã gộp vào <a href="#/skill/${l.mergeInto}">${l.mergeInto}.md</a> ở phiên bản ${l.mergedIn}. Bài học giữ lại để tra cứu, không còn chiếm chữ trong file bài học.</span>`
+    : h`<span>Đang chờ gộp vào <a href="#/skill/${l.mergeInto}">${l.mergeInto}.md</a>. Bài học rời file bài học khi bản sửa của note đó được duyệt và xuất bản.</span>${canMerge(l.disc) ? h`<button class="btn sm" type="button" data-act="merge-cancel" data-id="${l.id}">Bỏ gộp</button>` : ''}`}</div>` : ''}
   <fieldset class="form" ${locked ? 'disabled' : ''}>
     <p class="sec">1 · Nội dung (tiếng Việt)</p>
     <div class="row2"><label>Mẫu<select data-l="tpl">${Object.entries(TPL).map(([k, v]) => h`<option value="${k}" ${k === l.tpl ? 'selected' : ''}>${v[0]}</option>`)}</select></label>
@@ -177,7 +181,8 @@ function lessonForm() {
     <p class="sec">3 · Bản vào harness (tiếng Anh)</p>
     <label><span class="help">Một câu, bắt đầu bằng "When …". Bấm "Chép prompt dịch", dán vào AI của bạn, dán kết quả vào đây rồi đọc lại.</span><textarea data-l="en" rows="4" placeholder="When …">${l.en || ''}</textarea></label>
     <div class="row"><button class="btn" type="button" data-act="l-prompt">Chép prompt dịch</button></div>
-  </fieldset>`;
+  </fieldset>
+  <div class="detail">${commentsHtml('lesson', l.id)}</div>`;
 }
 // A lesson written from a ticket shows what the agent did there, as context only: the lesson itself must stay general.
 function ticketBanner(l) {
@@ -211,7 +216,9 @@ async function lessonChecks() {
   if (S.lesson !== l) return;
   el.innerHTML = h`<div class="pane-h"><h3>Vòng đời</h3></div><div class="detail">${nextStep({ type: 'lesson', id: l.id, by: l.by || S.as, status: l.status, review: l.review, ticket: l.ticket }, bad)}</div>
     <div class="pane-h"><h3>Kiểm</h3></div><div class="detail">${issuesHtml(c.issues)}
-    <div class="stack" style="gap:4px"><span class="small"><b>${c.file}</b> · ${c.used + c.words}/${c.limit} chữ (bài này ${c.words})</span>${meter(c.used + c.words, c.limit)}</div>
+    <div class="stack" style="gap:4px"><span class="small"><b>${c.file}</b> · ${c.used + c.words}/${c.limit} chữ (bài này ${c.words})</span>${meter(c.used + c.words, c.limit)}
+      ${c.used + c.words >= MERGE_AT * c.limit ? h`<p class="small tag-warn">File bài học sắp đầy. Gộp các bài học đã chạy ổn vào note của ngành để có chỗ viết tiếp.</p>
+        ${canMerge(l.disc) ? h`<button class="btn" data-act="merge-open" data-disc="${l.disc}">Gộp bài học vào note</button>` : h`<p class="small muted">Báo ${who(OWNER_OF[l.disc])} (người giữ ngành) gộp.</p>`}` : ''}</div>
     <div class="stack" style="gap:4px"><span class="small"><b>Dòng sẽ vào harness</b></span><div class="catline">- ${l.en || '(chưa có bản tiếng Anh)'}</div>
     <p class="small muted">Harness đẩy file bài học của một ngành vào prompt cùng note ngành đó, mỗi khi đề thuộc ngành đó (sau sửa đổi số 1 của Phương).</p></div>
     <div class="stack" style="gap:4px"><span class="small"><b>Mục gần giống</b> · tránh viết trùng hay mâu thuẫn</span>${similarHtml(sim.similar)}</div></div>`.s;
@@ -219,7 +226,7 @@ async function lessonChecks() {
 async function autosaveLesson() {
   readLessonForm();
   const l = S.lesson;
-  if (!l || ['cho_duyet', 'da_duyet'].includes(l.status) || !String(l.khi || l.topic || '').trim()) return;
+  if (!l || ['cho_duyet', 'da_duyet', 'da_gop'].includes(l.status) || !String(l.khi || l.topic || '').trim()) return;
   const ss = $('#save-state'); if (ss) ss.textContent = 'Đang lưu…';
   const r = await api('/api/lesson', { lesson: l });
   const isNew = !l.id;
@@ -235,7 +242,7 @@ async function autosaveLesson() {
 }
 function lessonList() {
   return h`${S.d.state.lessons.map((l) => h`<li><a class="lrow flat" href="#/bai-hoc/${l.id}" ${S.lesson?.id === l.id ? raw('aria-current="true"') : ''}>
-    <div><div>${lessonTitle(l)}</div><div class="sub">${DISC[l.disc]} · ${PEOPLE[l.by]?.name || l.by}${l.seed ? ' · mẫu' : ''}</div></div>${st(l.status)}</a></li>`)}`;
+    <div><div>${lessonTitle(l)}</div><div class="sub">${DISC[l.disc]} · ${PEOPLE[l.by]?.name || l.by}${l.seed ? ' · mẫu' : ''}${l.mergeInto && l.status !== 'da_gop' ? ` · chờ gộp vào ${l.mergeInto}` : ''}</div></div>${st(l.status)}</a></li>`)}`;
 }
 function viewLessons(id, query) {
   const d = S.d; const q = new URLSearchParams(query);
@@ -251,7 +258,9 @@ function viewLessons(id, query) {
     else if (fresh) Object.assign(S.lesson, { status: fresh.status, review: fresh.review, updatedAt: fresh.updatedAt });
   } else if (!id) S.lesson = null;
   setTimeout(lessonChecks, 0);
-  return h`<div class="ph"><div><h1 tabindex="-1">Bài học</h1><p>Một quy tắc nhỏ: khi gặp dấu hiệu gì, làm gì, kiểm thế nào. Viết tiếng Việt; bản tiếng Anh là bản vào harness. Tự lưu khi gõ.</p></div><a class="btn" href="#/bai-hoc/moi">Bài học mới</a></div>
+  const mergeable = Object.keys(DISC).some((k) => canMerge(k));
+  return h`<div class="ph"><div><h1 tabindex="-1">Bài học</h1><p>Một quy tắc nhỏ: khi gặp dấu hiệu gì, làm gì, kiểm thế nào. Viết tiếng Việt; bản tiếng Anh là bản vào harness. Tự lưu khi gõ.</p></div>
+    <div class="row">${mergeable ? h`<button class="btn" data-act="merge-open" data-disc="${S.lesson?.disc || ''}">Gộp vào note</button>` : ''}<a class="btn" href="#/bai-hoc/moi">Bài học mới</a></div></div>
   <div class="three">
     <aside class="pane sticky"><div class="pane-h"><h3>Bài học · ${d.state.lessons.length}</h3></div><ul class="nlist" id="lesson-list">${lessonList()}</ul></aside>
     <section class="pane">${S.lesson ? lessonForm() : h`<div class="empty" style="margin:16px"><p>Chọn một bài học ở cột trái, hoặc viết bài học mới.</p><a class="btn" href="#/bai-hoc/moi" style="margin-top:8px">Bài học mới</a></div>`}</section>
@@ -262,7 +271,7 @@ function viewLessons(id, query) {
 // ---------- page 4: skill notes ----------
 async function openNote(name) {
   const r = await api(`/api/note/${name}`);
-  S.note = name; S.noteText = r.text; S.noteCur = r.current; S.noteTab = 'edit'; S.noteSaved = r.draft?.at || null;
+  S.note = name; S.noteText = r.text; S.noteCur = r.current; S.noteTab = S.noteOpenTab || 'edit'; S.noteOpenTab = null; S.noteSaved = r.draft?.at || null;
   render();
 }
 function noteItem() {
@@ -330,7 +339,8 @@ function viewSkill(name) {
       ${locked ? h`<p class="note-info">Note đang ${STATUS[n.draft.status].toLowerCase()}: tạm khóa sửa.</p>` : ''}
       <div class="tabs" role="tablist">${[['edit', 'Soạn'], ['preview', 'Xem trước'], ['diff', `So sánh · ${df.changed}`]].map(([k, l]) => h`<button role="tab" data-ntab="${k}" aria-selected="${S.noteTab === k}">${l}</button>`)}
         <label class="btn sm tab-act">Thay bằng file .md<input type="file" accept=".md,text/markdown" id="md-up" hidden></label></div>
-      <div class="tabbody">${body}</div>`;
+      <div class="tabbody">${body}</div>
+      <div class="detail">${commentsHtml('note', S.note)}</div>`;
     setTimeout(noteChecks, 0);
   }
   return h`<div class="ph"><div><h1 tabindex="-1">Skill</h1><p>Note tiếng Anh harness dùng. Kiểm chạy ngay khi gõ, theo đúng luật của tools/check_skill_drafts.py; đề bài chỉ nằm trên máy chủ. Tự lưu nháp.</p></div>
@@ -483,7 +493,7 @@ async function flow(spec) {
 
 // ---------- shell ----------
 // Two groups: see what the agent does and what went wrong; write and ship knowledge.
-const NAV = [['Agent và lỗi', [['ban', 'Bàn của tôi'], ['luot', 'Lượt chạy'], ['phieu', 'Phiếu lỗi'], ['agent', 'Agent thấy gì']]],
+const NAV = [['Agent và lỗi', [['ban', 'Bàn của tôi'], ['luot', 'Lượt chạy'], ['do', 'So sánh phiên bản'], ['phieu', 'Phiếu lỗi'], ['agent', 'Agent thấy gì']]],
   ['Kiến thức', [['tai-lieu', 'Tài liệu'], ['bai-hoc', 'Bài học'], ['skill', 'Skill'], ['thu', 'Thử và duyệt']]]];
 setRender(render);
 function render() {
@@ -494,9 +504,9 @@ function render() {
   const page = parts[1] || 'ban';
   const chau = S.as === 'chau';
   const badge = { thu: allItems().filter((x) => (chau ? x.status === 'cho_duyet' : x.status === 'dang_thu' && x.by === S.as)).length,
-    phieu: S.d.state.tickets.filter((t) => t.owner === S.as && ['mo', 'dang_sua'].includes(t.status)).length };
+    phieu: S.d.state.tickets.filter((t) => t.owner === S.as && ['mo', 'dang_sua'].includes(t.status)).length, ban: unreadMentions().length };
   $('#nav').innerHTML = NAV.map(([grp, list]) => h`<p class="grp">${grp}</p>${list.map(([k, label]) => h`<a href="#/${k}" ${page === k ? raw('aria-current="page"') : ''}><span class="row" style="gap:10px">${raw(icon(k))}${label}</span>${badge[k] ? h`<span class="badge-n" aria-label="${badge[k]} việc">${badge[k]}</span>` : ''}</a>`)}`.s).join('');
-  const view = { ban: () => viewDesk(), luot: () => viewRuns(parts[2], query), phieu: () => viewTickets(query), agent: () => viewAgent(query),
+  const view = { ban: () => viewDesk(), luot: () => viewRuns(parts[2], query), do: () => viewCompare(), phieu: () => viewTickets(query), agent: () => viewAgent(query),
     'tai-lieu': () => viewFiles(query), 'bai-hoc': () => viewLessons(parts[2], query), skill: () => viewSkill(parts[2]), thu: () => viewTest(query) }[page] || viewDesk;
   const changed = S.route !== hash.split('?')[0].split('/').slice(0, 2).join('/');
   const paint = () => {
@@ -600,3 +610,84 @@ $('#as').value = S.as;
 $('#as').addEventListener('change', (e) => { S.as = e.target.value; localStorage.setItem('ws.as', S.as); S.lesson = null; S.route = ''; render(); });
 window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
 refresh().catch((e) => { $('#main').innerHTML = h`<p class="empty">Không tải được: ${e.message}</p>`.s; });
+
+// ---------- #6 Gộp bài học vào note: when lessons-<ngành>.md nears 1.000 words, move proven lessons into a note ----------
+// The lessons go into a draft of the chosen note (normal lifecycle: thử, duyệt, xuất bản). When that note is published,
+// the lessons become "Đã gộp vào note" and leave the lessons file (server.mjs publish).
+const MERGE_AT = 0.85;
+function mergeDialog(disc0) {
+  const discs = Object.keys(DISC).filter((k) => canMerge(k));
+  let disc = discs.includes(disc0) ? disc0 : discs[0];
+  const dlg = openDialog('Gộp bài học vào note', h`<div data-mbody></div>`,
+    h`<span class="small tag-bad" data-msg></span><button class="btn" data-mprompt>Chép prompt gộp gọn</button><button class="btn primary" data-mgo>Tạo bản nháp note</button>`);
+  const body = dlg.querySelector('[data-mbody]');
+  const picked = () => [...dlg.querySelectorAll('[data-ml]:checked')].map((x) => x.value);
+  const lessonsOf = () => S.d.state.lessons.filter((l) => l.disc === disc && l.status === 'trong_harness');
+  const notesOf = () => S.d.notes.filter((n) => n.disc === disc && n.type !== 'lessons');
+  const words = (t) => String(t).split(/\s+/).filter(Boolean).length;
+  const section = (ids) => S.d.state.lessons.filter((l) => ids.includes(l.id)).map((l) => `- ${lessonLine(l)}`).join('\n');
+  const update = () => {
+    const note = dlg.querySelector('[data-mn]')?.value; const n = notesOf().find((x) => x.name === note);
+    const sec = section(picked());
+    const after = (n?.words || 0) + words(sec) + (sec ? 5 : 0);
+    dlg.querySelector('[data-mp]').textContent = sec ? `## Team lessons (merged ${new Date().toISOString().slice(0, 10)})\n${sec}` : 'Chọn bài học ở trên.';
+    dlg.querySelector('[data-mw]').innerHTML = n ? h`${note}.md sẽ có khoảng <b>${after}</b>/${n.limit} chữ ${after > n.limit ? h`<span class="tag-bad">: vượt ngân sách. Tạo bản nháp xong, dùng "Chép prompt gộp gọn" để AI viết lại gọn hơn, rồi dán vào note.</span>` : ''}`.s : '';
+    dlg.querySelector('[data-mgo]').disabled = !picked().length || !note;
+  };
+  const draw = () => {
+    const used = lessonsUsed(disc); const list = lessonsOf(); const ready = list.filter((l) => !l.mergeInto); const pending = list.filter((l) => l.mergeInto);
+    const notes = notesOf();
+    body.innerHTML = h`<div class="ctl3"><label class="f">Ngành<select data-md>${discs.map((k) => h`<option value="${k}" ${k === disc ? 'selected' : ''}>${DISC[k]}</option>`)}</select></label>
+        <label class="f">Note đích<select data-mn>${notes.map((n) => h`<option value="${n.name}" ${n.name === (DISC_NOTE[disc] || '') ? 'selected' : ''}>${n.name}.md · ${n.words}/${n.limit}${n.draft ? ` · ${STATUS[n.draft.status].toLowerCase()}` : ''}</option>`)}</select></label></div>
+      <div class="stack" style="gap:4px"><span class="small"><b>lessons-${FILE_OF[disc]}.md</b> · ${used}/1000 chữ</span>${meter(used, 1000)}
+        <span class="small muted">${used >= MERGE_AT * 1000 ? 'Sắp đầy: nên gộp ngay.' : `Còn ${1000 - used} chữ. Gộp sớm cũng được nếu các bài học đã chạy ổn.`}</span></div>
+      <fieldset class="checks5"><legend class="small"><b>Bài học đang trong harness · ${ready.length}</b> (chọn những bài đã chạy ổn, cùng chủ đề càng tốt)</legend>
+        ${ready.length ? ready.map((l) => h`<label><input type="checkbox" data-ml value="${l.id}"> ${lessonTitle(l)} <span class="small muted">· ${words(lessonLine(l))} chữ · ${who(l.by)}</span></label>`)
+          : h`<p class="small muted">Chưa có bài học nào của ngành này đang trong harness. Bài học phải được duyệt và xuất bản trước khi gộp.</p>`}</fieldset>
+      ${pending.length ? h`<p class="small muted">Đang chờ gộp: ${pending.map((l) => `${lessonTitle(l)} → ${l.mergeInto}`).join('; ')}.</p>` : ''}
+      <span class="small"><b>Phần sẽ thêm vào cuối note</b></span><pre class="log" data-mp></pre><p class="small" data-mw></p>`.s;
+    update();
+  };
+  draw();
+  dlg.onchange = (e) => { if (e.target.matches('[data-md]')) { disc = e.target.value; draw(); } else update(); };
+  dlg.onclick = async (e) => {
+    const b = e.target.closest('button'); if (!b || b.matches('[data-close]')) return;
+    const msg = dlg.querySelector('[data-msg]'); const note = dlg.querySelector('[data-mn]')?.value; const ids = picked();
+    try {
+      if (b.matches('[data-mprompt]')) {
+        if (!ids.length || !note) { msg.textContent = 'Chọn bài học và note đích trước.'; return; }
+        const cur = await api(`/api/note/${note}`); const n = notesOf().find((x) => x.name === note);
+        return copy(`Gộp các quy tắc sau vào note kỹ năng "${note}.md" của một AI agent làm bài kỹ thuật ngành ${DISC[disc]}.
+Yêu cầu:
+- Giữ nguyên dòng 1 (# tiêu đề) và dòng 2 (Use when: …); dòng Use when tối đa 30 chữ.
+- Viết tiếng Anh, câu mệnh lệnh ngắn. Đưa mỗi quy tắc vào đúng mục có sẵn của note; không lặp ý đã có; hai quy tắc trùng thì hợp nhất.
+- Quy tắc nào mâu thuẫn với nội dung có sẵn thì KHÔNG tự chọn: liệt kê ở cuối câu trả lời, ngoài note.
+- Toàn bộ note tối đa ${n?.limit || 1700} chữ. Không tên dự án, tên bài hay số riêng của một đề; không tên công cụ.
+- Trả lại toàn bộ note đã sửa, rồi danh sách mâu thuẫn (nếu có).
+
+Quy tắc cần gộp:
+${section(ids)}
+
+Note hiện tại:
+"""
+${cur.text}
+"""`, 'Đã chép prompt gộp. Dán kết quả của AI vào note đích, xem tab So sánh rồi gửi thử.');
+      }
+      if (b.matches('[data-mgo]')) {
+        const r = await api('/api/merge', { disc, note, lessons: ids });
+        dlg.close();
+        toast(`Đã đưa ${r.lessons.length} bài học vào bản nháp ${note}.md (${r.words} chữ). Xem tab So sánh, rút gọn nếu cần, rồi gửi thử.`);
+        await refresh();
+        S.note = null; S.noteOpenTab = 'diff'; location.hash = `#/skill/${note}`;
+      }
+    } catch (err) { msg.textContent = err.message; }
+  };
+}
+const FILE_OF = { E: 'electrical', M: 'mechanical', F: 'fire', C: 'civil', S: 'structural', G: 'general' };
+const DISC_NOTE = { E: 'electrical', M: 'mechanical', F: 'fire', C: 'civil', S: 'structural', G: 'general' };
+actions['merge-open'] = (t) => mergeDialog(t.dataset.disc);
+actions['merge-cancel'] = async (t) => {
+  await api('/api/merge', { cancel: true, lessons: [t.dataset.id] });
+  toast('Đã bỏ gộp: bài học vẫn ở file bài học. Phần đã thêm vào bản nháp note phải xóa tay.');
+  await refresh();
+};

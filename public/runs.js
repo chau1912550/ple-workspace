@@ -1,7 +1,7 @@
 // Lượt chạy (run room: what the agent did, which notes it used, its flags) and Phiếu lỗi (each flag gets one fixer).
 // Data: run_digest.py digests and results summaries through server.mjs. Never grader output.
 import { S, $, h, raw, api, toast, refresh, render, openDialog, DISC, PEOPLE, OWNER_OF, TSTATUS, JUDGE, who, when, ago, scoreHtml, taskOf, myTaskDiscs,
-  flagMeta, clsName, clsChip, verdictOf, ticketOfFlag, actions, changes, md, itemOf, st } from './core.js';
+  flagMeta, clsName, clsChip, verdictOf, ticketOfFlag, actions, changes, md, itemOf, st, later, commentsHtml, sendComment, insertMention } from './core.js';
 
 const CLS_ORDER = ['ky_su', 'ha_tang', 'cong_cu', 'nhip', 'ket_thuc', 'code_agent'];
 const CLASS_OWNER = { ha_tang: 'hoc', cong_cu: 'phuong', nhip: 'phuong', ket_thuc: 'phuong', code_agent: 'phuong' };
@@ -36,11 +36,13 @@ function runCard(r) {
   const review = r.flags.filter((x) => x.cls === 'ky_su');
   const judged = review.filter((x) => verdictOf(r.trace, x.key)).length;
   const tks = S.d.state.tickets.filter((t) => t.trace === r.trace).length;
+  const ec = S.d.state.engChecks[r.trace];
   return h`<a class="run" href="#/luot/${r.trace}"><div><div class="t">${r.task}</div>
       <div class="meta">${DISC[taskOf(r.task)?.disc] || ''} · ${when(r.started)} · ${r.model} (${r.effort}) · ${r.minutes}/${r.limit} phút · ${r.rounds} vòng · ${ENDED[r.ended] || r.ended}</div></div>
     <div>${scoreHtml(r.score, r.valid !== false)}</div>
     <div class="counts">${CLS_ORDER.filter((c) => r.classes[c]).map((c) => clsChip(c, r.classes[c]))}
-      ${review.length ? h`<span class="chip">Kỹ sư đã chấm ${judged}/${review.length}</span>` : ''}${tks ? h`<span class="chip">${tks} phiếu lỗi</span>` : ''}</div></a>`;
+      ${review.length ? h`<span class="chip">Kỹ sư đã chấm ${judged}/${review.length}</span>` : ''}${tks ? h`<span class="chip">${tks} phiếu lỗi</span>` : ''}
+      ${ec?.rows.length ? h`<span class="chip">Đối chiếu kỹ sư ${ec.rows.length} hạng mục${ec.rows.some((x) => x.ok === 'sai') ? `, ${ec.rows.filter((x) => x.ok === 'sai').length} sai` : ''}</span>` : ''}</div></a>`;
 }
 
 // ---------- one run ----------
@@ -58,6 +60,7 @@ function runDetail(trace, query) {
     const f = new URLSearchParams(query).get('f');
     if (v.trace !== trace) Object.assign(v, { tab: 'tl', round: '', kind: '', flagged: false, open: null, flag: '' });
     if (f) Object.assign(v, { flag: f, tab: 'tl', scroll: true });
+    const tq = new URLSearchParams(query).get('tab'); if (tq) v.tab = tq;
     v.trace = trace; v.query = query;
   }
   const t = taskOf(r.task);
@@ -80,9 +83,9 @@ function runDetail(trace, query) {
         : h`<p class="detail small muted">Lượt này không có cờ lỗi.</p>`}
       <p class="detail small muted">✓ = đã chấm hoặc đã có phiếu.</p></aside>
     <section class="pane">${flag ? flagPanel(r, flag) : ''}
-      <div class="tabs" role="tablist">${[['tl', `Dòng thời gian · ${r.timeline.length}`], ['nb', `Sổ tay agent · ${Object.keys(r.notebook || {}).length}`], ['fm', 'Tin nhắn cuối'], ['rd', `Vòng · ${r.rounds.length}`]]
+      <div class="tabs" role="tablist">${[['tl', `Dòng thời gian · ${r.timeline.length}`], ['nb', `Sổ tay agent · ${Object.keys(r.notebook || {}).length}`], ['fm', 'Tin nhắn cuối'], ['dc', `Đối chiếu kỹ sư · ${S.d.state.engChecks[trace]?.rows.length || 0}`], ['rd', `Vòng · ${r.rounds.length}`]]
         .map(([k, l]) => h`<button role="tab" data-act="run-tab" data-tab="${k}" aria-selected="${v.tab === k}">${l}</button>`)}</div>
-      <div class="tabbody">${v.tab === 'nb' ? notebook(r) : v.tab === 'fm' ? h`<div class="doc">${raw(md(r.final_message || 'Không có tin nhắn cuối.'))}</div>` : v.tab === 'rd' ? rounds(r) : timeline(r, flag)}</div></section>
+      <div class="tabbody">${v.tab === 'nb' ? notebook(r) : v.tab === 'dc' ? engCheck(r) : v.tab === 'fm' ? h`<div class="doc">${raw(md(r.final_message || 'Không có tin nhắn cuối.'))}</div>` : v.tab === 'rd' ? rounds(r) : timeline(r, flag)}</div></section>
     <aside class="pane sticky"><div class="pane-h"><h3>Kiến thức agent dùng</h3></div><div class="detail">
       <div class="stack" style="gap:4px"><span class="small"><b>Đẩy sẵn vào prompt · ${r.notes_pushed.length}</b></span><div class="row">${r.notes_pushed.map((n) => h`<a class="chip" href="#/skill/${n}">${n}</a>`)}</div></div>
       <div class="stack" style="gap:4px"><span class="small"><b>Agent tự mở thêm · ${r.opened.length}</b></span>${r.opened.length ? h`<div class="row">${r.opened.map((n) => h`<a class="chip" href="#/skill/${n}">${n}</a>`)}</div>` : h`<p class="small muted">Không mở note nào trong danh mục.</p>`}</div>
@@ -140,7 +143,87 @@ function rounds(r) {
     ${r.rounds.map((x) => h`<tr><td>${x.n}</td><td>${x.why || 'lượt đầu'}</td><td>${x.status}${x.answered ? ' · có trả lời' : ''}${x.stalled ? ' · kẹt' : ''}${x.error ? h`<div class="small tag-bad">${String(x.error).slice(0, 160)}</div>` : ''}</td>
       <td class="num">${Math.round(x.secs / 6) / 10}</td><td class="small mono">${Object.entries(x.tools || {}).map(([k, n]) => `${k.replace(/^mcp_task_/, '')} ${n}`).join(', ')}</td><td class="num">${fmtN(x.usage?.total_tokens)}</td></tr>`)}</table>`;
 }
+// ---------- Đối chiếu kỹ sư (#4): the engineer recomputes the agent's key numbers; a wrong row opens a ticket ----------
+// Catches the errors no flag can see: a confident wrong factor, formula or unit with no "assumption" in the log.
+const num = (x) => { const n = Number(String(x).trim().replace(/\s/g, '').replace(',', '.')); return String(x).trim() && Number.isFinite(n) ? n : null; };
+const TOL = 1; // % difference the web still calls "đúng" when it suggests a result
+function gap(r) { const a = num(r.agent); const m = num(r.mine); if (a === null || m === null) return null; return m === 0 ? (a === 0 ? 0 : Infinity) : (Math.abs(a - m) / Math.abs(m)) * 100; }
+const gapText = (r) => { const g = gap(r); return g === null ? '' : g === Infinity ? 'khác 0' : `${g < 10 ? g.toFixed(1) : Math.round(g)}%`; };
+const engRows = (trace) => (S.engEdit[trace] ||= structuredClone(S.d.state.engChecks[trace]?.rows || []));
+function actionCell(trace, r) {
+  if (r.ok !== 'sai') return h`<span class="muted">—</span>`;
+  const tk = ticketOfFlag(trace, `chk-${r.id}`);
+  if (tk) return h`<a href="#/phieu?p=${tk.id}">Phiếu ${tk.id}</a>`;
+  const saved = (S.d.state.engChecks[trace]?.rows || []).some((x) => x.id === r.id && x.ok === 'sai');
+  return h`<button class="btn sm" data-act="ec-ticket" data-row="${r.id}" ${saved ? '' : raw('disabled title="Đang lưu dòng này"')}>Mở phiếu lỗi</button>`;
+}
+function engCheck(r) {
+  const rows = engRows(r.trace); const saved = S.d.state.engChecks[r.trace];
+  const ok = { '': 'Chưa chấm', dung: 'Đúng', sai: 'Sai', chua_ro: 'Chưa rõ' };
+  return h`<p class="small muted" style="margin-bottom:12px">Đọc Tin nhắn cuối và Sổ tay agent, tự tính lại những số quan trọng nhất (dòng cho phép, sụt áp, tải, hệ số…). Máy chỉ báo cờ khi agent tự ghi "giả định"; lỗi tính sai mà agent tự tin thì chỉ kỹ sư bắt được. Lệch tới ${TOL}% web gợi ý Đúng, hơn thì gợi ý Sai; bạn đổi được.</p>
+    <div style="overflow-x:auto"><table class="tbl ec"><tr><th>Hạng mục</th><th>Agent tính ra</th><th>Kỹ sư tính</th><th>Đơn vị</th><th class="num">Lệch</th><th>Kết quả</th><th>Ghi chú</th><th>Thao tác</th><th><span class="sr">Xóa</span></th></tr>
+      ${rows.map((x) => h`<tr data-ecrow="${x.id}">
+        <td><input data-inp="ec" data-row="${x.id}" data-f="what" value="${x.what}" placeholder="Ví dụ: dòng cho phép cáp nhánh" aria-label="Hạng mục"></td>
+        <td><input data-inp="ec" data-row="${x.id}" data-f="agent" value="${x.agent}" inputmode="decimal" aria-label="Agent tính ra"></td>
+        <td><input data-inp="ec" data-row="${x.id}" data-f="mine" value="${x.mine}" inputmode="decimal" aria-label="Kỹ sư tính"></td>
+        <td><input data-inp="ec" data-row="${x.id}" data-f="unit" value="${x.unit}" placeholder="A" aria-label="Đơn vị" class="unit"></td>
+        <td class="num" data-gap="${x.id}">${gapText(x)}</td>
+        <td><select data-chg="ec-ok" data-row="${x.id}" aria-label="Kết quả" class="ok-${x.ok}">${Object.entries(ok).map(([k, l]) => h`<option value="${k}" ${k === x.ok ? 'selected' : ''}>${l}</option>`)}</select></td>
+        <td><input data-inp="ec" data-row="${x.id}" data-f="note" value="${x.note}" placeholder="Vì sao sai, tính theo gì" aria-label="Ghi chú"></td>
+        <td data-ecact="${x.id}">${actionCell(r.trace, x)}</td>
+        <td><button class="btn sm" data-act="ec-del" data-row="${x.id}" aria-label="Xóa dòng ${x.what || ''}">Xóa</button></td></tr>`)}</table></div>
+    ${rows.length ? '' : h`<p class="empty" style="margin-top:8px">Chưa đối chiếu hạng mục nào. Thêm một dòng cho con số quan trọng nhất của bài.</p>`}
+    <div class="row" style="margin-top:12px"><button class="btn" data-act="ec-add">Thêm dòng</button><span class="small muted" id="ec-state">${saved ? `Đã lưu lúc ${when(saved.updatedAt)} · ${who(saved.by)}` : 'Tự lưu khi gõ'}</span></div>`;
+}
+function refreshRowUi(trace, x) {
+  const g = document.querySelector(`[data-gap="${x.id}"]`); if (g) g.textContent = gapText(x);
+  const sel = document.querySelector(`select[data-row="${x.id}"]`); if (sel) { sel.value = x.ok; sel.className = `ok-${x.ok}`; }
+  const a = document.querySelector(`[data-ecact="${x.id}"]`); if (a) a.innerHTML = actionCell(trace, x).s;
+}
+async function saveEng() {
+  const run = curRun(); if (!run) return;
+  const rows = engRows(run.trace);
+  const st = document.getElementById('ec-state'); if (st) st.textContent = 'Đang lưu…';
+  const r = await api('/api/eng-check', { trace: run.trace, task: run.task, rows: rows.map(({ auto, ...x }) => x) });
+  S.d.state.engChecks[run.trace] = r.engCheck;
+  if (st) st.textContent = `Đã lưu lúc ${when(r.engCheck.updatedAt)}`;
+  for (const x of rows) refreshRowUi(run.trace, x);
+}
+changes.ec = (el) => {
+  const run = curRun(); const x = engRows(run.trace).find((y) => y.id === el.dataset.row); if (!x) return;
+  x[el.dataset.f] = el.value;
+  // Suggest the result while the engineer has not chosen one by hand.
+  if (['agent', 'mine'].includes(el.dataset.f) && (!x.ok || x.auto)) { const g = gap(x); if (g !== null) { x.ok = g <= TOL ? 'dung' : 'sai'; x.auto = true; } }
+  refreshRowUi(run.trace, x);
+  later('ec-save', () => saveEng().catch((e) => toast(e.message, 'bad')), 900);
+};
+changes['ec-ok'] = (el) => {
+  const run = curRun(); const x = engRows(run.trace).find((y) => y.id === el.dataset.row); if (!x) return;
+  x.ok = el.value; x.auto = false; refreshRowUi(run.trace, x);
+  return saveEng();
+};
+actions['ec-add'] = () => {
+  const run = curRun(); const rows = engRows(run.trace);
+  const id = `r${Date.now().toString(36)}`;
+  rows.push({ id, what: '', agent: '', mine: '', unit: '', ok: '', note: '' });
+  render();
+  setTimeout(() => document.querySelector(`[data-row="${id}"][data-f="what"]`)?.focus(), 0);
+};
+actions['ec-del'] = async (t) => {
+  const run = curRun(); const rows = engRows(run.trace);
+  const i = rows.findIndex((x) => x.id === t.dataset.row); if (i < 0) return;
+  rows.splice(i, 1); await saveEng(); render(); toast('Đã xóa dòng');
+};
+actions['ec-ticket'] = (t) => {
+  const run = curRun(); const x = engRows(run.trace).find((y) => y.id === t.dataset.row);
+  const u = x.unit ? ` ${x.unit}` : '';
+  newTicketDialog({ title: `Sai ${x.what || 'một con số'} · ${run.task}`, code: 'KS', cls: 'ky_su', sev: 'bad', trace: run.trace, key: `chk-${x.id}`, task: run.task,
+    disc: taskOf(run.task)?.disc || '', step: null, excerpt: `${x.what}: agent tính ${x.agent}${u}, kỹ sư tính ${x.mine}${u} (lệch ${gapText(x) || '?'}).${x.note ? ` ${x.note}` : ''}`,
+    owner: ownerFor('ky_su', run.task) }, 'Kỹ sư tính lại ra số khác agent. Phiếu gắn sẵn bài và chỗ lệch, để viết bài học sửa.');
+};
+
 const curRun = () => S.runCache[S.runView.trace]?.run;
+
 actions['run-flag'] = (t) => { Object.assign(S.runView, { flag: t.dataset.key, tab: 'tl', round: '', kind: '', scroll: !!t.dataset.key }); render(); };
 actions['run-tab'] = (t) => { S.runView.tab = t.dataset.tab; render(); };
 actions['run-step'] = (t) => { const i = Number(t.dataset.i); S.runView.open = S.runView.open === i ? null : i; render(); };
@@ -210,8 +293,8 @@ export function viewTickets(query) {
   const all = S.d.state.tickets.filter((t) => !f.mine || t.owner === S.as || t.by === S.as);
   const list = all.filter((t) => t.status === tab);
   const open = q.get('p');
-  if (open && S.ticketOpened !== open) { S.ticketOpened = open; setTimeout(() => ticketDialog(open), 0); }
-  if (!open) S.ticketOpened = null;
+  // ?p=<id> opens the ticket once per arrival at that address: repaints (after a save) do not reopen it.
+  if (open && S.ticketHash !== location.hash) { S.ticketHash = location.hash; setTimeout(() => ticketDialog(open), 0); }
   return h`<div class="ph"><div><h1 tabindex="-1">Phiếu lỗi</h1><p>Mỗi lỗi agent gặp có một người sửa. Phiếu đi: Mở → Đang sửa → Chờ đo lại (sau khi xuất bản) → Đã đóng. Phiếu mở từ cờ lỗi ở trang Lượt chạy, hoặc mở tay ở đây.</p></div>
     <button class="btn primary" data-act="tk-new">Mở phiếu lỗi</button></div>
   <div class="row" style="justify-content:space-between"><div class="tabs page-tabs" role="tablist">${Object.entries(TSTATUS).map(([k, l]) => h`<a role="tab" href="#/phieu?tab=${k}" aria-selected="${tab === k}">${l} · ${all.filter((t) => t.status === k).length}</a>`)}</div>
@@ -227,6 +310,10 @@ export function ticketDialog(id) {
   if (!tk) return toast(`Không có phiếu ${id}`, 'bad');
   const m = measure(tk);
   const links = (tk.links || []).map((k) => ({ k, x: itemOf(k.type, k.id) }));
+  $('#dlg').addEventListener('close', () => {
+    S.ticketHash = null;
+    if (/[?&]p=/.test(location.hash)) history.replaceState(null, '', location.hash.replace(/([?&])p=[^&]*&?/, '$1').replace(/[?&]$/, ''));
+  }, { once: true });
   const next = { mo: ['dang_sua', 'Nhận việc'], dang_sua: ['cho_do', 'Chuyển sang chờ đo'], cho_do: ['dong', 'Đóng phiếu'], dong: ['mo', 'Mở lại'] }[tk.status];
   const dlg = openDialog(`Phiếu ${tk.id} · ${tk.title}`, h`<dl class="kv"><dt>Trạng thái</dt><dd>${TSTATUS[tk.status]}${tk.version ? ` · vào harness ở phiên bản ${tk.version}` : ''}</dd>
       ${tk.cls ? h`<dt>Lớp lỗi</dt><dd>${clsChip(tk.cls)} ${tk.code ? h`<span class="chip mono">${tk.code}</span>` : ''}</dd>` : ''}
@@ -241,12 +328,15 @@ export function ticketDialog(id) {
       ${links.length ? h`<div class="list-rows">${links.map(({ k, x }) => h`<a class="lrow" href="${x?.href || '#'}"><div>${x?.title || k.id}<div class="sub">${x?.kind || k.type}</div></div>${x ? st(x.status) : ''}</a>`)}</div>`
         : h`<p class="small muted">Chưa gắn mục nào. Viết bài học từ phiếu, hoặc ghi cách sửa (code harness) rồi chuyển sang chờ đo.</p>`}</div>
     ${tk.resolution ? h`<p class="small"><b>Kết quả:</b> ${tk.resolution}</p>` : ''}
-    <label class="f">${tk.status === 'cho_do' || tk.status === 'dang_sua' ? 'Ghi kết quả hay cách đã sửa' : 'Ghi chú thêm'}<textarea rows="2" data-res placeholder="${tk.status === 'cho_do' ? 'Bắt buộc khi đóng: điểm có lên không, lỗi còn không' : 'Không bắt buộc'}">${tk.resolution || ''}</textarea></label>`,
+    <label class="f">${tk.status === 'cho_do' || tk.status === 'dang_sua' ? 'Ghi kết quả hay cách đã sửa' : 'Ghi chú thêm'}<textarea rows="2" data-res placeholder="${tk.status === 'cho_do' ? 'Bắt buộc khi đóng: điểm có lên không, lỗi còn không' : 'Không bắt buộc'}">${tk.resolution || ''}</textarea></label>
+    ${commentsHtml('ticket', tk.id)}`,
   h`<span class="small tag-bad" data-msg></span>${tk.status !== 'dong' ? h`<a class="btn" href="#/bai-hoc/moi?ticket=${tk.id}" data-close>Viết bài học từ phiếu</a>` : ''}
     <button class="btn" data-own>Lưu người sửa</button>${next ? h`<button class="btn primary" data-next="${next[0]}">${next[1]}</button>` : ''}`);
   dlg.onclick = async (e) => {
     const b = e.target.closest('button, a'); if (!b) return;
     if (b.tagName === 'A') { dlg.close(); return; }
+    if (b.dataset.act === 'cmt-at') { insertMention(b.dataset.target, b.dataset.name, dlg); return; }
+    if (b.dataset.act === 'cmt-send') { try { if (await sendComment(b.dataset.target, dlg)) ticketDialog(id); } catch (err) { dlg.querySelector('[data-msg]').textContent = err.message; } return; }
     const msg = dlg.querySelector('[data-msg]');
     const res = dlg.querySelector('[data-res]').value.trim();
     try {
@@ -263,3 +353,5 @@ export function ticketDialog(id) {
 actions['tk-new'] = () => newTicketDialog({ owner: S.as });
 actions['tk-open'] = (t) => ticketDialog(t.dataset.id);
 changes['tk-mine'] = (el) => { S.ticketFilter.mine = el.checked; render(); };
+// Leaving the tickets page forgets the opened address, so a link to the same ticket opens it again.
+window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#/phieu')) S.ticketHash = null; });

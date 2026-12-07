@@ -137,3 +137,19 @@ Tính năng Claude thêm (ghi lý do):
 - nối chạy thử thật vào hàng đợi (sau sửa đổi số 3 của Phương);
 - bình luận trên mục;
 - tìm trùng tốt hơn cho tiếng Việt (hiện so chữ từ 4 ký tự trở lên, ngưỡng 40%).
+
+## 8. Thêm 5 tính năng (2026-12-07 10:43, Châu yêu cầu)
+| # | Tính năng | Ở đâu | Ghi chú |
+|---|---|---|---|
+| 3 | So sánh phiên bản | `#/do` (`compare.js`) | Hai mốc harness, 3 cách lấy điểm (mới nhất, cao nhất, trung bình), chỉ lượt measured; bài tụt lên đầu, trung bình theo ngành; ô "Bỏ lượt lỗi harness"; nút chép bảng Markdown. Mốc "kiến thức vN" hiện nhưng khóa: lượt chạy chưa ghi phiên bản kiến thức |
+| 4 | Đối chiếu kỹ sư | tab trong Lượt chạy | Hạng mục, agent tính, kỹ sư tính, đơn vị, % lệch; lệch ≤ 1% gợi ý Đúng; dòng Sai mở phiếu lỗi gắn sẵn chỗ lệch (mã KS, lớp Cần kỹ sư xem); tự lưu |
+| 5 | Trao đổi theo mục | phiếu lỗi, bài học, note | `@Tên` nhắc người; thẻ "Nhắc tên bạn" và số trên Bàn của tôi; mở mục là đánh dấu đã đọc |
+| 6 | Gộp bài học vào note | trang Bài học (nút ở đầu trang; hiện cạnh thanh ngân sách khi ≥ 850/1.000 chữ) | Chỉ Châu hay người giữ ngành; tạo bản nháp note đích (đi vòng thử, duyệt như mọi note); prompt gộp gọn cho AI; xuất bản note thì bài học thành "Đã gộp vào note"; có "Bỏ gộp" |
+| 7 | Thử luật định tuyến | Agent thấy gì, tab Ma trận | Ngưỡng ngành thứ hai (% và số từ), số ngành tối đa, thêm hay bỏ từ khóa; tính lại 29 bài ở máy chủ; báo bài mất note ngành của chính nó; chép đoạn Python sang harness.py |
+
+Số đo thật (phiên 2, máy chủ thử cổng 5183, bản kiến thức đang dùng):
+- Luật "ngành thứ hai ≥ 30% và ≥ 3 từ": 9/29 bài đổi, bớt 15.880 chữ (548 chữ mỗi prompt), nhưng
+  `frame-extension-method` (Xây dựng) mất note `civil`. Thêm từ khóa `\bframe extension` cho civil thì 8/29 bài đổi, không
+  bài nào mất ngành. Đây là kết quả mô phỏng, chưa có lượt chạy nào kiểm điểm.
+- So `agy-local` với `agy-v3` (lượt mới nhất): 4 bài so được, trung bình 0,533 → 0,160; nhưng 3/4 bài có lượt lỗi harness
+  ở một bên. Bỏ lượt lỗi harness thì còn 1 bài (`fire-test-validation-memo` 0,639 → 0,639).

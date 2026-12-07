@@ -2,7 +2,8 @@
 // Châu reviews, Phương watches routing and tool flags, Học watches the run machine, Tuấn and Hưng judge the agent's
 // engineering calls on their own tasks.
 import { S, h, raw, api, toast, refresh, render, copy, PEOPLE, DISC, OWNER_OF, STATUS, NEXT, TSTATUS, JUDGE, VERDICT, HARNESS_TODO, who, when, ago, scoreHtml,
-  allItems, testsOf, taskOf, myTaskDiscs, bestRecent, runInfo, verdictOf, ticketOfFlag, flagMeta, clsChip, st, meter, actions, changes } from './core.js';
+  allItems, testsOf, taskOf, myTaskDiscs, bestRecent, runInfo, verdictOf, ticketOfFlag, flagMeta, clsChip, st, meter, actions, changes,
+  unreadMentions, hrefOfItem, labelOfItem } from './core.js';
 import { newTicketDialog, ownerFor } from './runs.js';
 
 const ORDER = { tra_lai: 0, dang_thu: 2, nhap: 3, cho_duyet: 4, da_duyet: 5 };
@@ -16,7 +17,7 @@ export function viewDesk() {
     : role === 'harness' ? [myWork(), toolFlags(), routing(), harnessTodo(), myNotes(), activity()]
       : role === 'infra' ? [machineCard(), myWork(), infraFlags(), recentRuns(), testQueue(), myNotes(), activity()]
         : [myWork(), engReview(), engTasks(), myNotes(), coverageCard(), activity()];
-  return h`${head}${flowStrip()}<div class="desk">${cols}</div>`;
+  return h`${head}${flowStrip()}<div class="desk">${mentionsCard()}${cols}</div>`;
 }
 function header(me, role) {
   const mineOpen = myItems().length + myTickets().length;
@@ -33,9 +34,16 @@ function flowStrip() {
   return h`<section class="card how"><div class="how-i"><b>Vòng sửa lỗi của đội</b><span class="small muted">Mọi bài học, note, tài nguyên đi cùng một đường.</span></div>
     <ol class="how-s how6"><li><b>Thấy lỗi</b><span>Cờ lỗi trong <a href="#/luot">Lượt chạy</a> thành phiếu.</span></li><li><b>Viết</b><span>Bài học, note hay tệp. Máy kiểm rò rỉ khi gõ.</span></li>
     <li><b>Thử</b><span><a href="#/agent">Agent thấy gì</a>, hỏi thử, chạy thử.</span></li><li><b>Duyệt</b><span>Châu kiểm 5 điều, có bằng chứng thử.</span></li>
-    <li><b>Vào harness</b><span>Xuất bản phiên bản kiến thức.</span></li><li><b>Đo lại</b><span>Phiếu chờ đo; điểm lên thì đóng.</span></li></ol></section>`;
+    <li><b>Vào harness</b><span>Xuất bản phiên bản kiến thức.</span></li><li><b>Đo lại</b><span><a href="#/do">So sánh phiên bản</a>; phiếu chờ đo, điểm lên thì đóng.</span></li></ol></section>`;
 }
-const myItems = () => allItems().filter((x) => x.by === S.as && x.status !== 'trong_harness' && !(x.type === 'lesson' && x.seed && x.by !== S.as));
+const myItems = () => allItems().filter((x) => x.by === S.as && !['trong_harness', 'da_gop'].includes(x.status) && !(x.type === 'lesson' && x.seed && x.by !== S.as));
+// #5: someone wrote @me on a ticket, lesson or note; opening the item marks it read.
+function mentionsCard() {
+  const list = unreadMentions();
+  if (!list.length) return '';
+  return h`<section class="card stack wide attn-card"><h2>Nhắc tên bạn · ${list.length}</h2>
+    <div class="list-rows">${list.slice().reverse().map((c) => h`<a class="lrow attn" href="${hrefOfItem(c.type, c.item)}"><div><div><b>${who(c.by)}</b> nhắc bạn ở ${labelOfItem(c.type, c.item)}</div><div class="sub clamp">${c.text}</div></div><span class="small muted">${ago(c.at)}</span></a>`)}</div></section>`;
+}
 const myTickets = () => S.d.state.tickets.filter((t) => t.owner === S.as && ['mo', 'dang_sua'].includes(t.status));
 
 function myWork() {

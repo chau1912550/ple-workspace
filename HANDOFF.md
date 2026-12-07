@@ -146,3 +146,53 @@ Luật đầy đủ: `CLAUDE.md`. Sổ của dự án mẹ: `D:\Local\Projects\A
 - Đính chính 2026-12-07 10:19: dòng [KQ] 10:12 lấy sai ví dụ. `lv-cable-sizing` (Điện 42 / Cơ khí 14, 33%) không thuộc
   nhóm dưới 30%. Ví dụ đúng: `roof-deck-design` Kết cấu 64 / Cơ khí 1, `seismic-diaphragm-shear` Kết cấu 40 / Xây dựng
   1. Note ngành dài 1.693–1.787 chữ. Kiểm lại bằng `/api/routes` lúc 10:19: 38 note tham khảo, 29 chưa mở; 9 bài yếu.
+- Ghi thêm 2026-12-07 10:20: Châu bảo commit; commit `6aae651` trên `main` (12 tệp, gồm `.claude/launch.json`). Chưa push.
+
+**Ghi thêm 2026-12-07 10:44** (Châu dán danh sách 5 tính năng #3–#7 và bảo thêm vào)
+
+Nhật ký:
+- 10:21 · sao lưu `.data/` (bản 2) vào scratchpad; đọc nhãn harness trong `results/*/run-*/summary.json`: `agy-v3` 20 bài
+  measured, `agy-local` 6, `cc-harness` 6, còn lại 1–3.
+- 10:22–10:32 · máy chủ: `/api/routes-sim` (thử luật định tuyến), `/api/eng-check`, `/api/comment`, `/api/comment-read`,
+  `/api/merge` (gộp, bỏ gộp); trạng thái `da_gop`; xuất bản chuyển bài học đã gộp; `judge` trong điểm · `server.mjs`.
+- 10:24–10:34 · giao diện: `public/compare.js` (mới), tab Đối chiếu kỹ sư (`runs.js`), trao đổi và thẻ nhắc tên
+  (`core.js`, `desks.js`, `ws.js`), hộp Gộp bài học vào note (`ws.js`), khung Thử luật định tuyến (`agent.js`), CSS.
+- 10:35–10:42 · thử cả 5 tính năng trên 5183 (tab riêng); sửa lỗi tìm được (dưới); 375px và 1440px.
+- 10:42 · trả `.data/` về bản sao lưu 2 (so từng byte: trùng), xóa `.data/published/` do lần thử tạo.
+- 10:43 · cập nhật `CLAUDE.md`, `docs/REDESIGN.md` mục 8.
+
+Kết quả:
+- [KQ] 10:24 · luật thử "ngành thứ hai ≥ 30% và ≥ 3 từ" (`/api/routes-sim`): 9/29 bài đổi, bớt 15.880 chữ note (548 chữ
+  mỗi prompt), nhưng `frame-extension-method` (Xây dựng; Kết cấu 19 từ, Xây dựng 5) **mất note civil**. Luật để nguyên
+  (0%, 0 từ) cho 0 bài đổi. Thêm từ khóa `\bframe extension` cho civil (thử trên giao diện): 8/29 bài đổi, 0 bài mất
+  ngành. Chỉ là mô phỏng, chưa có lượt chạy kiểm điểm.
+- [KQ] 10:36 · So sánh `agy-local` → `agy-v3` (lượt measured mới nhất): 4 bài so được, trung bình 0,533 → 0,160, nhưng 3/4
+  bài có lượt lỗi harness (`NonZeroAgentExitCodeError`, measured, điểm 0). Bỏ lượt lỗi harness: còn 1 bài,
+  `fire-test-validation-memo` 0,639 → 0,639. Mức tụt chủ yếu do harness hỏng, không do kiến thức.
+- [KQ] 10:37 · Đối chiếu kỹ sư: 120 so với 98 A → lệch 22%, gợi ý Sai, mở phiếu gắn sẵn "agent tính 120 A, kỹ sư tính
+  98 A". Trao đổi: `@Hưng` trên phiếu → thẻ "Nhắc tên bạn" và số 1 trên Bàn của Hưng; mở phiếu là đã đọc.
+- [KQ] 10:40 · Gộp: L3 (Cơ khí) vào `mechanical.md` (1.786 → 1.836/1.900 chữ); note đi vòng thử, duyệt; xuất bản v2 có
+  `skills/mechanical.md` với phần bài học, L3 thành `da_gop`, v2 không còn `lessons-mechanical.md`.
+- [KQ] 10:42 · 375px (20 lần kiểm theo 5 người) và 1440px (7 trang): không tràn ngang, không lỗi JS.
+
+Vấn đề:
+- [VĐ] 10:38 · **lỗi có từ commit `6aae651`:** khi tách `ws.js` sang `core.js`, dòng xử lý nút `[data-close]` bị mất, nên
+  nút "Đóng" của mọi hộp thoại không làm gì (vẫn đóng được bằng Esc hay bấm ra ngoài). Lần thử trước không bắt được vì
+  script đóng hộp bằng `close()`. Đã thêm lại vào `core.js`.
+- [VĐ] 10:38 · hộp phiếu mở lại không được khi quay lại cùng phiếu; đổi sang mở một lần mỗi khi địa chỉ đổi sang `?p=`.
+  Khi thử cũng thấy: trong khung xem đang ẩn, sự kiện `close` của `<dialog>` không chạy, nên code không dựa vào sự kiện đó.
+- [VĐ] 10:41 · bài học đã gộp hiện câu sai "Bài học đang đã gộp vào note: tạm khóa…"; sửa.
+
+Quyết định:
+- [QĐ] 10:22 · So sánh phiên bản theo nhãn harness; mốc "kiến thức vN" hiện nhưng khóa có lý do, vì lượt chạy chưa ghi
+  phiên bản kiến thức (cần sửa đổi số 3 của harness). Có ô bỏ lượt lỗi harness, mặc định giữ luật measured của dự án mẹ.
+- [QĐ] 10:23 · Gộp bài học tạo **bản nháp note** đi vòng thử, duyệt như mọi note; bài học chỉ rời file bài học khi note
+  được xuất bản. Chỉ Châu hay người giữ ngành gộp.
+- [QĐ] 10:23 · Thông báo nhắc tên chỉ trong web (thẻ trên Bàn của tôi, số trên điều hướng); không gửi thư hay chat.
+
+Bàn giao:
+- Bản mới chạy ở http://localhost:5183. Chưa commit các thay đổi của lượt này; chưa push.
+- Việc cho Phương: luật định tuyến thử được ở Agent thấy gì → Ma trận; nếu đổi `pick_skills` thật thì chép lại sang
+  `routeFor` trong `server.mjs`.
+- Việc cho script `pull_knowledge_web.py`: mỗi phiên bản là bản chụp đủ; phải xóa `lessons-<ngành>.md` khi ngành hết bài học.
+- Đính chính 2026-12-07 10:44: trong "Ghi thêm 10:44", chỉ 10:37 (đối chiếu kỹ sư, nhật ký hoạt động), 10:40 (xuất bản v2, `state.json`) và 10:43 (giờ máy) là giờ đo được; các mốc còn lại là ước lượng trong khoảng 10:20–10:43.

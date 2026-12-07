@@ -1,6 +1,6 @@
 // "Agent thấy gì": the prompt the harness would build for a dev task, with the knowledge being tried in place.
 // The server replays harness.py's note choice on the task text; the task text itself never reaches the browser.
-import { S, h, api, toast, refresh, render, DISC, STATUS, VERDICT, allItems, itemOf, taskOf, myTaskDiscs, runInfo, actions, changes, meter } from './core.js';
+import { S, h, api, toast, refresh, render, copy, when, DISC, STATUS, VERDICT, allItems, itemOf, taskOf, myTaskDiscs, runInfo, actions, changes, meter } from './core.js';
 
 const HD = { electrical: 'Điện', mechanical: 'Cơ khí', fire: 'Phòng cháy', structural: 'Kết cấu', civil: 'Xây dựng' };
 const fmt = (n) => Number(n || 0).toLocaleString('vi-VN');
@@ -112,6 +112,7 @@ function matrix() {
       <div class="card stat"><div class="n ${off.length ? 'tag-bad' : ''}">${off.length}</div><div class="l">bài harness chọn lệch ngành</div></div>
       <div class="card stat"><div class="n ${weak.length ? 'tag-warn' : ''}">${weak.length}</div><div class="l">bài có ngành thứ hai yếu (dưới 30% từ khớp)</div></div>
       <div class="card stat"><div class="n">${fmt(avg)}</div><div class="l">chữ note trung bình mỗi prompt</div></div></div>
+    ${sandbox(R)}
     ${unused.length ? h`<p class="note-info" style="margin:0 0 16px">Note lõi hay note dạng bài không bài nào nhận: ${unused.map((n) => n.name).join(', ')}.</p>` : ''}
     <section class="card" style="overflow-x:auto"><table class="tbl"><tr><th>Bài</th><th>Ngành</th><th>Dạng bài</th><th>App</th><th>Ngành harness chọn (từ khớp)</th><th class="num">Chữ note</th><th>Khớp ngành</th><th>Log</th></tr>
       ${R.matrix.map((m) => { const w = m.picked[1] && m.hits[m.picked[1]] < 0.3 * m.hits[m.picked[0]]; const run = runInfo(m.task); return h`<tr>
@@ -134,3 +135,95 @@ function catalogLint() {
         <td class="num">${n.pushedIn || ''}</td><td class="num">${n.type === 'ref' ? h`<span class="${n.opened ? '' : 'muted'}">${n.opened}/${R.runsCount}</span>` : ''}</td>
         <td class="small">${n.overlaps.map((o) => h`<span class="chip">${o.name} · ${o.score}%</span> `)}</td></tr>`)}</table></section>`;
 }
+
+// ---------- #7 Thử luật định tuyến (Phương): try a routing rule on all 29 tasks before touching harness.py ----------
+const simState = () => (S.sim ||= { ratio: 30, minHits: 3, limit: 2, add: [], remove: [], res: null, loading: false, stale: true, err: '', addDisc: 'mechanical', rmDisc: 'mechanical' });
+function runSim() {
+  const s = simState();
+  s.loading = true; s.err = ''; render();
+  api('/api/routes-sim', { ratio: s.ratio / 100, minHits: s.minHits, limit: s.limit, add: s.add, remove: s.remove })
+    .then((r) => { s.res = r; s.stale = false; }).catch((e) => { s.err = e.message; }).finally(() => { s.loading = false; render(); });
+}
+const picks = (list, hits) => list.map((d) => `${HD[d]} ${hits[d]}`).join(', ') || 'không ngành nào';
+function sandbox(R) {
+  const s = simState();
+  if (!s.res && !s.loading && !s.err) setTimeout(runSim, 0);
+  const discs = Object.keys(R.patterns);
+  const sum = s.res?.summary;
+  const changed = s.res ? s.res.rows.filter((r) => r.basePicked.join() !== r.simPicked.join()) : [];
+  const removable = (R.patterns[s.rmDisc] || []).filter((p) => !s.remove.some((x) => x.disc === s.rmDisc && x.pattern === p));
+  return h`<section class="card stack sim" style="margin-bottom:16px">
+    <div class="row" style="justify-content:space-between"><h2>Thử luật định tuyến</h2><span class="chip">chỉ mô phỏng, không đụng harness thật</span></div>
+    <p class="small muted">Harness đếm từ khóa của từng ngành trong đề, rồi đẩy note của 2 ngành có nhiều từ khớp nhất. Đổi luật ở đây, web tính lại trên cả 29 bài ngay ở máy chủ (đề không gửi xuống trình duyệt, không tốn lượt chạy). Ưng thì chép đoạn cấu hình sang harness.py.</p>
+    <div class="ctl3">
+      <label class="f">Ngành thứ hai cần ít nhất (% số từ khớp của ngành thứ nhất)<input type="number" min="0" max="100" step="5" value="${s.ratio}" data-chg="sim-ratio"></label>
+      <label class="f">và ít nhất (số từ khớp)<input type="number" min="0" max="50" value="${s.minHits}" data-chg="sim-min"></label>
+      <label class="f">Số ngành tối đa<select data-chg="sim-limit"><option value="2" ${s.limit === 2 ? 'selected' : ''}>2 (như hiện nay)</option><option value="1" ${s.limit === 1 ? 'selected' : ''}>1</option></select></label></div>
+    <div class="ctl2">
+      <div class="f"><span>Thêm từ khóa (regex như trong harness.py)</span><div class="row"><select data-chg="sim-add-d" aria-label="Ngành để thêm từ khóa">${discs.map((d) => h`<option value="${d}" ${d === s.addDisc ? 'selected' : ''}>${HD[d]}</option>`)}</select>
+        <input data-sim-add placeholder="\\bkeyword\\b" aria-label="Mẫu từ khóa"><button class="btn sm" data-act="sim-add">Thêm</button></div></div>
+      <div class="f"><span>Bỏ một từ khóa đang có</span><div class="row"><select data-chg="sim-rm-d" aria-label="Ngành để bỏ từ khóa">${discs.map((d) => h`<option value="${d}" ${d === s.rmDisc ? 'selected' : ''}>${HD[d]}</option>`)}</select>
+        <select data-sim-rm aria-label="Từ khóa để bỏ">${removable.map((p) => h`<option value="${p}">${p}</option>`)}</select><button class="btn sm" data-act="sim-rm">Bỏ</button></div></div></div>
+    ${s.add.length || s.remove.length ? h`<div class="row"><span class="small muted">Thay đổi:</span>${s.add.map((a, i) => h`<button class="chipbtn" data-act="sim-undo" data-kind="add" data-i="${i}" aria-label="Hủy thêm ${a.pattern}">+ ${HD[a.disc]}: <code>${a.pattern}</code> ✕</button>`)}
+      ${s.remove.map((a, i) => h`<button class="chipbtn" data-act="sim-undo" data-kind="remove" data-i="${i}" aria-label="Hủy bỏ ${a.pattern}">− ${HD[a.disc]}: <code>${a.pattern}</code> ✕</button>`)}</div>` : ''}
+    <div class="row"><button class="btn primary" data-act="sim-run" ${s.loading ? 'disabled' : ''}>${s.loading ? 'Đang tính…' : 'Tính lại 29 bài'}</button>
+      ${s.stale && s.res && !s.loading ? h`<span class="small tag-warn">Đã đổi luật: bấm Tính lại để xem kết quả mới.</span>` : ''}${s.err ? h`<span class="small tag-bad">${s.err}</span>` : ''}</div>
+    ${sum ? h`<div class="status-grid">
+        <div class="card stat"><div class="n">${sum.changed}/${sum.tasks}</div><div class="l">bài đổi ngành được đẩy</div></div>
+        <div class="card stat"><div class="n">${fmt(sum.saved)}</div><div class="l">chữ note bớt trên cả ${sum.tasks} bài: trung bình ${fmt(sum.savedPerTask)} chữ mỗi prompt, ${fmt(sum.savedPerChanged)} chữ mỗi bài bị đổi</div></div>
+        <div class="card stat"><div class="n ${sum.simOff > sum.baseOff ? 'tag-bad' : ''}">${sum.baseOff} → ${sum.simOff}</div><div class="l">bài không được đẩy note ngành của chính bài</div></div></div>
+      ${sum.lost.length ? h`<p class="note-bad">Luật này làm ${sum.lost.length} bài mất note ngành của chính nó: ${sum.lost.join(', ')}. Chưa nên chép sang harness: thử thêm từ khóa cho ngành đó, hoặc hạ ngưỡng.</p>`
+        : h`<p class="small ok-line">Không bài nào mất note ngành của chính nó.</p>`}
+      ${changed.length ? h`<div style="overflow-x:auto"><table class="tbl"><tr><th>Bài</th><th>Ngành của bài</th><th>Đang đẩy (từ khớp)</th><th>Theo luật thử</th><th class="num">Chữ bớt</th><th>Note ngành của bài</th></tr>
+        ${changed.map((r) => h`<tr class="${r.baseOk && !r.simOk ? 'drop' : ''}"><td><a class="mono" href="#/agent?tab=bai&task=${r.task}">${r.task}</a></td><td>${DISC[r.disc]}</td><td class="small">${picks(r.basePicked, r.baseHits)}</td><td class="small">${picks(r.simPicked, r.simHits)}</td>
+          <td class="num">${fmt(r.baseWords - r.simWords)}</td><td>${r.simOk ? h`<span class="tag-ok">giữ</span>` : h`<span class="tag-bad">mất</span>`}</td></tr>`)}</table></div>` : h`<p class="small muted">Luật này không đổi bài nào.</p>`}
+      <div class="row"><button class="btn" data-act="sim-copy" ${s.stale ? 'disabled' : ''}>Chép đoạn cấu hình sang harness.py</button><span class="small muted">${s.stale ? 'Tính lại trước khi chép.' : 'Phương dán vào agy-harness/harness.py thay hàm pick_skills, rồi chép lại luật sang ple-workspace/server.mjs (routeFor).'}</span></div>` : ''}
+  </section>`;
+}
+const stale = () => { simState().stale = true; render(); };
+changes['sim-ratio'] = (el) => { simState().ratio = Math.min(100, Math.max(0, Number(el.value) || 0)); stale(); };
+changes['sim-min'] = (el) => { simState().minHits = Math.min(50, Math.max(0, Math.round(Number(el.value) || 0))); stale(); };
+changes['sim-limit'] = (el) => { simState().limit = Number(el.value) === 1 ? 1 : 2; stale(); };
+changes['sim-add-d'] = (el) => { simState().addDisc = el.value; };
+changes['sim-rm-d'] = (el) => { simState().rmDisc = el.value; render(); };
+actions['sim-run'] = () => runSim();
+actions['sim-add'] = () => {
+  const s = simState(); const input = document.querySelector('[data-sim-add]'); const p = input.value.trim();
+  if (!p) { toast('Nhập mẫu từ khóa, ví dụ \\bkeyword\\b', 'bad'); input.focus(); return; }
+  try { new RegExp(p); } catch { toast(`Mẫu không hợp lệ: ${p}`, 'bad'); input.focus(); return; }
+  s.add.push({ disc: s.addDisc, pattern: p }); stale();
+};
+actions['sim-rm'] = () => {
+  const s = simState(); const p = document.querySelector('[data-sim-rm]')?.value;
+  if (!p) return;
+  s.remove.push({ disc: s.rmDisc, pattern: p }); stale();
+};
+actions['sim-undo'] = (t) => { const s = simState(); s[t.dataset.kind].splice(Number(t.dataset.i), 1); stale(); };
+actions['sim-copy'] = () => {
+  const s = simState(); const sum = s.res.summary;
+  const L = [`# Thử trên web ple-workspace (Agent thấy gì, Ma trận 29 bài) lúc ${when(new Date().toISOString())}.`,
+    `# Mô phỏng: ${sum.changed}/${sum.tasks} bài đổi ngành, bớt ${sum.saved} chữ note; bài không nhận note ngành của chính nó: ${sum.baseOff} -> ${sum.simOff}.`];
+  if (sum.lost.length) L.push(`# CẢNH BÁO: luật này làm ${sum.lost.join(', ')} mất note ngành của chính bài.`);
+  for (const a of s.add) L.push(`# Thêm vào DISCIPLINE_WORDS["${a.disc}"]:  r"${a.pattern}",`);
+  for (const a of s.remove) L.push(`# Bỏ khỏi DISCIPLINE_WORDS["${a.disc}"]:  r"${a.pattern}",`);
+  L.push(`SECOND_MIN_RATIO = ${s.ratio / 100}  # ngành thứ hai cần ít nhất ${s.ratio}% số từ khớp của ngành thứ nhất`,
+    `SECOND_MIN_HITS = ${s.minHits}  # và ít nhất ${s.minHits} từ khớp`, '', '',
+    `def pick_skills(instruction: str, limit: int = ${s.limit}) -> list[str]:`,
+    '  """Returns the disciplines the instruction mentions most.',
+    '',
+    '  The second one is kept only when the instruction mentions it often enough next to the first.',
+    '  """',
+    '  text = instruction.lower()',
+    '  counts = {',
+    '      discipline: sum(len(re.findall(pattern, text)) for pattern in patterns)',
+    '      for discipline, patterns in DISCIPLINE_WORDS.items()',
+    '      if discipline in SKILLS',
+    '  }',
+    '  ranked = sorted(((c, d) for d, c in counts.items() if c > 0), reverse=True)',
+    '  picked = [discipline for _, discipline in ranked][:limit]',
+    '  if len(picked) == 2 and (counts[picked[1]] < SECOND_MIN_RATIO * counts[picked[0]]',
+    '                           or counts[picked[1]] < SECOND_MIN_HITS):',
+    '    picked = picked[:1]',
+    '  return picked', '');
+  copy(L.join('\n'), 'Đã chép đoạn cấu hình. Phương dán vào harness.py, rồi chép lại luật sang server.mjs.');
+};
