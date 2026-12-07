@@ -1,7 +1,8 @@
 // "Đơn sửa" (Change Requests): conflict-free editing for Notes & Lessons with Before/After diff and 3-way merge.
 import { S, $, h, raw, esc, api, toast, refresh, render, copy, openDialog, later, md,
-  PEOPLE, DISC, STATUS, TPL, TSTATUS, who, when, ago, hhmm, st, meter, issuesHtml, nextStep,
-  commentsHtml, hunksHtml, fieldDiffHtml, FIELD_LABEL, fmtFieldVal, actions, changes, lessonTitle } from './core.js';
+  PEOPLE, DISC, STATUS, TPL, TSTATUS, VERDICT, who, when, ago, hhmm, st, meter, issuesHtml, nextStep,
+  commentsHtml, hunksHtml, fieldDiffHtml, FIELD_LABEL, fmtFieldVal, actions, changes, lessonTitle,
+  allItems, itemOf, testsOf } from './core.js';
 
 const ACTIVE = ['nhap', 'dang_thu', 'cho_duyet', 'tra_lai'];
 const MERGED_HEAD = '## Team lessons (merged';
@@ -14,20 +15,38 @@ export function newProposalDialog(pre = {}) {
   const notes = S.d.notes.filter((n) => n.type !== 'lessons');
   const lessons = S.d.state.lessons.filter((l) => l.status !== 'da_gop' && !l.mergeInto);
   const tickets = S.d.state.tickets.filter((t) => t.status !== 'dong');
-  const dlg = openDialog('Tạo đơn sửa mới', h`<div class="form" style="padding:0">
-    <p class="small muted">Đơn sửa chụp lại bản gốc hiện tại làm mốc "Trước". Nhiều người có thể tạo đơn sửa cùng một file mà không đè bài nhau; Châu duyệt xong từng đơn sẽ tự ghép an toàn.</p>
+  let uploadedText = null;
+  let uploadedName = '';
+  const dlg = openDialog(targetType === 'new_note' ? 'Tạo đơn thêm note mới' : 'Tạo đơn sửa mới', h`<div class="form" style="padding:0">
+    <p class="small muted">Đơn chụp lại bản hiện tại làm mốc "Trước". Nhiều người cùng sửa một file sẽ có đơn riêng không đè nhau; Châu duyệt xong tự ghép an toàn.</p>
     <div class="row2">
-      <label>Sửa loại<select data-pt>${[['note', 'Note skill (.md)'], ['lesson', 'Bài học đã có']].map(([k, l]) => h`<option value="${k}" ${k === targetType ? 'selected' : ''}>${l}</option>`)}</select></label>
-      <label data-pwrap>Mục cần sửa<select data-pid></select></label>
+      <label>Loại đơn<select data-pt>${[['note', 'Sửa Note skill (.md)'], ['new_note', 'Tạo Note tham khảo mới (.md)'], ['lesson', 'Sửa Bài học đã có']].map(([k, l]) => h`<option value="${k}" ${k === targetType ? 'selected' : ''}>${l}</option>`)}</select></label>
+      <label data-pexist>Mục cần sửa<select data-pid></select></label>
     </div>
-    <label>Tiêu đề đơn sửa<input data-ptitle value="${pre.title || ''}" placeholder="Ví dụ: Thêm bước kiểm tra hệ số nhiệt độ dây dẫn"></label>
+    <div class="stack" data-pnew style="display:none;gap:10px">
+      <div class="row2">
+        <label>Ngành<select data-nprefix>${[['ee', 'Điện'], ['me', 'Cơ khí'], ['fire', 'Phòng cháy'], ['ce', 'Xây dựng'], ['st', 'Kết cấu']].map(([k, l]) => h`<option value="${k}">${l}</option>`)}</select></label>
+        <label>Chủ đề (tiếng Anh)<input data-nslug placeholder="ví dụ: generator sizing"><span class="help">Tên file: ref-&lt;ngành&gt;-&lt;chủ-đề&gt;.md</span></label>
+      </div>
+      <div class="row"><label class="btn sm">Nạp sẵn từ file .md (tùy chọn)<input type="file" accept=".md,text/markdown" data-nfile hidden></label><span class="small muted" data-nfname>Chưa chọn file (tạo từ mẫu sẵn)</span></div>
+    </div>
+    <label>Tiêu đề đơn<input data-ptitle value="${pre.title || ''}" placeholder="Ví dụ: Thêm bước kiểm tra hệ số nhiệt độ dây dẫn"></label>
     <label>Lý do sửa (người duyệt đọc dòng này đầu tiên)<textarea rows="2" data-preason placeholder="Sửa lỗi gì, căn cứ từ lượt chạy hay tài liệu nào">${pre.reason || ''}</textarea></label>
     <label>Gắn với phiếu lỗi (nếu có)<select data-ptk><option value="">Không gắn phiếu</option>${tickets.map((t) => h`<option value="${t.id}" ${t.id === pre.ticket ? 'selected' : ''}>${t.id} · ${t.title}</option>`)}</select></label>
-  </div>`, h`<span class="small tag-bad" data-msg></span><button class="btn primary" data-go>Tạo đơn sửa</button>`);
+  </div>`, h`<span class="small tag-bad" data-msg></span><button class="btn primary" data-go>Tạo đơn</button>`);
 
   const selType = dlg.querySelector('[data-pt]');
   const selId = dlg.querySelector('[data-pid]');
+  const existWrap = dlg.querySelector('[data-pexist]');
+  const newWrap = dlg.querySelector('[data-pnew]');
+  const fileIn = dlg.querySelector('[data-nfile]');
+  const fileLbl = dlg.querySelector('[data-nfname]');
+  const slugIn = dlg.querySelector('[data-nslug]');
   const fillTargets = (tp) => {
+    const isNewNote = tp === 'new_note';
+    existWrap.style.display = isNewNote ? 'none' : '';
+    newWrap.style.display = isNewNote ? '' : 'none';
+    if (isNewNote) return;
     if (tp === 'note') {
       const def = pre.targetId && notes.some((n) => n.name === pre.targetId) ? pre.targetId : notes[0]?.name || '';
       selId.innerHTML = notes.map((n) => h`<option value="${n.name}" ${n.name === def ? 'selected' : ''}>${n.name}.md · ${DISC[n.disc]} (${n.words}/${n.limit} chữ)</option>`.s).join('');
@@ -40,28 +59,58 @@ export function newProposalDialog(pre = {}) {
   };
   fillTargets(targetType);
   selType.onchange = () => fillTargets(selType.value);
+  fileIn.onchange = async () => {
+    const f = fileIn.files?.[0];
+    if (!f) return;
+    uploadedText = await f.text();
+    uploadedName = f.name;
+    fileLbl.textContent = `Đã nạp ${f.name}`;
+    if (!slugIn.value.trim()) {
+      slugIn.value = f.name.replace(/\.md$/i, '').replace(/^ref-[a-z]+-/, '').replace(/-/g, ' ');
+    }
+  };
 
   dlg.querySelector('[data-go]').onclick = async () => {
     const msg = dlg.querySelector('[data-msg]');
     const tp = selType.value;
-    const tid = selId.value;
-    if (!tid) { msg.textContent = 'Chọn file/mục cần sửa.'; return; }
-    const title = dlg.querySelector('[data-ptitle]').value.trim() || `Sửa ${tp === 'note' ? `${tid}.md` : tid}`;
+    let apiType = tp;
+    let tid = selId.value;
+    let afterText;
+    if (tp === 'new_note') {
+      apiType = 'note';
+      const rawSlug = slugIn.value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      const fileStem = uploadedName.replace(/\.md$/i, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      const slug = rawSlug || fileStem.replace(/^ref-[a-z]+-/, '');
+      if (!slug) { msg.textContent = 'Nhập chủ đề (tiếng Anh) hoặc nạp file .md.'; slugIn.focus(); return; }
+      tid = fileStem && !rawSlug && /^ref-[a-z]+-/.test(fileStem) ? fileStem : `ref-${dlg.querySelector('[data-nprefix]').value}-${slug}`;
+      afterText = uploadedText !== null ? uploadedText
+        : `# ${slug.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase())}\nUse when: Task involves …\n\nApply the adopted code edition named in the project documents.\n\n## 1. …\n`;
+    } else if (!tid) { msg.textContent = 'Chọn file/mục cần sửa.'; return; }
+    const title = dlg.querySelector('[data-ptitle]').value.trim()
+      || (tp === 'new_note' ? `Thêm note ${tid}.md` : `Sửa ${apiType === 'note' ? `${tid}.md` : tid}`);
     const reason = dlg.querySelector('[data-preason]').value.trim();
     const ticket = dlg.querySelector('[data-ptk]').value;
     try {
-      const r = await api('/api/proposal', { targetType: tp, targetId: tid, title, reason, ticket });
+      const payload = { targetType: apiType, targetId: tid, title, reason, ticket };
+      if (afterText !== undefined) payload.afterText = afterText;
+      const r = await api('/api/proposal', payload);
       dlg.close();
-      toast(`Đã tạo đơn sửa ${r.proposal.id}`);
-      S.propView = { id: '', tab: 'sua', mode: 'effective', choices: {}, manual: false };
+      toast(`Đã tạo đơn ${r.proposal.id}`);
+      const openTab = uploadedText !== null ? 'diff' : 'sua';
+      S.propView = { id: '', tab: openTab, mode: 'effective', choices: {}, manual: false };
       await refresh();
       S.propCache[r.proposal.id] = r;
-      location.hash = `#/don/${r.proposal.id}?tab=sua`;
+      location.hash = `#/don/${r.proposal.id}?tab=${openTab}`;
     } catch (err) { msg.textContent = err.message; }
   };
 }
 
-// ---------- List view (#/don) ----------
+// ---------- List & unified review view (#/don) ----------
+function itemCard(x) {
+  return h`<article class="item"><div class="row" style="justify-content:space-between"><div class="row"><span class="chip">${x.kind}</span><span class="chip">${DISC[x.disc]}</span><span class="small muted">${who(x.by)}</span></div><a class="small" href="${x.href}">Mở</a></div>
+    <div class="ttl">${x.title}</div>${x.text ? h`<p class="small muted clamp">${x.text}</p>` : ''}${nextStep(x, 0, true)}</article>`;
+}
+
 export function viewProposals(id, query) {
   if (id) return viewProposalDetail(id, query);
   const q = new URLSearchParams(query);
@@ -73,41 +122,28 @@ export function viewProposals(id, query) {
       S.propNewHash = null;
     }, 0);
   }
-  const tab = q.get('tab') || (S.as === 'chau' ? 'cho_duyet' : 'mo');
+  const chau = S.as === 'chau';
+  const rawTab = q.get('tab') || (chau ? 'cho_duyet' : 'mo');
+  const validTabs = chau ? ['mo', 'cho_duyet', 'chay', 'xuat-ban', 'tat_ca'] : ['mo', 'cho_duyet', 'tat_ca'];
+  const tab = validTabs.includes(rawTab) ? rawTab : (chau ? 'cho_duyet' : 'mo');
+  S.propTab = tab;
   const f = S.propFilter;
-  const pm = S.d.proposalMeta || {};
-  const all = (S.d.state.proposals || []).filter((p) => {
-    if (f.mine && p.by !== S.as) return false;
-    const kw = (f.q || '').toLowerCase().trim();
-    if (kw && !`${p.id} ${p.title} ${p.targetId} ${p.reason || ''}`.toLowerCase().includes(kw)) return false;
-    return true;
-  });
-  const byTab = {
-    mo: all.filter((p) => ['nhap', 'dang_thu', 'tra_lai'].includes(p.status)),
-    cho_duyet: all.filter((p) => p.status === 'cho_duyet'),
-    da_duyet: all.filter((p) => p.status === 'da_duyet'),
-    trong_harness: all.filter((p) => p.status === 'trong_harness'),
-    tat_ca: all,
-  };
-  const list = byTab[tab] || byTab.mo;
-  const tabs = [
-    ['mo', `Đang mở · ${byTab.mo.length}`],
-    ['cho_duyet', `Chờ duyệt · ${byTab.cho_duyet.length}`],
-    ['da_duyet', `Đã duyệt · ${byTab.da_duyet.length}`],
-    ['trong_harness', `Đã xuất bản · ${byTab.trong_harness.length}`],
-    ['tat_ca', `Tất cả · ${all.length}`],
-  ];
-  return h`<div class="ph"><div><h1 tabindex="-1">Đơn sửa</h1><p>Mỗi người sửa Note hay Bài học tạo một đơn riêng: xem rõ <b>Trước ↔ Sau</b>, không ghi đè bài nhau. Khi Châu duyệt, máy tự ghép nếu sửa khác đoạn và báo đỏ nếu đụng cùng dòng.</p></div>
-    <button class="btn primary" data-act="prop-new">Tạo đơn sửa mới</button></div>
-  <div class="row" style="justify-content:space-between;margin-bottom:12px">
-    <div class="tabs page-tabs" role="tablist">${tabs.map(([k, l]) => h`<a role="tab" href="#/don?tab=${k}" aria-selected="${tab === k}">${l}</a>`)}</div>
-  </div>
-  <div class="filters" style="margin-bottom:16px">
+  const { tabsHtml, listHtml } = proposalList(tab);
+  const showFilter = tab === 'mo' || tab === 'tat_ca';
+  return h`<div class="ph"><div><h1 tabindex="-1">Đơn &amp; Duyệt</h1><p>Đơn sửa độc lập (xem Trước ↔ Sau, tự ghép 3 chiều), hàng chờ duyệt, chạy thử và xuất bản phiên bản kiến thức.</p></div>
+    <button class="btn primary" data-act="prop-new">Tạo đơn sửa</button></div>
+  <div class="tabs page-tabs" role="tablist" id="prop-tabs" style="margin-bottom:14px">${tabsHtml}</div>
+  ${showFilter ? h`<div class="filters" style="margin-bottom:16px">
     <input type="search" data-inp="prop-q" value="${f.q || ''}" placeholder="Tìm theo mã đơn, tên file hay tiêu đề" aria-label="Tìm đơn sửa">
     <label class="row small"><input type="checkbox" data-chg="prop-mine" ${f.mine ? 'checked' : ''}> Chỉ đơn của tôi</label>
-  </div>
-  ${list.length ? h`<section class="card" style="overflow-x:auto"><table class="tbl">
-    <tr><th>Mã</th><th>Đơn sửa & File</th><th>Người gửi</th><th class="num">Thay đổi</th><th>Trạng thái</th><th>Cập nhật</th></tr>
+  </div>` : ''}
+  <div id="prop-list">${listHtml}</div>`;
+}
+
+function propTable(list, pm) {
+  if (!list.length) return h`<div class="empty"><p>Chưa có đơn sửa nào ở mục này. Bấm <b>Tạo đơn sửa</b> hoặc mở một Note ở trang <a href="#/skill">Skill</a>.</p></div>`;
+  return h`<section class="card" style="overflow-x:auto"><table class="tbl">
+    <tr><th>Mã</th><th>Đơn sửa &amp; File</th><th>Người gửi</th><th class="num">Thay đổi</th><th>Trạng thái</th><th>Cập nhật</th></tr>
     ${list.map((p) => {
       const m = pm[p.id] || {};
       const targetLabel = p.targetType === 'note' ? `${p.targetId}.md` : `Bài học ${p.targetId}`;
@@ -122,8 +158,76 @@ export function viewProposals(id, query) {
         <td class="num"><span class="stat-mini"><span class="p-add">+${m.added || 0}</span><span class="p-del">−${m.removed || 0}</span></span></td>
         <td>${st(p.status)}</td>
         <td class="small muted">${ago(p.updatedAt || p.at)}</td></tr>`;
-    })}</table></section>`
-    : h`<div class="empty"><p>Chưa có đơn sửa nào ở mục này. Bấm <b>Tạo đơn sửa mới</b> (hoặc mở một Note ở trang Skill rồi bấm Tạo đơn sửa).</p></div>`}`;
+    })}</table></section>`;
+}
+
+// The tab counts and the active panel, apart from the page, so typing in the search box repaints only these.
+function proposalList(tab) {
+  const f = S.propFilter;
+  const chau = S.as === 'chau';
+  const pm = S.d.proposalMeta || {};
+  const allProps = S.d.state.proposals || [];
+  const filteredProps = allProps.filter((p) => {
+    if (f.mine && p.by !== S.as) return false;
+    const kw = (f.q || '').toLowerCase().trim();
+    if (kw && !`${p.id} ${p.title} ${p.targetId} ${p.reason || ''}`.toLowerCase().includes(kw)) return false;
+    return true;
+  });
+  const openProps = filteredProps.filter((p) => ['nhap', 'dang_thu', 'tra_lai'].includes(p.status));
+  const items = allItems();
+  const otherTesting = items.filter((x) => x.type !== 'proposal' && x.status === 'dang_thu' && (chau || x.by === S.as));
+  const reviewAll = items.filter((x) => x.status === 'cho_duyet');
+  const reqs = S.d.state.requests.filter((r) => r.status === 'cho_bat');
+  const approved = items.filter((x) => x.status === 'da_duyet');
+  const pub = S.d.state.published;
+
+  const tabs = [
+    ['mo', `Đơn đang mở · ${openProps.length + otherTesting.length}`],
+    ['cho_duyet', `Chờ duyệt · ${reviewAll.length}`],
+    ...(chau ? [['chay', `Chạy thử · ${reqs.length}`], ['xuat-ban', `Xuất bản · ${approved.length}`]] : []),
+    ['tat_ca', `Lịch sử đơn · ${filteredProps.length}`],
+  ];
+  const tabsHtml = h`${tabs.map(([k, l]) => h`<a role="tab" href="#/don?tab=${k}" aria-selected="${tab === k}">${l}</a>`)}`;
+
+  let listHtml;
+  if (tab === 'cho_duyet') {
+    listHtml = reviewAll.length ? h`<div class="list-rows">${reviewAll.map((x) => {
+      const ev = testsOf(x.type, x.id);
+      const harm = ev.some((t) => t.verdict === 'co_hai');
+      const m = x.type === 'proposal' ? pm[x.id] : null;
+      return h`<div class="lrow"><div>
+        <div class="row"><a href="${x.href}"><b>${x.title}</b></a><span class="chip">${x.kind}</span><span class="chip">${DISC[x.disc]}</span>
+          ${m?.mergeStatus === 'conflict' ? h`<span class="st tra_lai">Xung đột (${m.conflicts})</span>` : m?.autoMerged ? h`<span class="st da_duyet">Tự ghép sạch</span>` : ''}
+          ${m?.otherCount ? h`<span class="chip">Cùng sửa với ${m.otherCount} đơn</span>` : ''}</div>
+        <div class="sub">${who(x.by)}${m ? ` · +${m.added || 0}/−${m.removed || 0}` : ''} · ${ev.length} bằng chứng thử${ev.length ? `: ${[...new Set(ev.map((t) => `${t.kind === 'hoi_thu' ? 'hỏi thử' : t.kind === 'chay_thu' ? 'chạy thử' : 'agent thấy gì'} ${VERDICT[t.verdict] || ''}`.trim()))].join(', ')}` : ''}</div>
+        ${harm ? h`<span class="small tag-bad">Có lần hỏi thử kết luận "có hại": đọc kỹ trước khi nhận.</span>` : ''}</div>
+        ${chau ? h`<button class="btn sm primary" data-flow="review:${x.type}:${x.id}">Duyệt</button>` : h`<a class="btn sm" href="${x.href}">Xem</a>`}</div>`;
+    })}</div>`
+      : h`<div class="empty"><p>Không có mục nào chờ duyệt.</p></div>`;
+  } else if (tab === 'chay') {
+    listHtml = reqs.length ? h`<div class="stack"><div class="list-rows">${reqs.map((r) => {
+      const x = itemOf(r.type, r.item);
+      return h`<div class="lrow"><div><b>${x?.title || r.item}</b><div class="sub">${who(r.by)} xin chạy ${r.tasks.join(', ')} · ${hhmm(r.at)}</div></div>
+        <div class="row"><button class="quiet-act" data-refuse="${r.id}">Từ chối</button><button class="btn sm primary" data-run="${r.id}">Bật chạy thử</button></div></div>`;
+    })}</div><p class="small muted">Bản thật: máy chạy bài kéo yêu cầu về, chạy sau bài hiện tại của hàng đợi chính, không chạy song song bài 8–12 GB.</p></div>`
+      : h`<div class="empty"><p>Không có yêu cầu chạy thử nào chờ bật.</p></div>`;
+  } else if (tab === 'xuat-ban') {
+    listHtml = h`<div class="stack">${approved.length ? h`<div class="list-rows">${approved.map((x) => h`<a class="lrow" href="${x.href}"><div>${x.title}<div class="sub">${x.kind} · ${DISC[x.disc]} · ${who(x.by)}</div></div>${st(x.status)}</a>`)}</div>`
+      : h`<div class="empty"><p>Chưa có mục nào đã duyệt chờ xuất bản.</p></div>`}
+      <div class="row"><button class="btn primary" data-act="publish" ${approved.length ? '' : 'disabled'}>Xuất bản phiên bản ${pub.version + 1}</button>
+        <span class="small muted">${approved.length ? `${approved.length} mục sẽ vào harness. Phiếu lỗi gắn với các mục này chuyển sang "Chờ đo lại".` : 'Cần ít nhất một mục đã duyệt.'}</span></div>
+      <section class="card stack"><h2>Lịch sử phiên bản kiến thức</h2>
+        ${S.d.state.versions.length ? h`<table class="tbl"><tr><th>Phiên bản</th><th>Lúc</th><th>Người</th><th class="num">Tệp</th><th>Mục mới</th></tr>
+          ${S.d.state.versions.map((v) => h`<tr><td>v${v.version}</td><td>${when(v.at)}</td><td>${who(v.by)}</td><td class="num">${v.files}</td><td class="small">${v.items.map((i) => i.title).join(', ') || '—'}</td></tr>`)}</table>`
+          : h`<p class="small muted">${pub.version ? `Phiên bản hiện tại ${pub.version} (${(pub.files || []).length} tệp, ${when(pub.at)}).` : 'Chưa xuất bản lần nào.'}</p>`}
+      </section></div>`;
+  } else if (tab === 'tat_ca') {
+    listHtml = propTable(filteredProps, pm);
+  } else {
+    listHtml = h`<div class="stack">${propTable(openProps, pm)}
+      ${otherTesting.length ? h`<section class="stack" style="margin-top:8px"><h2>Bài học &amp; tài liệu đang thử · ${otherTesting.length}</h2><div class="cards">${otherTesting.map(itemCard)}</div></section>` : ''}</div>`;
+  }
+  return { tabsHtml, listHtml };
 }
 
 // ---------- Detail view (#/don/<id>) ----------
@@ -186,12 +290,12 @@ function viewProposalDetail(id, query) {
 
   return h`<div class="stack">
     <div class="ph"><div>
-      <div class="row small" style="margin-bottom:4px"><a href="#/don">Đơn sửa</a><span class="muted">/</span><span class="mono">${p.id}</span>${st(p.status)}
+      <div class="row small" style="margin-bottom:4px"><a href="#/don">Đơn &amp; Duyệt</a><span class="muted">/</span><span class="mono">${p.id}</span>${st(p.status)}
         <span class="stat-mini"><span class="p-add">+${diffStats.added || 0}</span><span class="p-del">−${diffStats.removed || 0}</span></span></div>
       <h1 tabindex="-1">${p.title}</h1>
       <p>Sửa <a class="mono" href="${targetHref}">${targetLabel}</a> · người gửi <b>${who(p.by)}</b> · mở ${ago(p.at)}${p.appliedAt ? ` · đã duyệt ${when(p.appliedAt)}` : ''}</p>
     </div>
-    <div class="row"><a class="btn" href="${targetHref}">Mở file gốc</a></div></div>
+    <a class="btn" href="${targetHref}">Mở file gốc</a></div>
 
     ${ev.otherOpen.length ? h`<div class="prop-bar"><span><b>Cùng sửa ${targetLabel}:</b> đang có ${ev.otherOpen.length} đơn khác mở (${ev.otherOpen.map((o) => h`<a href="#/don/${o.id}">${o.id} · ${who(o.by)}</a>`).reduce((a, b) => [...a, ', ', b], []).slice(1)}). Các đơn độc lập, không đè bài nhau.</span></div>` : ''}
     ${hasConflict ? h`<div class="prop-bar bad"><span><b>Phát hiện ${ev.merge.conflicts.length} đoạn xung đột:</b> bản chuẩn của ${targetLabel} vừa được duyệt cập nhật ở cùng chỗ với đơn này. Chưa thể duyệt trước khi xử lý xung đột.</span>
@@ -205,12 +309,16 @@ function viewProposalDetail(id, query) {
         <div class="pane-h">
           <div class="stack" style="gap:2px"><b>${p.reason ? `Lý do: ${p.reason}` : 'Chi tiết thay đổi'}</b>
             ${p.mergeLessons?.length ? h`<span class="small muted">Đơn này gộp ${p.mergeLessons.length} bài học (${p.mergeLessons.join(', ')}) vào ${p.targetId}.md.</span>` : ''}</div>
-          <span class="small muted" id="prop-save-state">${p.updatedAt ? `Cập nhật ${hhmm(p.updatedAt)}` : ''}</span>
+          <div class="row">
+            <span class="small muted" id="prop-save-state">${p.updatedAt ? `Cập nhật ${hhmm(p.updatedAt)}` : ''}</span>
+            ${editable && p.targetType === 'note' ? h`<details class="more-menu"><summary aria-label="Thêm thao tác">⋯ Khác</summary><div class="more-pop">
+              <label>Nạp nội dung từ file .md<input type="file" accept=".md,text/markdown" id="prop-md-up" hidden></label>
+              ${(v.draftText || '').includes(MERGED_HEAD) ? h`<button type="button" data-act="prop-merge-prompt">Chép prompt gộp gọn</button>` : ''}
+            </div></details>` : ''}
+          </div>
         </div>
         <div class="tabs" role="tablist">
           ${tabs.map(([k, l]) => h`<button role="tab" data-act="prop-tab" data-tab="${k}" aria-selected="${v.tab === k}">${l}</button>`)}
-          ${editable && p.targetType === 'note' && (v.draftText || '').includes(MERGED_HEAD) ? h`<button class="btn sm tab-act" data-act="prop-merge-prompt">Chép prompt gộp gọn</button>` : ''}
-          ${editable && p.targetType === 'note' ? h`<label class="btn sm ${(v.draftText || '').includes(MERGED_HEAD) ? '' : 'tab-act'}">Nạp file .md<input type="file" accept=".md,text/markdown" id="prop-md-up" hidden></label>` : ''}
         </div>
         <div class="tabbody">${body}</div>
         <div class="detail">${commentsHtml('proposal', p.id)}</div>
@@ -443,7 +551,12 @@ ${text}
 """`, 'Đã chép prompt gộp gọn. Dán kết quả của AI vào khung Sửa nội dung rồi xem tab Trước ↔ Sau.');
 };
 
-changes['prop-q'] = (el) => { S.propFilter.q = el.value; render(); };
+changes['prop-q'] = (el) => {
+  S.propFilter.q = el.value;
+  const { tabsHtml, listHtml } = proposalList(S.propTab || 'mo');
+  const tb = document.getElementById('prop-tabs'); const ls = document.getElementById('prop-list');
+  if (tb && ls) { tb.innerHTML = tabsHtml.s; ls.innerHTML = listHtml.s; } else render();
+};
 changes['prop-mine'] = (el) => { S.propFilter.mine = el.checked; render(); };
 changes['prop-meta'] = (el) => { S.propView[el.dataset.k] = el.value; later('prop-save', saveProposalNow, 900); };
 changes['prop-text'] = (el) => { S.propView.draftText = el.value; later('prop-save', saveProposalNow, 1000); };

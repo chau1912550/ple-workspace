@@ -34,7 +34,7 @@ function defaults(ms) {
   return { left, right, rule: 'latest', noCrash: false };
 }
 
-export function viewCompare() {
+export function viewCompare(embedded = false) {
   const ms = milestones();
   const C = (S.cmp ||= defaults(ms));
   const rows = S.d.tasks.map((t) => {
@@ -55,9 +55,11 @@ export function viewCompare() {
     <optgroup label="Phiên bản kiến thức (chưa có dữ liệu)">${Array.from({ length: Math.max(1, S.d.state.published.version) }, (_, i) => h`<option disabled>Kiến thức v${i + 1}</option>`)}</optgroup>`;
   const cell = (x) => (x ? h`${f3(x.score)}<span class="small muted"> · ${x.n} lượt</span>${x.crash ? h` <span class="small tag-bad">${x.n > 1 && C.rule === 'mean' ? `${x.crash} lỗi harness` : 'lỗi harness'}</span>` : ''}` : h`<span class="muted">chưa chạy</span>`);
   const crashes = paired.filter((r) => r.L.crash || r.R.crash).length;
-  return h`<div class="ph"><div><h1 tabindex="-1">So sánh phiên bản</h1><p>Hai mốc trên cả ${S.d.tasks.length} bài dev: bài tụt điểm nổi lên đầu bảng. Chỉ dùng lượt đo được (trường measured, như collect_results.py); lượt hết hạn mức hay chưa chạy không tính.</p></div>
-    <button class="btn primary" data-act="cmp-copy">Chép bảng so sánh</button></div>
+  const head = embedded ? '' : h`<div class="ph"><div><h1 tabindex="-1">So sánh phiên bản</h1><p>Hai mốc trên cả ${S.d.tasks.length} bài dev: bài tụt điểm nổi lên đầu bảng. Chỉ dùng lượt đo được (trường measured, như collect_results.py); lượt hết hạn mức hay chưa chạy không tính.</p></div>
+    <button class="btn primary" data-act="cmp-copy">Chép bảng so sánh</button></div>`;
+  return h`${head}
   <section class="card stack">
+    ${embedded ? h`<p class="small muted" style="margin:0">So sánh hai mốc trên cả ${S.d.tasks.length} bài dev (chỉ lượt measured; bài tụt điểm nổi lên đầu bảng).</p>` : ''}
     <div class="ctl3"><label class="f">Bên trái (mốc cũ)<select data-chg="cmp-left">${opt(C.left)}</select></label>
       <label class="f">Bên phải (mốc mới)<select data-chg="cmp-right">${opt(C.right)}</select></label>
       <label class="f">Lấy điểm mỗi bài<select data-chg="cmp-rule">${Object.entries(RULE).map(([k, l]) => h`<option value="${k}" ${k === C.rule ? 'selected' : ''}>${l}</option>`)}</select></label></div>

@@ -1,7 +1,7 @@
 // Bàn của tôi: one desk per role (docs/REDESIGN.md §3). Everyone sees their next steps and the team's activity;
 // Châu reviews, Phương watches routing and tool flags, Học watches the run machine, Tuấn and Hưng judge the agent's
 // engineering calls on their own tasks.
-import { S, h, raw, api, toast, refresh, render, copy, PEOPLE, DISC, OWNER_OF, STATUS, NEXT, TSTATUS, JUDGE, VERDICT, HARNESS_TODO, who, when, ago, scoreHtml,
+import { S, h, raw, api, toast, refresh, render, copy, PEOPLE, DISC, OWNER_OF, STATUS, NEXT, TSTATUS, JUDGE, VERDICT, HARNESS_TODO, who, when, ago, scoreHtml, avatar, discDot,
   allItems, testsOf, taskOf, myTaskDiscs, bestRecent, runInfo, verdictOf, ticketOfFlag, flagMeta, clsChip, st, meter, actions, changes,
   unreadMentions, hrefOfItem, labelOfItem } from './core.js';
 import { newTicketDialog, ownerFor } from './runs.js';
@@ -26,28 +26,44 @@ export function viewDesk() {
     : role === 'harness' ? [myWork(), toolFlags(), routing(), harnessTodo(), myNotes(), activity()]
       : role === 'infra' ? [machineCard(), myWork(), infraFlags(), recentRuns(), testQueue(), myNotes(), activity()]
         : [myWork(), coverageCard(), engReview(), engTasks(), myNotes(), activity()];
-  return h`${head}${flowStrip()}<div class="desk">${mentionsCard()}${cols}</div>`;
+  return h`${head}${kpiStrip(role)}${flowStrip()}<div class="desk">${mentionsCard()}${cols}</div>`;
+}
+function kpiStrip(role) {
+  const myKb = (S.d.state.kanban || []).filter((k) => k.owner === S.as && k.col !== 'done').length;
+  const mineTotal = myItems().length + myTickets().length + myKb;
+  const teamKbActive = (S.d.state.kanban || []).filter((k) => k.col !== 'done').length;
+  const teamKbDoing = (S.d.state.kanban || []).filter((k) => k.col === 'doing').length;
+  const waiting = allItems().filter((x) => x.status === 'cho_duyet').length;
+  const conflicts = Object.values(S.d.proposalMeta || {}).filter((m) => m.mergeStatus === 'conflict').length;
+  const ver = S.d.state.published.version;
+  return h`<section class="kpi-strip" aria-label="Tổng quan nhanh">
+    <a class="kpi" href="#/kanban"><span class="kl">Việc của tôi</span><span class="kn">${mineTotal}</span><span class="ks">${myKb} thẻ Kanban · ${myTickets().length} phiếu · ${myItems().length} mục</span></a>
+    <a class="kpi k-brass" href="#/kanban"><span class="kl">Bảng việc cả đội</span><span class="kn">${teamKbActive}</span><span class="ks">${teamKbDoing} đang làm · mở bảng Kanban</span></a>
+    <a class="kpi ${conflicts ? 'k-bad' : ''}" href="#/don?tab=cho_duyet"><span class="kl">Chờ duyệt</span><span class="kn">${waiting}</span><span class="ks">${conflicts ? `${conflicts} đơn đang xung đột` : 'Không có xung đột dòng'}</span></a>
+    <a class="kpi k-ok" href="${role === 'review' ? '#/don?tab=xuat-ban' : '#/skill'}"><span class="kl">Kiến thức hiện hành</span><span class="kn">v${ver}</span><span class="ks">${S.d.notes.length} note · ${S.d.state.lessons.length} bài học</span></a>
+  </section>`;
 }
 function header(me, role) {
-  const mineOpen = myItems().length + myTickets().length;
+  const myKb = (S.d.state.kanban || []).filter((k) => k.owner === S.as && k.col !== 'done').length;
+  const mineOpen = myItems().length + myTickets().length + myKb;
   const waiting = allItems().filter((x) => x.status === 'cho_duyet');
   const primary = role === 'review' && waiting.length ? h`<button class="btn primary" data-flow="review:${waiting[0].type}:${waiting[0].id}">Duyệt mục đầu tiên</button>`
     : role === 'harness' ? h`<a class="btn primary" href="#/agent?tab=ma-tran">Xem ma trận định tuyến</a>`
       : role === 'infra' ? h`<button class="btn primary" data-act="machine">Kiểm máy chạy bài</button>`
         : h`<a class="btn primary" href="#/bai-hoc/moi">Viết bài học</a>`;
-  const second = role === 'review' || role === 'eng' ? h`<a class="btn" href="#/don">Đơn sửa</a>` : h`<a class="btn" href="#/don">Đơn sửa</a>`;
+  const second = h`<a class="btn" href="#/kanban">Bảng Kanban</a>`;
   return h`<div class="ph"><div><h1 tabindex="-1">Chào ${me.name}</h1><p>${me.line}. ${mineOpen ? `${mineOpen} việc đang mở.` : 'Không có việc nào đang mở.'}</p></div><div class="row">${second}${primary}</div></div>`;
 }
 // The shared loop, always visible: where errors come from and where knowledge goes.
 function flowStrip() {
-  // Compact by choice (kept per browser): the loop stays visible as one line instead of being hidden.
-  if (localStorage.getItem('ws.flowMini') === '1') {
-    return h`<section class="card how-mini"><span><b>Vòng sửa lỗi:</b> Thấy lỗi → Tạo đơn sửa / Viết → Thử → Duyệt → Vào harness → Đo lại</span><button class="btn sm" data-act="flow-toggle">Hiện chi tiết</button></section>`;
+  // Collapsed to one line by default so the desk starts straight at the work; expandable per browser.
+  if (localStorage.getItem('ws.flowMini') !== '0') {
+    return h`<section class="card how-mini"><span><b>Vòng sửa lỗi:</b> Thấy lỗi → Tạo đơn sửa / Viết → Thử → Duyệt → Vào harness → Đo lại</span><button class="quiet-act" data-act="flow-toggle">Xem chi tiết</button></section>`;
   }
-  return h`<section class="card how"><div class="how-i"><div class="how-head"><b>Vòng sửa lỗi của đội</b><button class="btn sm" data-act="flow-toggle">Thu gọn</button></div><span class="small muted">Mọi đơn sửa, bài học, tài nguyên đi cùng một đường.</span></div>
+  return h`<section class="card how"><div class="how-i"><div class="how-head"><b>Vòng sửa lỗi của đội</b><button class="quiet-act" data-act="flow-toggle">Thu gọn</button></div><span class="small muted">Mọi đơn sửa, bài học, tài nguyên đi cùng một đường.</span></div>
     <ol class="how-s how6"><li><b>Thấy lỗi</b><span>Cờ lỗi trong <a href="#/luot">Lượt chạy</a> thành phiếu.</span></li><li><b>Tạo đơn</b><span>Sửa Note/Bài học tạo <a href="#/don">Đơn sửa</a> riêng, không đè nhau.</span></li>
     <li><b>Thử</b><span><a href="#/agent">Agent thấy gì</a>, hỏi thử, chạy thử.</span></li><li><b>Duyệt</b><span>Châu xem Trước ↔ Sau, ghép an toàn.</span></li>
-    <li><b>Vào harness</b><span>Xuất bản phiên bản kiến thức.</span></li><li><b>Đo lại</b><span><a href="#/do">So sánh phiên bản</a>; phiếu chờ đo, điểm lên thì đóng.</span></li></ol></section>`;
+    <li><b>Vào harness</b><span>Xuất bản phiên bản kiến thức.</span></li><li><b>Đo lại</b><span><a href="#/luot?tab=so-sanh">So sánh phiên bản</a>; phiếu chờ đo, điểm lên thì đóng.</span></li></ol></section>`;
 }
 const myItems = () => allItems().filter((x) => x.by === S.as && !['trong_harness', 'da_gop'].includes(x.status) && !(x.type === 'lesson' && x.seed && x.by !== S.as));
 // #5: someone wrote @me on a ticket, lesson or note; opening the item marks it read.
@@ -62,18 +78,20 @@ const myTickets = () => S.d.state.tickets.filter((t) => t.owner === S.as && ['mo
 function myWork() {
   const items = myItems().sort((a, b) => ORDER[a.status] - ORDER[b.status]);
   const tks = myTickets();
+  const kbs = (S.d.state.kanban || []).filter((k) => k.owner === S.as && k.col !== 'done');
+  const KB_COL = { todo: 'Cần làm', doing: 'Đang làm', review: 'Chờ kiểm' };
   const rows = [
     ...items.filter((x) => x.status === 'tra_lai').map(itemRow),
+    ...kbs.map((k) => h`<a class="lrow" href="#/kanban?k=${k.id}"><div><div class="row" style="gap:6px">${discDot(k.disc)}<span class="mono small">${k.id}</span><span>${k.title}</span></div><div class="sub">Bảng việc · ${DISC[k.disc] || 'Chung'}${k.tag ? ` · ${k.tag}` : ''}</div></div><span class="st ${k.col === 'doing' ? 'dang_thu' : k.col === 'review' ? 'cho_duyet' : 'nhap'}">${KB_COL[k.col] || k.col}</span></a>`),
     ...tks.map((t) => h`<a class="lrow" href="#/phieu?p=${t.id}"><div><div>${t.id} · ${t.title}</div><div class="sub">Phiếu lỗi · ${t.task || 'chung'} · <b>${t.status === 'mo' ? 'Nhận việc, viết bài học hay sửa' : 'Đang sửa: gắn bài học hay ghi cách sửa'}</b></div></div><span class="st ${t.status === 'mo' ? 'tra_lai' : 'dang_thu'}">${TSTATUS[t.status]}</span></a>`),
     ...items.filter((x) => x.status !== 'tra_lai').map(itemRow),
   ];
-  return h`<section class="card stack"><h2>Việc của tôi · ${rows.length}</h2>
-    <div class="quick-bar"><a class="btn sm" href="#/bai-hoc/moi">+ Bài học</a><a class="btn sm" href="#/don?moi=1">+ Đơn sửa Note</a><a class="btn sm" href="#/tai-lieu">+ Tải tài liệu</a><a class="btn sm" href="#/luot">Xem lượt chạy</a></div>
-    ${rows.length ? h`<div class="list-rows">${rows}</div>` : h`<div class="empty"><p>Không có việc nào. Mở <a href="#/luot">Lượt chạy</a> xem agent sai ở đâu, hoặc tạo đơn sửa / viết bài học ở các nút trên.</p></div>`}</section>`;
+  return h`<section class="card stack"><div class="row" style="justify-content:space-between"><h2>Việc của tôi · ${rows.length}</h2><a class="small" href="#/kanban">Mở bảng Kanban</a></div>
+    ${rows.length ? h`<div class="list-rows">${rows}</div>` : h`<div class="empty"><p>Không có việc nào. Mở <a href="#/kanban">Bảng việc</a> hoặc <a href="#/luot">Lượt chạy</a> để thêm việc mới.</p></div>`}</section>`;
 }
 function itemRow(x) {
   const n = testsOf(x.type, x.id).length;
-  return h`<a class="lrow" href="${x.href}"><div><div>${x.title}</div><div class="sub">${x.kind} · ${DISC[x.disc]} · <b>${NEXT[x.status]}</b>${x.status === 'dang_thu' ? ` · ${n} bằng chứng thử` : ''}${x.status === 'tra_lai' && x.review?.comment ? ` · Châu: ${x.review.comment}` : ''}</div></div>${st(x.status)}</a>`;
+  return h`<a class="lrow" href="${x.href}"><div><div class="row" style="gap:6px">${discDot(x.disc)}<span>${x.title}</span></div><div class="sub">${x.kind} · ${DISC[x.disc]} · <b>${NEXT[x.status]}</b>${x.status === 'dang_thu' ? ` · ${n} bằng chứng thử` : ''}${x.status === 'tra_lai' && x.review?.comment ? ` · Châu: ${x.review.comment}` : ''}</div></div>${st(x.status)}</a>`;
 }
 
 // ---------- Châu ----------
@@ -82,7 +100,7 @@ function reviewQueue() {
   const reqs = S.d.state.requests.filter((r) => r.status === 'cho_bat');
   const approved = allItems().filter((x) => x.status === 'da_duyet').length;
   return h`<section class="card stack wide"><div class="row" style="justify-content:space-between"><h2>Chờ anh duyệt · ${list.length}</h2>
-      <div class="row small">${reqs.length ? h`<a href="#/thu?tab=chay">${reqs.length} yêu cầu chạy thử chờ bật</a> · ` : ''}<a href="#/thu?tab=xuat-ban">${approved} mục đã duyệt chờ xuất bản (phiên bản ${S.d.state.published.version + 1})</a></div></div>
+      <div class="row small">${reqs.length ? h`<a href="#/don?tab=chay">${reqs.length} yêu cầu chạy thử chờ bật</a> · ` : ''}<a href="#/don?tab=xuat-ban">${approved} mục đã duyệt chờ xuất bản (phiên bản ${S.d.state.published.version + 1})</a></div></div>
     ${list.length ? h`<div class="list-rows">${list.map((x) => { const ev = testsOf(x.type, x.id); const harm = ev.some((t) => t.verdict === 'co_hai'); const pm = x.type === 'proposal' ? S.d.proposalMeta?.[x.id] : null;
       return h`<div class="lrow"><div><div class="row"><a href="${x.href}">${x.title}</a>
           ${pm?.mergeStatus === 'conflict' ? h`<span class="st tra_lai">Xung đột (${pm.conflicts})</span>` : pm?.autoMerged ? h`<span class="st da_duyet">Tự ghép sạch</span>` : ''}
@@ -116,7 +134,7 @@ function coverageCard() {
 function activity() {
   const list = S.d.state.activity.slice(0, 12);
   return h`<section class="card stack"><h2>Hoạt động của đội</h2>
-    ${list.length ? h`<ul class="act">${list.map((a) => h`<li><span><b>${who(a.by)}</b> ${a.href ? h`<a href="${a.href}">${a.what}</a>` : a.what}</span><span class="small muted">${ago(a.at)}</span></li>`)}</ul>`
+    ${list.length ? h`<ul class="act">${list.map((a) => h`<li><span class="row" style="gap:8px;align-items:flex-start;flex-wrap:nowrap">${avatar(a.by)}<span><b>${who(a.by)}</b> ${a.href ? h`<a href="${a.href}">${a.what}</a>` : a.what}</span></span><span class="small muted">${ago(a.at)}</span></li>`)}</ul>`
       : h`<p class="small muted">Chưa có hoạt động nào từ khi có bản sửa này.</p>`}</section>`;
 }
 
@@ -136,14 +154,17 @@ function engTasks() {
 function engReview() {
   const items = myRuns().flatMap((r) => r.flags.filter((f) => f.cls === 'ky_su').map((f) => ({ r, f })));
   const left = items.filter(({ r, f }) => !verdictOf(r.trace, f.key));
-  const show = [...left, ...items.filter((x) => !left.includes(x))].slice(0, 8);
+  const ordered = [...left, ...items.filter((x) => !left.includes(x))];
+  const show = S.engReviewAll ? ordered : ordered.slice(0, 3);
   return h`<section class="card stack wide"><div class="row" style="justify-content:space-between"><h2>Cần kỹ sư xem · ${left.length} chưa chấm</h2><span class="small muted">Giả định và lựa chọn tài liệu agent ghi lại. Chỉ người ngành biết đúng hay sai.</span></div>
     ${show.length ? h`<div class="list-rows">${show.map(({ r, f }) => { const v = verdictOf(r.trace, f.key); const tk = ticketOfFlag(r.trace, f.key);
       return h`<div class="judge"><div class="stack" style="gap:4px"><div class="row"><span class="chip mono">${f.id}</span><b>${f.title}</b><span class="small muted">${r.task}</span></div>
         <p class="small clamp">${cleanExcerpt(f.excerpt)}</p><a class="small" href="#/luot/${r.trace}?f=${f.key}">Mở trong lượt chạy</a>${tk ? h` <a class="small" href="#/phieu?p=${tk.id}">· phiếu ${tk.id}</a>` : ''}</div>
-        <div class="seg seg3" role="group" aria-label="Chấm">${Object.entries(JUDGE).map(([k, l]) => h`<button data-act="desk-judge" data-trace="${r.trace}" data-key="${f.key}" data-v="${k}" aria-pressed="${v?.v === k}">${l}</button>`)}</div></div>`; })}</div>`
+        <div class="seg seg3" role="group" aria-label="Chấm">${Object.entries(JUDGE).map(([k, l]) => h`<button data-act="desk-judge" data-trace="${r.trace}" data-key="${f.key}" data-v="${k}" aria-pressed="${v?.v === k}">${l}</button>`)}</div></div>`; })}</div>
+      ${ordered.length > 3 ? h`<div class="step-foot"><button class="quiet-act" data-act="eng-more">${S.engReviewAll ? 'Thu gọn (hiện 3 mục)' : `Hiện tất cả (${ordered.length} mục)`}</button></div>` : ''}`
       : h`<p class="empty">Chưa có lượt nào có log cho bài ngành của bạn. Khi có, giả định của agent hiện ở đây để chấm.</p>`}</section>`;
 }
+actions['eng-more'] = () => { S.engReviewAll = !S.engReviewAll; render(); };
 actions['desk-judge'] = async (t) => {
   const run = S.d.runs.find((r) => r.trace === t.dataset.trace); const f = run.flags.find((x) => x.key === t.dataset.key);
   const v = verdictOf(run.trace, f.key)?.v === t.dataset.v ? '' : t.dataset.v;
@@ -244,4 +265,4 @@ function testQueue() {
     <span class="small"><b>Ngân sách tài nguyên vào harness</b></span>
     <div class="row small"><span>${res.length}/${S.d.limits.resCount} tệp</span>${meter(res.length, S.d.limits.resCount)}<span>${mb.toFixed(2)}/${S.d.limits.resTotal / 1048576} MB</span>${meter(mb, S.d.limits.resTotal / 1048576)}</div></section>`;
 }
-actions['flow-toggle'] = () => { localStorage.setItem('ws.flowMini', localStorage.getItem('ws.flowMini') === '1' ? '0' : '1'); render(); };
+actions['flow-toggle'] = () => { localStorage.setItem('ws.flowMini', localStorage.getItem('ws.flowMini') !== '0' ? '0' : '1'); render(); };

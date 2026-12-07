@@ -3,11 +3,11 @@
 import { S, $, h, raw, esc, toast, api, refresh, render as paintNow, setRender, copy, st, issuesHtml, meter, who, lessonTitle, hhmm, ago, today, openDialog, later, flushLater, md, diff,
   PEOPLE, DISC, STATUS, KIND, LICENSE, TARGET, TPL, CHECKS5, TEST_KIND, VERDICT, icon, allItems, itemOf, lifecycle, runInfo, nextStep, evidenceHtml, testsOf, similarHtml,
   actions, changes, taskOf, scoreHtml, when, commentsHtml, unreadMentions, lessonLine, lessonsUsed, canMerge, OWNER_OF, setNavPainter, hunksHtml, fieldDiffHtml } from "./core.js";
-import { viewCompare } from "./compare.js";
 import { viewDesk } from "./desks.js";
-import { viewRuns, viewTickets } from "./runs.js";
+import { viewRuns, viewTickets, newTicketDialog } from "./runs.js";
 import { viewAgent } from "./agent.js";
-import { viewProposals } from "./proposals.js";
+import { viewProposals, newProposalDialog } from "./proposals.js";
+import { viewKanban, newKanbanDialog } from "./kanban.js";
 
 // ---------- zip, read in the browser without a library ----------
 async function readZip(file) {
@@ -175,9 +175,13 @@ async function fileDialog(id) {
 function lessonForm() {
   const l = S.lesson; const t = TPL[l.tpl] || TPL.quy_trinh;
   const files = S.d.state.files;
-  const locked = ['cho_duyet', 'da_duyet', 'da_gop'].includes(l.status) || (l.status === 'trong_harness' && !!l.mergeInto);
+  const notMine = !!l.id && !!l.by && l.by !== S.as && S.as !== 'chau';
+  const locked = notMine || ['cho_duyet', 'da_duyet', 'da_gop'].includes(l.status) || (l.status === 'trong_harness' && !!l.mergeInto);
   return h`<div class="pane-h"><h3>${l.id ? lessonTitle(l) : 'Bài học mới'}</h3><span class="small muted" id="save-state">${l.updatedAt ? `Đã lưu lúc ${hhmm(l.updatedAt)}` : l.id ? (STATUS[l.status] || 'Đã lưu') : 'Chưa lưu'}</span></div>
-  ${l.status === 'trong_harness' && !l.mergeInto ? h`<div class="note-info row" style="justify-content:space-between"><span>Bài học đang trong harness. Nên tạo <b>Đơn sửa</b> riêng để tránh đè bài người khác (xem rõ Trước ↔ Sau khi Châu duyệt).</span><button class="btn sm" type="button" data-act="prop-new" data-type="lesson" data-target="${l.id}">Tạo đơn sửa</button></div>` : ''}
+  ${l.status === 'trong_harness' && !l.mergeInto ? h`<div class="note-info row" style="justify-content:space-between"><span>${notMine
+      ? h`Bài học của <b>${PEOPLE[l.by]?.name || l.by}</b> đang trong harness: chỉ đọc. Muốn đổi, tạo <b>Đơn sửa</b> (Châu thấy rõ Trước ↔ Sau khi duyệt).`
+      : h`Bài học đang trong harness. Sửa ở đây là mở một bản sửa của chính bạn; muốn đề xuất riêng để người khác cùng sửa không đè nhau, tạo <b>Đơn sửa</b>.`}</span><button class="btn sm" type="button" data-act="prop-new" data-type="lesson" data-target="${l.id}">Tạo đơn sửa</button></div>` : ''}
+  ${notMine && l.status !== 'trong_harness' ? h`<p class="note-info">Bản nháp của <b>${PEOPLE[l.by]?.name || l.by}</b>: chỉ đọc. Góp ý ở khung Trao đổi bên dưới.</p>` : ''}
   ${l.live && !['trong_harness', 'da_gop'].includes(l.status) ? h`<div class="note-info stack" style="gap:4px"><b>Bản đang trong harness</b><span class="catline">- ${lessonLine(l.live)}</span><span class="small">Bỏ bản sửa ở cột Vòng đời để quay về bản này.</span></div>` : ''}
   ${locked && ['cho_duyet', 'da_duyet'].includes(l.status) ? h`<p class="note-info">Bài học đang ${STATUS[l.status].toLowerCase()}: tạm khóa sửa để Châu duyệt đúng bản đã gửi.</p>` : ''}
   ${ticketBanner(l)}
@@ -196,9 +200,8 @@ function lessonForm() {
     <p class="sec">2 · Nguồn</p>
     <div class="row2"><label>Nguồn<select data-l="src"><option value="own" ${l.source?.own ? 'selected' : ''}>Kinh nghiệm của tôi</option>${files.map((f) => h`<option value="${f.id}" ${l.source?.file === f.id ? 'selected' : ''}>${f.name}</option>`)}</select></label>
       <label>Ở đâu trong nguồn<input data-l="where" value="${l.source?.where || ''}" placeholder="trang, điều khoản, bảng"></label></div>
-    <p class="sec">3 · Bản vào harness (tiếng Anh)</p>
+    <div class="row" style="justify-content:space-between;align-items:baseline"><p class="sec">3 · Bản vào harness (tiếng Anh)</p>${locked ? '' : h`<button class="quiet-act" type="button" data-act="l-prompt">Chép prompt dịch</button>`}</div>
     <label><span class="help">Một câu, bắt đầu bằng "When …". Bấm "Chép prompt dịch", dán vào AI của bạn, dán kết quả vào đây rồi đọc lại.</span><textarea data-l="en" rows="4" placeholder="When …">${l.en || ''}</textarea></label>
-    <div class="row"><button class="btn" type="button" data-act="l-prompt">Chép prompt dịch</button></div>
   </fieldset>
   <div class="detail">${commentsHtml('lesson', l.id)}</div>`;
 }
@@ -245,6 +248,7 @@ async function autosaveLesson() {
   readLessonForm();
   const l = S.lesson;
   if (!l || ['cho_duyet', 'da_duyet', 'da_gop'].includes(l.status) || (l.status === 'trong_harness' && l.mergeInto) || !String(l.khi || l.topic || '').trim()) return;
+  if (l.id && l.by && l.by !== S.as && S.as !== 'chau') return; // read-only for others (the server refuses too)
   const before = l.status;
   const ss = $('#save-state'); if (ss) ss.textContent = 'Đang lưu…';
   const r = await api('/api/lesson', { lesson: l });
@@ -288,7 +292,7 @@ function viewLessons(id, query) {
   setTimeout(lessonChecks, 0);
   const mergeable = Object.keys(DISC).some((k) => canMerge(k));
   return h`<div class="ph"><div><h1 tabindex="-1">Bài học</h1><p>Một quy tắc nhỏ: khi gặp dấu hiệu gì, làm gì, kiểm thế nào. Viết tiếng Việt; bản tiếng Anh là bản vào harness. Tự lưu khi gõ.</p></div>
-    <div class="row">${mergeable ? h`<button class="btn" data-act="merge-open" data-disc="${S.lesson?.disc || ''}">Gộp vào note</button>` : ''}<a class="btn" href="#/bai-hoc/moi">Bài học mới</a></div></div>
+    <div class="row">${mergeable ? h`<button class="btn" data-act="merge-open" data-disc="${S.lesson?.disc || ''}">Gộp vào note</button>` : ''}<a class="btn primary" href="#/bai-hoc/moi">Bài học mới</a></div></div>
   <div class="three">
     <aside class="pane sticky"><div class="pane-h"><h3>Bài học · <span id="lesson-count">${lessonRows().length}/${d.state.lessons.length}</span></h3></div>
       <div class="filters col"><input type="search" data-lfilter="q" value="${S.lessonFilter.q}" placeholder="Tìm trong bài học" aria-label="Tìm bài học">
@@ -301,10 +305,10 @@ function viewLessons(id, query) {
   </div>`;
 }
 
-// ---------- page 4: skill notes ----------
+// ---------- page 4: skill notes (read-only library; all edits go through conflict-free Đơn sửa) ----------
 async function openNote(name) {
   const r = await api(`/api/note/${name}`);
-  S.note = name; S.noteText = r.text; S.noteCur = r.current; S.noteTab = S.noteOpenTab || 'edit'; S.noteOpenTab = null; S.noteSaved = r.draft?.at || null;
+  S.note = name; S.noteText = r.text; S.noteCur = r.current; S.noteTab = S.noteOpenTab || 'preview'; S.noteOpenTab = null; S.noteSaved = r.draft?.at || null;
   render();
 }
 function noteItem() {
@@ -315,40 +319,21 @@ async function noteChecks() {
   if (!S.note) return;
   const c = await api('/api/check', { kind: 'note', name: S.note, text: S.noteText });
   S.issues = c.issues;
-  const tabDiff = $('[data-ntab="diff"]');
-  if (tabDiff) tabDiff.textContent = `So sánh · ${diff(S.noteCur, S.noteText).changed}`;
-  const bar = $('#ed-status');
-  if (bar) bar.innerHTML = h`<span>${c.words}/${c.limit} chữ</span>${meter(c.words, c.limit)}<span class="${c.issues.some((i) => i.level === 'bad') ? 'tag-bad' : 'tag-ok'}">${c.issues.length ? `${c.issues.length} lỗi` : 'Qua kiểm'}</span>`.s;
   const el = $('#checks');
   if (!el) return;
   const bad = c.issues.filter((i) => i.level === 'bad').length;
   const n = S.d.notes.find((x) => x.name === S.note);
   const name = S.note;
-  // Only the lines this draft adds are compared, so a long note does not match itself everywhere.
-  const cur = new Set(S.noteCur.split(/\r?\n/));
-  const added = S.noteText.split(/\r?\n/).filter((x) => x.trim() && !cur.has(x)).join('\n');
-  const sim = added.length > 40 ? await api('/api/similar', { text: added, self: { type: 'note', id: name } }).catch(() => ({ similar: [] })) : { similar: [] };
   if (S.note !== name) return;
-  const used = S.d.runs.filter((r) => r.pushed.includes(name)).length; const opened = S.d.runs.filter((r) => r.opened.includes(name)).length;
-  el.innerHTML = h`<div class="pane-h"><h3>Vòng đời</h3></div><div class="detail">${n?.draft || S.noteText !== S.noteCur ? nextStep(noteItem(), bad) : h`<p class="small muted">Bản đang dùng trong harness. Sửa nội dung sẽ tạo bản nháp.</p>`}</div>
-    <div class="pane-h"><h3>Kiểm</h3></div><div class="detail">${issuesHtml(c.issues)}
-    <div class="stack" style="gap:4px"><span class="small"><b>Dòng danh mục agent thấy</b></span><div class="catline">${c.catalog}</div>
-    <p class="small muted">Note tham khảo không được đẩy sẵn: agent chỉ mở khi dòng này khớp với bài. Viết "Use when" bằng từ ngữ đề hay dùng.</p></div>
-    <div class="stack" style="gap:4px"><span class="small"><b>Agent đã dùng note này</b></span>
-      <p class="small">${S.d.runs.length} lượt có log: đẩy sẵn ở ${used} lượt, agent tự mở ở ${opened} lượt. <a href="#/agent?tab=danh-muc">Xem cả danh mục</a></p></div>
-    ${added ? h`<div class="stack" style="gap:4px"><span class="small"><b>Phần mới giống mục khác</b></span>${similarHtml(sim.similar)}</div>` : ''}</div>`.s;
-}
-async function autosaveNote() {
-  if (!S.note || S.noteText === S.noteCur) return;
-  const n = S.d.notes.find((x) => x.name === S.note);
-  if (n?.draft && ['cho_duyet', 'da_duyet'].includes(n.draft.status)) return;
-  const ss = $('#save-state'); if (ss) ss.textContent = 'Đang lưu…';
-  await api('/api/draft', { name: S.note, text: S.noteText });
-  S.noteSaved = new Date().toISOString();
-  if (n) { n.draft = { ...(n.draft || { status: 'nhap' }), by: n.draft?.by || S.as, at: S.noteSaved }; n.words = S.noteText.split(/\s+/).filter(Boolean).length; }
-  else S.d.notes.push({ name: S.note, disc: 'G', type: 'ref', limit: 1700, words: S.noteText.split(/\s+/).filter(Boolean).length, draft: { by: S.as, status: 'nhap', at: S.noteSaved } });
-  if ($('#save-state')) $('#save-state').textContent = `Đã lưu nháp lúc ${hhmm(S.noteSaved)}`;
-  const ul = $('#note-list'); if (ul) ul.innerHTML = noteList().s;
+  const used = S.d.runs.filter((r) => r.pushed.includes(name)).length;
+  const opened = S.d.runs.filter((r) => r.opened.includes(name)).length;
+  el.innerHTML = h`${n?.draft ? h`<div class="pane-h"><h3>Bản nháp cũ</h3></div><div class="detail">${nextStep(noteItem(), bad)}</div>` : ''}
+    <div class="pane-h"><h3>Tình trạng &amp; sử dụng</h3></div><div class="detail">
+      <div class="stack" style="gap:4px"><span class="small"><b>Ngân sách chữ</b> · ${c.words}/${c.limit}</span>${meter(c.words, c.limit)}</div>
+      <div class="stack" style="gap:4px"><span class="small"><b>Agent đã dùng note này</b></span>
+        <p class="small">${S.d.runs.length} lượt có log: đẩy sẵn ở ${used} lượt, agent tự mở ở ${opened} lượt. <a href="#/agent?tab=danh-muc">Xem danh mục</a></p></div>
+      <div class="stack" style="gap:4px"><span class="small"><b>Dòng danh mục agent thấy</b></span><div class="catline">${c.catalog}</div></div>
+      <div class="stack" style="gap:4px"><span class="small"><b>Kiểm của máy</b></span>${issuesHtml(c.issues)}</div></div>`.s;
 }
 function noteList() {
   const q = S.noteFilter.toLowerCase();
@@ -361,65 +346,34 @@ function viewSkill(name) {
   if (name && S.note !== name) { openNote(name); return h`<p class="muted">Đang mở ${name}…</p>`; }
   if (!name && S.note) S.note = null;
   const n = S.d.notes.find((x) => x.name === S.note);
-  let center = h`<div class="empty" style="margin:16px"><p>Chọn một note ở cột trái để sửa, tạo note tham khảo mới, hoặc tải lên file .md viết sẵn.</p></div>`;
+  let center = h`<div class="empty" style="margin:16px"><p>Chọn một note ở cột trái để đọc và xem mức sử dụng. Mọi đề xuất sửa hoặc thêm note mới đều đi qua <b>Đơn sửa</b> để không đè bài nhau.</p></div>`;
   if (S.note) {
     const df = diff(S.noteCur, S.noteText);
-    const locked = n?.draft && ['cho_duyet', 'da_duyet'].includes(n.draft.status);
-    const body = S.noteTab === 'preview' ? h`<div class="preview">${raw(md(S.noteText))}</div>`
-      : S.noteTab === 'diff' ? (df.changed ? h`<p class="small muted" style="margin-bottom:8px">${df.changed} dòng đổi so với bản đang dùng.</p><pre class="diff">${raw(df.html)}</pre>` : h`<p class="muted">Chưa đổi gì so với bản đang dùng.</p>`)
-      : h`<textarea class="code" data-note aria-label="Nội dung note" spellcheck="false" ${locked ? 'readonly' : ''}>${S.noteText}</textarea><div class="edbar" id="ed-status"></div>`;
+    const hasLegacyDraft = !!n?.draft && S.noteText !== S.noteCur;
+    const activeTab = S.noteTab === 'diff' && hasLegacyDraft ? 'diff' : S.noteTab === 'raw' ? 'raw' : 'preview';
+    const tabs = [['preview', 'Xem trước'], ['raw', 'Mã nguồn'], ...(hasLegacyDraft ? [['diff', `So sánh nháp cũ · ${df.changed}`]] : [])];
+    const body = activeTab === 'raw' ? h`<pre class="log" style="white-space:pre-wrap;word-break:break-word">${S.noteText}</pre>`
+      : activeTab === 'diff' ? h`<pre class="diff">${raw(df.html)}</pre>`
+      : h`<div class="preview">${raw(md(S.noteText))}</div>`;
     const openProps = (S.d.state.proposals || []).filter((p) => p.targetType === 'note' && p.targetId === S.note && ['nhap', 'dang_thu', 'cho_duyet', 'tra_lai'].includes(p.status));
-    center = h`<div class="pane-h"><div class="row"><h3 class="mono">${S.note}.md</h3><span class="small muted" id="save-state">${S.noteSaved ? `Đã lưu nháp lúc ${hhmm(S.noteSaved)}` : n?.draft ? '' : 'Bản đang dùng'}</span></div>
+    center = h`<div class="pane-h"><div class="row"><h3 class="mono">${S.note}.md</h3><span class="small muted">${n ? `${n.words}/${n.limit} chữ` : ''}</span></div>
         <button class="btn sm primary" data-act="prop-new" data-type="note" data-target="${S.note}">Tạo đơn sửa</button></div>
-      ${openProps.length ? h`<div class="note-info">Đang có <b>${openProps.length} đơn sửa mở</b> cho note này: ${openProps.map((p) => h`<a href="#/don/${p.id}">${p.id} · ${who(p.by)} (${STATUS[p.status]})</a>`).reduce((a, b) => [...a, ' · ', b], []).slice(1)}. Dùng <b>Tạo đơn sửa</b> để không ghi đè nhau.</div>` : ''}
-      ${locked ? h`<p class="note-info">Note đang ${STATUS[n.draft.status].toLowerCase()}: tạm khóa sửa trực tiếp. Hãy bấm <b>Tạo đơn sửa</b> ở trên để đề xuất thay đổi riêng.</p>` : ''}
-      <div class="tabs" role="tablist">${[['edit', 'Soạn'], ['preview', 'Xem trước'], ['diff', `So sánh · ${df.changed}`]].map(([k, l]) => h`<button role="tab" data-ntab="${k}" aria-selected="${S.noteTab === k}">${l}</button>`)}
-        ${S.noteText.includes(MERGED_HEAD) ? h`<button class="btn sm tab-act" data-act="merge-prompt-note">Chép prompt gộp gọn</button>` : ''}
-        <label class="btn sm ${S.noteText.includes(MERGED_HEAD) ? '' : 'tab-act'}">Thay bằng file .md<input type="file" accept=".md,text/markdown" id="md-up" hidden></label></div>
+      ${openProps.length ? h`<div class="note-info">Đang có <b>${openProps.length} đơn sửa mở</b> cho note này: ${openProps.map((p) => h`<a href="#/don/${p.id}">${p.id} · ${who(p.by)} (${STATUS[p.status]})</a>`).reduce((a, b) => [...a, ' · ', b], []).slice(1)}.</div>` : ''}
+      ${hasLegacyDraft ? h`<div class="note-info">Đang hiển thị bản nháp cũ (${STATUS[n.draft.status].toLowerCase()}) — bạn có thể xem diff hoặc tạo Đơn sửa mới.</div>` : ''}
+      <div class="tabs" role="tablist">${tabs.map(([k, l]) => h`<button role="tab" data-ntab="${k}" aria-selected="${activeTab === k}">${l}</button>`)}</div>
       <div class="tabbody">${body}</div>
       <div class="detail">${commentsHtml('note', S.note)}</div>`;
     setTimeout(noteChecks, 0);
   }
-  return h`<div class="ph"><div><h1 tabindex="-1">Skill</h1><p>Note tiếng Anh harness dùng. Kiểm chạy ngay khi gõ, theo đúng luật của tools/check_skill_drafts.py; đề bài chỉ nằm trên máy chủ. Tự lưu nháp.</p></div>
-    <div class="row"><label class="btn">Tải lên note .md<input type="file" accept=".md,text/markdown" id="md-new" hidden></label><button class="btn" data-act="n-new">Note tham khảo mới</button></div></div>
+  return h`<div class="ph"><div><h1 tabindex="-1">Skill</h1><p>Thư viện note tiếng Anh harness dùng. Chọn note để đọc; bấm <b>Tạo đơn sửa</b> để đề xuất thay đổi riêng mà không đè bài nhau.</p></div>
+    <button class="btn" data-act="prop-new" data-type="new_note">+ Note mới</button></div>
   <div class="three">
     <aside class="pane sticky"><div class="pane-h"><h3>Note · ${S.d.notes.length}</h3><label class="row small"><input type="checkbox" data-act="n-mine" ${S.noteMine ? 'checked' : ''}> Tôi giữ</label></div>
       <div style="padding:8px 8px 0"><input type="search" data-nfilter value="${S.noteFilter}" placeholder="Tìm note" aria-label="Tìm note"></div>
       <ul class="nlist" id="note-list">${noteList()}</ul></aside>
     <section class="pane">${center}</section>
-    <aside class="pane sticky" id="checks"><div class="pane-h"><h3>Vòng đời</h3></div><p class="detail small muted">${S.note ? 'Đang kiểm…' : 'Mở một note để kiểm.'}</p></aside>
+    <aside class="pane sticky" id="checks"><div class="pane-h"><h3>Tình trạng &amp; sử dụng</h3></div><p class="detail small muted">${S.note ? 'Đang kiểm…' : 'Mở một note để xem ngân sách và mức sử dụng.'}</p></aside>
   </div>`;
-}
-
-// ---------- page 5: test and review ----------
-function itemCard(x, extra = '') {
-  return h`<article class="item"><div class="row" style="justify-content:space-between"><div class="row"><span class="chip">${x.kind}</span><span class="chip">${DISC[x.disc]}</span><span class="small muted">${PEOPLE[x.by]?.name || x.by}</span></div><a class="small" href="${x.href}">Mở</a></div>
-    <div class="ttl">${x.title}</div>${x.text ? h`<p class="small muted clamp">${x.text}</p>` : ''}${extra}${nextStep(x, 0, true)}</article>`;
-}
-function viewTest(query) {
-  const items = allItems(); const chau = S.as === 'chau';
-  const tab = new URLSearchParams(query).get('tab') || (chau ? 'duyet' : 'thu');
-  const testing = items.filter((x) => x.status === 'dang_thu' && (chau || x.by === S.as));
-  const review = items.filter((x) => x.status === 'cho_duyet');
-  const approved = items.filter((x) => x.status === 'da_duyet');
-  const reqs = S.d.state.requests.filter((r) => r.status === 'cho_bat');
-  const pub = S.d.state.published;
-  const tabs = [['thu', `Đang thử · ${testing.length}`], ['duyet', `Chờ duyệt · ${review.length}`], ...(chau ? [['chay', `Yêu cầu chạy thử · ${reqs.length}`], ['xuat-ban', `Xuất bản · ${approved.length}`]] : [])];
-  let body;
-  if (tab === 'thu') body = testing.length ? h`<div class="cards">${testing.map((x) => itemCard(x))}</div>` : h`<div class="empty"><p>Không có mục nào đang thử. Mục chỉ vào đây sau khi bạn bấm "Gửi thử" ở trang Bài học, Skill hay Tài liệu.</p></div>`;
-  else if (tab === 'duyet') body = review.length ? h`<div class="cards">${review.map((x) => itemCard(x))}</div>` : h`<div class="empty"><p>Không có mục nào chờ duyệt.</p></div>`;
-  else if (tab === 'chay') body = reqs.length ? h`<div class="list-rows">${reqs.map((r) => { const x = itemOf(r.type, r.item); return h`<div class="lrow"><div>${x?.title || r.item}<div class="sub">${PEOPLE[r.by]?.name || r.by} xin chạy ${r.tasks.join(', ')} · ${hhmm(r.at)}</div></div><div class="row"><button class="btn sm" data-refuse="${r.id}">Từ chối</button><button class="btn sm" data-run="${r.id}">Bật chạy thử</button></div></div>`; })}</div>
-      <p class="small muted">Bản thật: máy chạy bài kéo yêu cầu về, chạy sau bài hiện tại của hàng đợi chính, không chạy song song bài 8–12 GB.</p>` : h`<div class="empty"><p>Không có yêu cầu chạy thử nào.</p></div>`;
-  else body = h`<div class="stack">${approved.length ? h`<div class="list-rows">${approved.map((x) => h`<a class="lrow" href="${x.href}"><div>${x.title}<div class="sub">${x.kind} · ${DISC[x.disc]} · ${PEOPLE[x.by]?.name || x.by}</div></div>${st(x.status)}</a>`)}</div>` : h`<div class="empty"><p>Chưa có mục nào đã duyệt chờ xuất bản.</p></div>`}
-    <div class="row"><button class="btn primary" data-act="publish" ${approved.length ? '' : 'disabled'}>Xuất bản phiên bản ${pub.version + 1}</button><span class="small muted">${approved.length ? `${approved.length} mục sẽ vào harness. Phiếu lỗi gắn với các mục này chuyển sang "Chờ đo lại".` : 'Cần ít nhất một mục đã duyệt.'}</span></div>
-    <section class="card stack"><h2>Lịch sử phiên bản kiến thức</h2>
-      ${S.d.state.versions.length ? h`<table class="tbl"><tr><th>Phiên bản</th><th>Lúc</th><th>Người</th><th class="num">Tệp</th><th>Mục mới</th></tr>
-        ${S.d.state.versions.map((v) => h`<tr><td>v${v.version}</td><td>${when(v.at)}</td><td>${who(v.by)}</td><td class="num">${v.files}</td><td class="small">${v.items.map((i) => i.title).join(', ') || '—'}</td></tr>`)}</table>`
-        : h`<p class="small muted">${pub.version ? `Phiên bản hiện tại ${pub.version} (${(pub.files || []).length} tệp, ${when(pub.at)}); các phiên bản trước bản sửa này không có lịch sử.` : 'Chưa xuất bản lần nào.'}</p>`}
-    </section></div>`;
-  return h`<div class="ph"><div><h1 tabindex="-1">Thử và duyệt</h1><p>Mọi bài học, note, tài nguyên phải tự thử trước khi gửi duyệt. Hỏi thử không tốn lượt chạy; chạy thử dùng chung hạn mức Antigravity.</p></div></div>
-  <div class="tabs page-tabs" role="tablist">${tabs.map(([k, l]) => h`<a role="tab" href="#/thu?tab=${k}" aria-selected="${tab === k}">${l}</a>`)}</div>
-  <div style="margin-top:16px">${body}</div>`;
 }
 // Hỏi thử stays copy-paste (Châu, 2026-12-07): the web builds the prompt, the member pastes the AI's answer back,
 // and the KẾT LUẬN line becomes test evidence on the item.
@@ -617,25 +571,100 @@ function deleteDialog(type, id) {
 }
 
 // ---------- shell ----------
-// Two groups: see what the agent does and what went wrong; write and ship knowledge.
-const NAV = [['Agent và lỗi', [['ban', 'Bàn của tôi'], ['luot', 'Lượt chạy'], ['do', 'So sánh phiên bản'], ['phieu', 'Phiếu lỗi'], ['agent', 'Agent thấy gì']]],
-  ['Kiến thức', [['tai-lieu', 'Tài liệu'], ['bai-hoc', 'Bài học'], ['skill', 'Skill'], ['don', 'Đơn sửa'], ['thu', 'Thử và duyệt']]]];
+// Two compact groups: watch the agent & track team work; curate & approve knowledge.
+// Each page has an area colour (skill frontend-vip-chuyen-nghiep): nav tile, current item and hero share it.
+const NAV = [['Agent và việc', [['ban', 'Bàn của tôi'], ['kanban', 'Bảng việc'], ['luot', 'Lượt chạy'], ['phieu', 'Phiếu lỗi'], ['agent', 'Agent thấy gì']]],
+  ['Kiến thức', [['tai-lieu', 'Tài liệu'], ['bai-hoc', 'Bài học'], ['skill', 'Skill'], ['don', 'Đơn & Duyệt']]]];
+const AREA = { ban: 'yellow', kanban: 'mint', luot: 'blue', phieu: 'coral', agent: 'cyan', 'tai-lieu': 'orange', 'bai-hoc': 'acid', skill: 'tan', don: 'rose' };
+const PAGES = NAV.flatMap(([grp, list]) => list.map(([k, label]) => ({ k, label, grp })));
+const pageNo = (k) => String(PAGES.findIndex((p) => p.k === k) + 1).padStart(2, '0');
+const routeOf = () => {
+  const [path, query] = (location.hash || '#/ban').split('?');
+  const parts = path.split('/');
+  const page = parts[1] || 'ban';
+  return { page, sub: parts[2] || '', query: query || '', active: page === 'do' ? 'luot' : page === 'thu' ? 'don' : (AREA[page] ? page : 'ban') };
+};
 setRender(render);
 setNavPainter(() => paintNav());
-// The nav alone, so a badge (mentions, reviews, tickets) can change without repainting the page.
+// Live numbers for the nav, the hero facts and the status bar.
+function counts() {
+  const st = S.d.state;
+  const props = st.proposals || [];
+  const pm = S.d.proposalMeta || {};
+  const items = allItems();
+  const chau = S.as === 'chau';
+  const kb = st.kanban || [];
+  const openTickets = st.tickets.filter((t) => t.status !== 'dong');
+  return {
+    waiting: items.filter((x) => x.status === 'cho_duyet').length,
+    badge: {
+      don: chau
+        ? items.filter((x) => x.status === 'cho_duyet').length + props.filter((p) => p.status !== 'cho_duyet' && pm[p.id]?.mergeStatus === 'conflict').length
+        : items.filter((x) => x.by === S.as && ['dang_thu', 'tra_lai'].includes(x.status)).length
+          + props.filter((p) => p.by === S.as && !['dang_thu', 'tra_lai'].includes(p.status) && pm[p.id]?.mergeStatus === 'conflict').length,
+      kanban: kb.filter((k) => k.owner === S.as && k.col !== 'done').length,
+      phieu: st.tickets.filter((t) => t.owner === S.as && ['mo', 'dang_sua'].includes(t.status)).length,
+      ban: unreadMentions().length,
+    },
+    total: { kanban: kb.filter((k) => k.col !== 'done').length, luot: (S.d.runs || []).length, phieu: openTickets.length, agent: (S.d.tasks || []).length,
+      'tai-lieu': (st.files || []).length, 'bai-hoc': (st.lessons || []).length, skill: (S.d.notes || []).length,
+      don: props.filter((p) => !['trong_harness', 'da_gop'].includes(p.status)).length },
+    kbDoing: kb.filter((k) => k.col === 'doing').length,
+    checkLater: openTickets.filter((t) => t.status === 'cho_do').length,
+    inHarness: (st.lessons || []).filter((l) => l.status === 'trong_harness').length,
+    mine: items.filter((x) => x.by === S.as && !['trong_harness', 'da_gop'].includes(x.status)).length,
+  };
+}
+// The nav alone, so a badge (mentions, reviews, tickets, kanban) can change without repainting the page.
+// A badge (my work waiting) wins over the plain total on the same row.
 function paintNav() {
   if (!S.d) return;
-  const page = (location.hash || '#/ban').split('?')[0].split('/')[1] || 'ban';
-  const chau = S.as === 'chau';
-  const props = S.d.state.proposals || [];
-  const pm = S.d.proposalMeta || {};
-  const donBadge = chau
-    ? props.filter((p) => p.status === 'cho_duyet' || pm[p.id]?.mergeStatus === 'conflict').length
-    : props.filter((p) => p.by === S.as && (p.status === 'tra_lai' || pm[p.id]?.mergeStatus === 'conflict')).length;
-  const badge = { thu: allItems().filter((x) => (chau ? x.status === 'cho_duyet' : x.status === 'dang_thu' && x.by === S.as)).length,
-    don: donBadge,
-    phieu: S.d.state.tickets.filter((t) => t.owner === S.as && ['mo', 'dang_sua'].includes(t.status)).length, ban: unreadMentions().length };
-  $('#nav').innerHTML = NAV.map(([grp, list]) => h`<p class="grp">${grp}</p>${list.map(([k, label]) => h`<a href="#/${k}" ${page === k ? raw('aria-current="page"') : ''}><span class="row" style="gap:10px">${raw(icon(k))}${label}</span>${badge[k] ? h`<span class="badge-n" aria-label="${badge[k]} việc">${badge[k]}</span>` : ''}</a>`)}`.s).join('');
+  const { active, sub } = routeOf();
+  const c = counts();
+  document.body.style.setProperty('--area', `var(--${AREA[active]})`);
+  $('#nav').innerHTML = NAV.map(([grp, list]) => h`<p class="grp">${grp}</p>${list.map(([k, label]) => {
+    const b = c.badge[k]; const n = c.total[k];
+    return h`<a class="nav-item" href="#/${k}" style="--area: var(--${AREA[k]})" ${active === k ? raw('aria-current="page"') : ''}><span class="tile">${raw(icon(k))}</span><span class="lbl">${label}</span>${b ? h`<span class="badge-n" title="${b} việc của bạn đang chờ" aria-label="${b} việc của bạn">${b}</span>` : n ? h`<span class="count" aria-label="${n} mục">${n}</span>` : ''}</a>`;
+  })}`.s).join('');
+  const pg = PAGES.find((p) => p.k === active);
+  $('#crumb').innerHTML = h`${active !== 'ban' ? h`<a href="#/ban">← Bàn của tôi</a><span class="sep" aria-hidden="true"></span>` : ''}<span class="pos">${pageNo(active)} / ${String(PAGES.length).padStart(2, '0')} ·</span><b>${pg.label}</b>${sub ? h`<span aria-hidden="true">/</span><b class="mono">${(() => { try { return decodeURIComponent(sub); } catch { return sub; } })()}</b>` : ''}`.s;
+  const ver = S.d.state.published?.version;
+  $('#statusbar').innerHTML = h`<span class="live">Máy chủ local${location.port ? ` :${location.port}` : ''} · chỉ ghi vào .data/ · không ghi skills/ thật</span><span>${ver ? h`Bản kiến thức <b>v${ver}</b> · ` : ''}<a href="#/don">${c.waiting} chờ duyệt</a> · Xem như <b>${who(S.as)}</b></span>`.s;
+}
+// Page head: a hero on a page's main view, a compact head with the area tile on a detail view (an item open).
+const HERO_FACTS = {
+  ban: (c) => [[`${c.mine}`, 'mục của bạn đang mở', ''], [`${c.badge.ban}`, 'lần được nhắc tên', '#/ban']],
+  kanban: (c) => [[`${c.total.kanban}`, 'thẻ đang mở', ''], [`${c.kbDoing}`, 'đang làm', '']],
+  luot: (c) => [[`${c.total.luot}`, 'lượt có log', ''], [`${c.total.agent}`, 'bài dev', '#/agent']],
+  phieu: (c) => [[`${c.total.phieu}`, 'phiếu chưa đóng', ''], [`${c.checkLater}`, 'chờ đo lại', '']],
+  agent: (c) => [[`${c.total.agent}`, 'bài dev', ''], [`${c.total.skill}`, 'note', '#/skill']],
+  'tai-lieu': (c) => [[`${c.total['tai-lieu']}`, 'tệp', '']],
+  'bai-hoc': (c) => [[`${c.total['bai-hoc']}`, 'bài học', ''], [`${c.inHarness}`, 'trong harness', '']],
+  skill: (c) => [[`${c.total.skill}`, 'note', ''], [S.d.state.published?.version ? `v${S.d.state.published.version}` : '—', 'đã xuất bản', '#/don?tab=xuat-ban']],
+  don: (c) => [[`${c.total.don}`, 'đơn đang mở', ''], [`${c.waiting}`, 'chờ duyệt', '#/don?tab=cho_duyet']],
+};
+function decorateHead() {
+  const ph = $('#main .ph'); if (!ph) return;
+  const { active, sub } = routeOf();
+  const pg = PAGES.find((p) => p.k === active);
+  const text = ph.firstElementChild; if (!text || text.tagName !== 'DIV') return;
+  if (sub) {
+    ph.classList.add('compact');
+    text.insertAdjacentHTML('afterbegin', h`<span class="tile lg" aria-hidden="true">${raw(icon(active))}</span><p class="kicker">${pageNo(active)} · ${pg.label}</p>`.s);
+    return;
+  }
+  ph.classList.add('hero');
+  const c = counts();
+  const facts = (HERO_FACTS[active]?.(c) || []).map(([n, l, href]) => (href ? h`<a class="fact" href="${href}"><b>${n}</b> ${l}</a>` : h`<span class="fact"><b>${n}</b> ${l}</span>`));
+  text.insertAdjacentHTML('afterbegin', h`<p class="eyebrow"><span class="no">${pageNo(active)}</span>${pg.grp}</p>`.s);
+  text.insertAdjacentHTML('beforeend', h`<div class="facts">${facts}<span class="dot-ok">Chạy ở máy, không ghi skills/</span></div>`.s);
+  ph.insertAdjacentHTML('beforeend', h`<div class="hero-art" aria-hidden="true">${raw(icon(active))}</div>`.s);
+}
+function mapLegacyThu(query) {
+  const q = new URLSearchParams(query);
+  const map = { thu: 'mo', duyet: 'cho_duyet', chay: 'chay', 'xuat-ban': 'xuat-ban' };
+  const t = map[q.get('tab')] || (S.as === 'chau' ? 'cho_duyet' : 'mo');
+  return `tab=${t}`;
 }
 function render() {
   if (!S.d) return;
@@ -644,11 +673,12 @@ function render() {
   const parts = path.split('/');
   const page = parts[1] || 'ban';
   paintNav();
-  const view = { ban: () => viewDesk(), luot: () => viewRuns(parts[2], query), do: () => viewCompare(), phieu: () => viewTickets(query), agent: () => viewAgent(query),
-    'tai-lieu': () => viewFiles(query), 'bai-hoc': () => viewLessons(parts[2], query), skill: () => viewSkill(parts[2]), don: () => viewProposals(parts[2], query), thu: () => viewTest(query) }[page] || viewDesk;
+  const view = { ban: () => viewDesk(), kanban: () => viewKanban(query), luot: () => viewRuns(parts[2], query), do: () => viewRuns(null, 'tab=so-sanh'), phieu: () => viewTickets(query), agent: () => viewAgent(query),
+    'tai-lieu': () => viewFiles(query), 'bai-hoc': () => viewLessons(parts[2], query), skill: () => viewSkill(parts[2]), don: () => viewProposals(parts[2], query), thu: () => viewProposals(null, mapLegacyThu(query)) }[page] || viewDesk;
   const changed = S.route !== hash.split('?')[0].split('/').slice(0, 2).join('/');
   const paint = () => {
     $('#main').innerHTML = view().s;
+    decorateHead();
     S.route = hash.split('?')[0].split('/').slice(0, 2).join('/');
     const drop = $('#drop');
     if (drop) {
@@ -666,6 +696,10 @@ function render() {
   if (animate) $('#main').animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 160, easing: 'cubic-bezier(.2,.8,.2,1)' });
 }
 document.addEventListener('click', async (e) => {
+  // Close any open overflow menu when clicking outside or choosing a command inside it.
+  for (const d of document.querySelectorAll('details.more-menu[open]')) {
+    if (!d.contains(e.target) || e.target.closest('.more-pop button')) d.removeAttribute('open');
+  }
   const t = e.target.closest('button, [data-file], [data-act]');
   if (!t || t.closest('dialog')) return;
   try {
@@ -686,19 +720,6 @@ Yêu cầu: bắt đầu bằng "When …"; văn phong mệnh lệnh, ngắn (t�
     }
     if (t.dataset.ntab) { S.noteTab = t.dataset.ntab; return render(); }
     if (t.dataset.openNote) { location.hash = `#/skill/${t.dataset.openNote}`; return; }
-    if (a === 'n-new') {
-      const dlg = openDialog('Note tham khảo mới', h`<div class="form" style="padding:0"><label>Ngành<select data-p>${[['ee', 'Điện'], ['me', 'Cơ khí'], ['fire', 'Phòng cháy'], ['ce', 'Xây dựng'], ['st', 'Kết cấu']].map(([k, l]) => h`<option value="${k}">${l}</option>`)}</select></label>
-        <label>Chủ đề (tiếng Anh)<input data-slug placeholder="ví dụ: generator sizing"><span class="help">Tên file sẽ là ref-&lt;ngành&gt;-&lt;chủ-đề&gt;.md</span></label></div>`, h`<span class="small tag-bad" data-msg></span><button class="btn primary" data-mk>Tạo note</button>`);
-      dlg.querySelector('[data-mk]').onclick = () => {
-        const slug = dlg.querySelector('[data-slug]').value.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-        if (!slug) { dlg.querySelector('[data-msg]').textContent = 'Nhập chủ đề.'; return; }
-        const name = `ref-${dlg.querySelector('[data-p]').value}-${slug}`;
-        S.note = name; S.noteCur = ''; S.noteSaved = null; S.noteTab = 'edit';
-        S.noteText = `# ${slug.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase())}\nUse when: Task involves …\n\nApply the adopted code edition named in the project documents.\n\n## 1. …\n`;
-        dlg.close(); location.hash = `#/skill/${name}`;
-      };
-      return;
-    }
     if (t.dataset.refuse) {
       const dlg = openDialog('Từ chối yêu cầu chạy thử', h`<label class="f">Lý do (người xin sẽ thấy)<textarea rows="3" data-reason placeholder="Ví dụ: hôm nay hết lượt; hỏi thử trước đã"></textarea></label>`,
         h`<span class="small tag-bad" data-msg></span><button class="btn primary" data-go>Từ chối</button>`);
@@ -729,7 +750,6 @@ document.addEventListener('input', (e) => {
   const el = e.target;
   if (el.dataset?.inp && changes[el.dataset.inp] && !el.closest('dialog')) return changes[el.dataset.inp](el, e);
   if (el.matches('[data-l]')) { later('check', lessonChecks); later('save', autosaveLesson, 1200); return; }
-  if (el.matches('[data-note]')) { S.noteText = el.value; later('check', noteChecks); later('save', autosaveNote, 1200); return; }
   if (el.matches('[data-use]')) { S.staged[Number(el.dataset.use)].use = el.value; return; }
   if (el.matches('[data-meta="topic"]')) { S.meta.topic = el.value; return; }
   if (el.matches('[data-nfilter]')) { S.noteFilter = el.value; const ul = $('#note-list'); if (ul) ul.innerHTML = noteList().s; }
@@ -745,21 +765,120 @@ document.addEventListener('change', async (e) => {
   if (el.matches('[data-filter]')) { S.filter[el.dataset.filter] = el.value; return render(); }
   if (el.matches('[data-act="n-mine"]')) { S.noteMine = el.checked; const ul = $('#note-list'); if (ul) ul.innerHTML = noteList().s; return; }
   if (el.matches('[data-l="tpl"], [data-l="disc"]')) { readLessonForm(); render(); return; }
-  if (el.id === 'md-up' || el.id === 'md-new') {
-    const f = el.files[0]; if (!f) return;
-    const text = await f.text();
-    if (el.id === 'md-new') {
-      const name = f.name.replace(/\.md$/i, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-      S.note = name; S.noteCur = (await api(`/api/note/${name}`).catch(() => ({ current: '' }))).current; S.noteSaved = null;
-      location.hash = `#/skill/${name}`;
-    }
-    S.noteText = text; S.noteTab = 'diff'; toast(`Đã nạp ${f.name}: xem tab So sánh rồi gửi thử`); render(); autosaveNote();
-  }
 });
 $('#as').value = S.as;
-// Theme: automatic (system), light or dark, kept in localStorage (DESIGN.md); index.html applies it before first paint.
-$('#theme').value = localStorage.getItem('ws.theme') || '';
-$('#theme').addEventListener('change', (e) => { const v = e.target.value; if (v) localStorage.setItem('ws.theme', v); else localStorage.removeItem('ws.theme'); document.documentElement.dataset.theme = v; });
+// Theme: <meta name="color-scheme"> drives color-scheme (base.css). Two states: follow the system, or the opposite of what
+// is shown. A choice equal to the system preference is not stored, so the page follows the system again.
+const metaScheme = document.querySelector('meta[name="color-scheme"]');
+const sysDark = () => matchMedia('(prefers-color-scheme: dark)').matches;
+const shownDark = () => metaScheme.content === 'dark' || (metaScheme.content !== 'light' && sysDark());
+const SUN = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>';
+const MOON = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
+function paintThemeBtn() {
+  const btn = $('#theme-btn'); if (!btn) return;
+  const dark = shownDark();
+  const label = dark ? 'Chuyển sang nền sáng' : 'Chuyển sang nền tối';
+  btn.title = label; btn.setAttribute('aria-label', label);
+  btn.innerHTML = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${dark ? SUN : MOON}</svg>`;
+}
+paintThemeBtn();
+function cycleTheme() {
+  const target = shownDark() ? 'light' : 'dark';
+  try {
+    if ((target === 'dark') === sysDark()) localStorage.removeItem('ws.theme'); else localStorage.setItem('ws.theme', target);
+  } catch { /* storage blocked: still switch for this page */ }
+  metaScheme.content = (target === 'dark') === sysDark() ? 'light dark' : target;
+  paintThemeBtn();
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paintThemeBtn);
+window.addEventListener('storage', (e) => { if (e.key === 'ws.theme') { metaScheme.content = e.newValue || 'light dark'; paintThemeBtn(); } });
+$('#theme-btn')?.addEventListener('click', cycleTheme);
+
+// ---------- Global Command Palette (Ctrl+K or /) ----------
+function cmdEntries() {
+  const d = S.d;
+  const out = [
+    { grp: 'Thao tác nhanh', title: '+ Thêm thẻ việc Kanban', sub: 'Tạo việc giao cho thành viên trên bảng', run: () => newKanbanDialog() },
+    { grp: 'Thao tác nhanh', title: '+ Tạo đơn sửa mới', sub: 'Đề xuất sửa Note / Bài học không đè nhau', run: () => newProposalDialog() },
+    { grp: 'Thao tác nhanh', title: '+ Viết bài học mới', sub: 'Ghi quy tắc rút ra từ lỗi agent', href: '#/bai-hoc/moi' },
+    { grp: 'Thao tác nhanh', title: '+ Mở phiếu lỗi mới', sub: 'Ghi lỗi và giao đúng người phụ trách', run: () => newTicketDialog({ owner: S.as }) },
+    { grp: 'Thao tác nhanh', title: 'Đổi nền sáng / tối', sub: 'Bấm lần nữa để trở về theo máy', run: () => cycleTheme() },
+    { grp: 'Trang', title: 'Bàn của tôi', sub: 'Tổng quan KPI và việc mở', href: '#/ban' },
+    { grp: 'Trang', title: 'Bảng việc (Kanban)', sub: 'Kéo thả theo dõi việc 5 thành viên', href: '#/kanban' },
+    { grp: 'Trang', title: 'Lượt chạy', sub: 'Log tóm tắt, cờ lỗi, đối chiếu kỹ sư', href: '#/luot' },
+    { grp: 'Trang', title: 'So sánh phiên bản', sub: 'Đối chiếu điểm giữa 2 mốc harness', href: '#/luot?tab=so-sanh' },
+    { grp: 'Trang', title: 'Phiếu lỗi', sub: 'Danh sách lỗi và trạng thái đo lại', href: '#/phieu' },
+    { grp: 'Trang', title: 'Agent thấy gì', sub: 'Prompt ghép & ma trận định tuyến 29 bài', href: '#/agent' },
+    { grp: 'Trang', title: 'Tài liệu', sub: 'Kho PDF, bảng tra, script & file .zip', href: '#/tai-lieu' },
+    { grp: 'Trang', title: 'Bài học', sub: 'Quy tắc ngắn vào harness theo ngành', href: '#/bai-hoc' },
+    { grp: 'Trang', title: 'Skill', sub: 'Thư viện note tiếng Anh', href: '#/skill' },
+    { grp: 'Trang', title: 'Đơn & Duyệt', sub: 'Đơn sửa, chờ duyệt, chạy thử, xuất bản', href: '#/don' },
+  ];
+  if (!d) return out;
+  for (const k of (d.state.kanban || [])) out.push({ grp: 'Bảng việc', title: `${k.id} · ${k.title}`, sub: `${who(k.owner)} · ${DISC[k.disc] || 'Chung'}`, href: `#/kanban?k=${k.id}` });
+  for (const p of (d.state.proposals || [])) out.push({ grp: 'Đơn sửa', title: `${p.id} · ${p.title}`, sub: `${p.targetId} · ${who(p.by)} · ${STATUS[p.status] || p.status}`, href: `#/don/${p.id}` });
+  for (const t of (d.state.tickets || [])) out.push({ grp: 'Phiếu lỗi', title: `${t.id} · ${t.title}`, sub: `${who(t.owner)} · ${t.task || 'chung'}`, href: `#/phieu?p=${t.id}` });
+  for (const l of (d.state.lessons || [])) out.push({ grp: 'Bài học', title: `${l.id} · ${lessonTitle(l)}`, sub: `${DISC[l.disc]} · ${who(l.by)}`, href: `#/bai-hoc/${l.id}` });
+  for (const n of (d.notes || [])) out.push({ grp: 'Skill note', title: `${n.name}.md`, sub: `${DISC[n.disc]} · ${n.words}/${n.limit} chữ`, href: `#/skill/${n.name}` });
+  for (const tk of (d.tasks || [])) out.push({ grp: 'Bài dev', title: tk.id, sub: `${DISC[tk.disc] || tk.disc} · ${tk.grading}`, href: `#/agent?tab=bai&task=${tk.id}` });
+  return out;
+}
+// Search ignores Vietnamese marks and case: "bai hoc" finds "Bài học", "dong" finds "đóng".
+const fold = (t) => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+function openCmdPalette() {
+  const dlg = $('#cmd-dlg'); if (!dlg) return;
+  const all = cmdEntries();
+  let sel = 0; let shown = [];
+  dlg.innerHTML = h`<div class="cmd-head">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input class="cmd-in" id="cmd-in" type="search" placeholder="Tìm nhanh trang, thẻ Kanban, phiếu lỗi, đơn sửa, note skill…" autocomplete="off" aria-label="Tìm nhanh">
+      <button type="button" class="btn sm" data-cmd-close>Esc</button>
+    </div>
+    <div class="cmd-list" id="cmd-list" role="listbox"></div>
+    <div class="cmd-foot"><span><kbd>↑</kbd> <kbd>↓</kbd> chọn · <kbd>Enter</kbd> mở</span><span>${all.length} mục</span></div>`.s;
+  const inp = dlg.querySelector('#cmd-in');
+  const listEl = dlg.querySelector('#cmd-list');
+  const exec = (item) => {
+    dlg.close();
+    if (!item) return;
+    if (item.run) item.run();
+    else if (item.href) location.hash = item.href;
+  };
+  const paint = () => {
+    const q = fold(inp.value.trim());
+    shown = (q ? all.filter((x) => (x.key ??= fold(`${x.grp} ${x.title} ${x.sub}`)).includes(q)) : all.slice(0, 18)).slice(0, 24);
+    sel = Math.min(sel, Math.max(0, shown.length - 1));
+    if (!shown.length) { listEl.innerHTML = '<p class="small muted" style="padding:18px;text-align:center">Không thấy mục nào khớp.</p>'; return; }
+    let lastGrp = '';
+    const parts = [];
+    shown.forEach((x, i) => {
+      if (x.grp !== lastGrp) { parts.push(h`<div class="cmd-grp">${x.grp}</div>`); lastGrp = x.grp; }
+      parts.push(h`<button type="button" class="cmd-item" role="option" data-ci="${i}" aria-selected="${i === sel}"><span>${x.title}</span><span class="sub">${x.sub}</span></button>`);
+    });
+    listEl.innerHTML = parts.map((p) => p.s).join('');
+  };
+  paint();
+  inp.oninput = () => { sel = 0; paint(); };
+  inp.onkeydown = (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); sel = (sel + 1) % Math.max(1, shown.length); paint(); listEl.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); sel = (sel - 1 + Math.max(1, shown.length)) % Math.max(1, shown.length); paint(); listEl.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }); }
+    else if (e.key === 'Enter') { e.preventDefault(); exec(shown[sel]); }
+  };
+  dlg.onclick = (e) => {
+    if (e.target.closest('[data-cmd-close]')) { dlg.close(); return; }
+    const b = e.target.closest('[data-ci]');
+    if (b) exec(shown[Number(b.dataset.ci)]);
+  };
+  if (!dlg.open) dlg.showModal();
+  setTimeout(() => inp.focus(), 0);
+}
+$('#cmd-btn')?.addEventListener('click', openCmdPalette);
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmdPalette(); }
+  else if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) && !$('#dlg')?.open && !$('#cmd-dlg')?.open) {
+    e.preventDefault(); openCmdPalette();
+  }
+});
 $('#as').addEventListener('change', (e) => { S.as = e.target.value; localStorage.setItem('ws.as', S.as); S.lesson = null; S.route = ''; render(); });
 window.addEventListener('hashchange', () => { flushLater(); render(); window.scrollTo(0, 0); });
 window.addEventListener('beforeunload', () => { flushLater(); });
@@ -794,7 +913,7 @@ function mergeDialog(disc0) {
   const discs = Object.keys(DISC).filter((k) => canMerge(k));
   let disc = discs.includes(disc0) ? disc0 : discs[0];
   const dlg = openDialog('Gộp bài học vào note', h`<div data-mbody></div>`,
-    h`<span class="small tag-bad" data-msg></span><button class="btn" data-mprompt>Chép prompt gộp gọn</button><button class="btn primary" data-mgo>Tạo bản nháp note</button>`);
+    h`<span class="small tag-bad" data-msg></span><button class="btn" data-mprompt>Chép prompt gộp gọn</button><button class="btn primary" data-mgo>Tạo đơn sửa gộp</button>`);
   const body = dlg.querySelector('[data-mbody]');
   const lessonsOf = () => S.d.state.lessons.filter((l) => l.disc === disc && l.status === 'trong_harness');
   const notesOf = () => S.d.notes.filter((n) => n.disc === disc && n.type !== 'lessons');
@@ -852,13 +971,6 @@ function mergeDialog(disc0) {
     } catch (err) { msg.textContent = err.message; }
   };
 }
-// On the note page: the merged section is already in the draft; the prompt asks the AI to fold it in.
-actions['merge-prompt-note'] = () => {
-  const n = S.d.notes.find((x) => x.name === S.note);
-  const part = S.noteText.split(MERGED_HEAD)[1] || '';
-  const rules = part.split(/\r?\n/).filter((x) => /^\s*-\s+/.test(x)).join('\n');
-  copy(mergePrompt(S.note, n?.disc, rules, S.noteText, n?.limit), 'Đã chép prompt gộp gọn. Dán kết quả của AI thay toàn bộ nội dung note, xem tab So sánh rồi gửi thử.');
-};
 const FILE_OF = { E: 'electrical', M: 'mechanical', F: 'fire', C: 'civil', S: 'structural', G: 'general' };
 const DISC_NOTE = { E: 'electrical', M: 'mechanical', F: 'fire', C: 'civil', S: 'structural', G: 'general' };
 actions['merge-open'] = (t) => mergeDialog(t.dataset.disc);

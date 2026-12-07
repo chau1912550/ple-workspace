@@ -33,6 +33,7 @@ export const HARNESS_TODO = ['Đẩy lessons-<ngành> cùng note ngành được
   'Biến môi trường cho bản kiến thức đang thử (chỉ máy chạy thử)', 'Luật kiểm mới cho lessons-*.md và resources/'];
 const ICON = {
   ban: '<path d="M3 10.5 12 4l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  kanban: '<rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="11" rx="1"/><rect x="17" y="4" width="4" height="14" rx="1"/>',
   luot: '<path d="M4 6h16M4 12h10M4 18h7"/><circle cx="18" cy="16" r="3"/>',
   do: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
   phieu: '<path d="M5 21V4h11l-2 4 2 4H5"/>',
@@ -49,7 +50,8 @@ export const S = { as: localStorage.getItem('ws.as') || 'chau', d: null, lesson:
   staged: [], meta: { disc: 'G', topic: '', kind: 'ghi_chu', license: 'tu_lam', target: 'tham_khao' }, filter: { disc: '', target: '', kind: '', by: '', q: '' }, lessonFilter: { q: '', disc: '', status: '', mine: false }, issues: [], route: '',
   runCache: {}, runView: { flag: '', tab: 'tl', round: '', kind: '', flagged: false, wide: false }, runsFilter: { disc: '', mine: false },
   routeCache: {}, routes: null, ticketFilter: { mine: true }, similar: [], machine: null, engEdit: {}, cmp: null, sim: null,
-  propCache: {}, propFilter: { q: '', mine: false }, propView: { id: '', tab: 'diff', mode: 'effective', choices: {}, manual: false } };
+  propCache: {}, propFilter: { q: '', mine: false }, propView: { id: '', tab: 'diff', mode: 'effective', choices: {}, manual: false },
+  kanbanFilter: { owner: '', disc: '', src: '', q: '', view: 'cols' }, kanbanHash: null };
 export const $ = (s, r = document) => r.querySelector(s);
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 class Raw { constructor(s) { this.s = s; } }
@@ -101,6 +103,9 @@ export function meter(used, limit) {
 }
 export const mine = (x) => x.by === S.as;
 export const who = (u) => PEOPLE[u]?.name || u || '—';
+const AV_INIT = { chau: 'C', phuong: 'P', hoc: 'H', tuan: 'T', hung: 'Hư' };
+export const avatar = (u, cls = '') => h`<span class="av av-${u || 'hoc'} ${cls}" title="${who(u)}" aria-hidden="true">${AV_INIT[u] || (who(u)[0] || '?').toUpperCase()}</span>`;
+export const discDot = (d) => h`<span class="ddot d-${d || 'G'}" title="${DISC[d] || 'Chung'}" aria-hidden="true"></span>`;
 export const lessonTitle = (l) => l.topic || (l.khi || '').slice(0, 60) || 'Bài học chưa đặt tên';
 export const hhmm = (iso) => new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
 const pad = (n) => String(n).padStart(2, '0');
@@ -259,27 +264,29 @@ export function nextStep(x, bad = 0, inList = false) {
   let body;
   if (s === 'nhap' || s === 'tra_lai') {
     body = own ? h`<button class="${main}" data-flow="test:${key}" ${bad ? 'disabled' : ''}>Gửi thử</button>
-      <p class="small ${bad ? 'tag-bad' : 'muted'}">${bad ? `Còn ${bad} lỗi đỏ ở phần Kiểm: sửa xong mới gửi thử được.` : 'Bước tiếp: tự thử (thang 3 mức dưới đây hiện ra sau khi gửi thử), rồi gửi Châu duyệt.'}</p>
-      ${x.id ? h`<div class="row"><button class="btn sm" data-flow="del:${key}">${x.live ? 'Bỏ bản sửa' : x.type === 'proposal' ? 'Xóa đơn' : x.type === 'note' ? 'Bỏ bản nháp' : 'Xóa nháp'}</button></div>` : ''}`
+      <div class="step-foot"><span class="small ${bad ? 'tag-bad' : 'muted'}">${bad ? `Còn ${bad} lỗi đỏ: sửa xong mới gửi thử được.` : 'Bước tiếp: tự thử rồi gửi Châu duyệt.'}</span>
+      ${x.id ? h`<button class="quiet-act danger" data-flow="del:${key}">${x.live ? 'Bỏ bản sửa' : x.type === 'proposal' ? 'Xóa đơn' : x.type === 'note' ? 'Bỏ bản nháp' : 'Xóa nháp'}</button>` : ''}</div>`
       : h`<p class="small muted">${who(x.by)} đang viết.</p>`;
   } else if (s === 'dang_thu') {
     const n = testsOf(x.type, x.id).length;
-    body = h`<div class="ladder" aria-label="Thử từ rẻ tới đắt">
+    body = h`${inList
+      ? h`<div class="lad-row"><a class="btn sm" href="#/agent?item=${key}">1 · Agent thấy gì</a><button class="btn sm" data-flow="ask:${key}">2 · Hỏi thử</button><button class="btn sm" data-flow="req:${key}">3 · Chạy thử</button></div>`
+      : h`<div class="ladder" aria-label="Thử từ rẻ tới đắt">
         <div class="lad"><span class="lv">1</span><div><b>Agent thấy gì</b><span>Ghép prompt như harness · không tốn lượt</span></div><a class="btn sm" href="#/agent?item=${key}">Xem</a></div>
         <div class="lad"><span class="lv">2</span><div><b>Hỏi thử</b><span>Chép prompt sang AI, dán kết quả về</span></div><button class="btn sm" data-flow="ask:${key}">Mở</button></div>
         <div class="lad"><span class="lv">3</span><div><b>Chạy thử</b><span>1–2 bài dev · 40–60 phút mỗi bài</span></div><button class="btn sm" data-flow="req:${key}">Xin</button></div>
-      </div>
+      </div>`}
       ${requestsHtml(x.type, x.id)}
       <div class="stack" style="gap:6px"><span class="small"><b>Bằng chứng thử · ${n}</b></span>${evidenceHtml(x.type, x.id)}</div>
       ${own ? h`<button class="${main}" data-flow="send:${key}" ${n ? '' : 'disabled'}>Gửi duyệt</button>
-        ${n ? '' : h`<p class="small tag-warn">Cần ít nhất một bằng chứng thử mới gửi duyệt được: làm một trong 3 mức trên.</p>`}
-        <div class="row"><button class="btn sm" data-flow="back:${key}">Rút về nháp</button></div>` : ''}`;
+        <div class="step-foot">${n ? h`<span class="small muted">Sẵn sàng gửi Châu duyệt.</span>` : h`<span class="small tag-warn">Cần ít nhất 1 bằng chứng thử ở trên.</span>`}
+        <button class="quiet-act" data-flow="back:${key}">Rút về nháp</button></div>` : ''}`;
   } else if (s === 'cho_duyet') {
     body = h`${requestsHtml(x.type, x.id)}<div class="stack" style="gap:6px"><span class="small"><b>Bằng chứng thử</b></span>${evidenceHtml(x.type, x.id)}</div>
-      ${chau ? h`<button class="${main}" data-flow="review:${key}">Duyệt</button>` : h`<p class="small muted">Đang chờ Châu duyệt. Bạn sẽ thấy kết quả ở Bàn của tôi.</p>`}
-      ${own && x.by === S.as ? h`<div class="row"><button class="btn sm" data-flow="back:${key}">Rút lại để sửa</button></div>` : ''}`;
+      ${chau ? h`<button class="${main}" data-flow="review:${key}">Duyệt</button>` : h`<p class="small muted">Đang chờ Châu duyệt.</p>`}
+      ${own && x.by === S.as ? h`<div class="step-foot"><span></span><button class="quiet-act" data-flow="back:${key}">Rút lại để sửa</button></div>` : ''}`;
   } else if (s === 'da_duyet') {
-    body = h`<p class="small muted">Đã duyệt. Mục này vào harness ở lần xuất bản tới.</p>${chau ? h`<a class="btn block" href="#/thu?tab=xuat-ban">Mở trang xuất bản</a>` : ''}`;
+    body = h`<p class="small muted">Đã duyệt. Mục này vào harness ở lần xuất bản tới.</p>${chau ? h`<a class="btn block" href="#/don?tab=xuat-ban">Mở trang xuất bản</a>` : ''}`;
   } else if (s === 'da_gop') {
     body = h`<p class="small muted">Đã gộp vào <a href="#/skill/${x.mergeInto}">${x.mergeInto}.md</a> ở phiên bản kiến thức ${x.mergedIn}. Bài học này không còn chiếm chữ trong file bài học của ngành.</p>`;
   } else {
@@ -298,9 +305,10 @@ export function similarHtml(list) {
 }
 
 // ---------- comments (#5): talk on the item itself; @Tên nhắc người, thông báo hiện trên Bàn của tôi ----------
-export const hrefOfItem = (type, id) => (type === 'ticket' ? `#/phieu?p=${id}` : type === 'lesson' ? `#/bai-hoc/${id}` : type === 'file' ? `#/tai-lieu?f=${id}` : type === 'proposal' ? `#/don/${id}` : `#/skill/${id}`);
+export const hrefOfItem = (type, id) => (type === 'ticket' ? `#/phieu?p=${id}` : type === 'lesson' ? `#/bai-hoc/${id}` : type === 'file' ? `#/tai-lieu?f=${id}` : type === 'proposal' ? `#/don/${id}` : type === 'kanban' ? `#/kanban?k=${id}` : `#/skill/${id}`);
 export function labelOfItem(type, id) {
   if (type === 'ticket') { const t = S.d.state.tickets.find((x) => x.id === id); return `phiếu ${id}${t ? `: ${t.title}` : ''}`; }
+  if (type === 'kanban') { const k = (S.d.state.kanban || []).find((x) => x.id === id); return `thẻ ${id}${k ? `: ${k.title}` : ''}`; }
   if (type === 'proposal') { const p = (S.d.state.proposals || []).find((x) => x.id === id); return `đơn sửa ${id}${p ? `: ${p.title}` : ''}`; }
   if (type === 'lesson') { const l = S.d.state.lessons.find((x) => x.id === id); return `bài học "${l ? lessonTitle(l) : id}"`; }
   if (type === 'file') return `tệp ${S.d.state.files.find((x) => x.id === id)?.name || id}`;
@@ -321,16 +329,22 @@ function markRead(type, id) {
 }
 const withMentions = (t) => esc(t).replace(/@([\p{L}]+)/gu, '<b class="at">@$1</b>');
 export function commentsHtml(type, id) {
-  if (!id) return h`<section class="cmts" data-cmts=""><h3>Trao đổi</h3><p class="small muted">Lưu mục này trước (gõ vài chữ là tự lưu) rồi trao đổi ở đây.</p></section>`;
+  if (!id) return h`<p class="small muted" data-cmts="">Lưu mục này trước để viết trao đổi.</p>`;
   const list = commentsOf(type, id);
   if (list.some((c) => c.mentions.includes(S.as) && !c.read?.[S.as])) setTimeout(() => markRead(type, id), 0);
   const target = `${type}:${id}`;
+  const mentions = Object.entries(PEOPLE).filter(([k]) => k !== S.as)
+    .map(([, p]) => h`<button type="button" class="at-link" data-act="cmt-at" data-name="${p.name}" data-target="${target}">@${p.name}</button>`)
+    .reduce((a, b) => [...a, ' · ', b], []).slice(1);
+  const form = h`<div class="stack" style="gap:8px">
+    <textarea rows="2" data-cmt="${target}" placeholder="Viết câu hỏi hay ý kiến (gõ @Tên để nhắc người)…" aria-label="Viết trao đổi"></textarea>
+    <div class="step-foot"><span class="small muted">Nhắc: ${mentions}</span><button type="button" class="btn sm" data-act="cmt-send" data-target="${target}">Gửi</button></div></div>`;
+  if (!list.length) {
+    return h`<details class="cmt-fold" data-cmts="${target}"><summary>Trao đổi (0) · Viết bình luận</summary>${form}</details>`;
+  }
   return h`<section class="cmts" data-cmts="${target}" aria-label="Trao đổi"><h3>Trao đổi · ${list.length}</h3>
-    ${list.length ? h`<ul class="cmt-list">${list.map((c) => h`<li class="${c.mentions.includes(S.as) ? 'me' : ''}"><div class="row small"><b>${who(c.by)}</b><span class="muted">${ago(c.at)}</span></div><p>${raw(withMentions(c.text))}</p></li>`)}</ul>`
-      : h`<p class="small muted">Chưa có trao đổi. Hỏi ngay ở đây để câu trả lời nằm cùng mục này.</p>`}
-    <label class="f">Viết trao đổi<textarea rows="2" data-cmt="${target}" placeholder="Câu hỏi hay ý kiến. Gõ @Tên để nhắc người."></textarea></label>
-    <div class="row"><span class="small muted">Nhắc:</span>${Object.entries(PEOPLE).filter(([k]) => k !== S.as).map(([, p]) => h`<button type="button" class="chipbtn" data-act="cmt-at" data-name="${p.name}" data-target="${target}">@${p.name}</button>`)}
-      <button type="button" class="btn sm" data-act="cmt-send" data-target="${target}">Gửi trao đổi</button></div></section>`;
+    <ul class="cmt-list">${list.map((c) => h`<li class="${c.mentions.includes(S.as) ? 'me' : ''}"><div class="row small"><b>${who(c.by)}</b><span class="muted">${ago(c.at)}</span></div><p>${raw(withMentions(c.text))}</p></li>`)}</ul>
+    ${form}</section>`;
 }
 export async function sendComment(target, root = document) {
   const ta = root.querySelector(`[data-cmt="${target}"]`);

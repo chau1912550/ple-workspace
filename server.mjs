@@ -3,7 +3,7 @@
 // skills/ notes, task briefs (server side only, for the leak checks; never sent to the browser), results summaries
 // and run digests. It writes only under .data/ here: it never touches the project's skills/.
 import { createServer } from 'node:http';
-import { readFile, writeFile, readdir, mkdir, stat, rm } from 'node:fs/promises';
+import { readFile, writeFile, readdir, mkdir, stat, rm, rename } from 'node:fs/promises';
 import { join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
@@ -344,10 +344,22 @@ function seed() {
   ] };
 }
 // Collections added by the redesign (docs/REDESIGN.md); older state files get them empty.
-const EXTRA = () => ({ tickets: [], verdicts: {}, tests: [], activity: [], harnessTodo: {}, versions: [], engChecks: {}, comments: [], proposals: [] });
+const EXTRA = () => ({ tickets: [], verdicts: {}, tests: [], activity: [], harnessTodo: {}, versions: [], engChecks: {}, comments: [], proposals: [], kanban: [] });
+// The sample data is written only when there is no state file yet. A file that exists but cannot be read or parsed
+// is never replaced: the request fails with a clear message, and the team's data stays on disk to be restored.
 async function load() {
+  let raw;
+  // A read can hit the moment a save renames the file on Windows (EPERM, EBUSY): wait a little and read again.
+  const read = async () => { for (let i = 0; ; i++) { try { return await readFile(STATE, 'utf8'); } catch (e) { if (i >= 10 || !['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) throw e; await new Promise((r) => setTimeout(r, 10 * (i + 1))); } } };
+  try { raw = await read(); } catch (e) {
+    if (e.code !== 'ENOENT') throw Object.assign(new Error(`Không đọc được state.json (${e.code}); không ghi đè gì.`), { code: 503 });
+    await mkdir(FILES, { recursive: true });
+    const s = seed(); await save(s); raw = JSON.stringify(s);
+  }
   let s;
-  try { s = JSON.parse(await readFile(STATE, 'utf8')); } catch { await mkdir(FILES, { recursive: true }); s = seed(); await save(s); }
+  try { s = JSON.parse(raw); } catch (e) {
+    throw Object.assign(new Error(`state.json hỏng (${e.message}); không ghi đè. Khôi phục từ bản sao lưu rồi bật lại máy chủ.`), { code: 503 });
+  }
   for (const [k, v] of Object.entries(EXTRA())) if (s[k] === undefined) s[k] = v;
   return s;
 }
@@ -358,7 +370,20 @@ function log(state, by, what, href = '') {
 // Who gets a ticket by flag class (run_digest.py CLASSES), and who keeps each discipline.
 const CLASS_OWNER = { ha_tang: 'hoc', cong_cu: 'phuong', nhip: 'phuong', ket_thuc: 'phuong', code_agent: 'phuong' };
 const ownerFor = (cls, disc) => CLASS_OWNER[cls] || OWNER[disc] || 'chau';
-async function save(s) { await mkdir(DATA, { recursive: true }); await writeFile(STATE, JSON.stringify(s, null, 1)); }
+// Atomic save: write a temporary file next to state.json, then rename it over. A reader sees the whole old file or the
+// whole new one, never a half-written one. On Windows a rename can briefly fail while another handle is open: retry.
+let saveSeq = 0;
+async function save(s) {
+  await mkdir(DATA, { recursive: true });
+  const tmp = `${STATE}.${process.pid}.${++saveSeq}.tmp`;
+  await writeFile(tmp, JSON.stringify(s, null, 1));
+  for (let i = 0; ; i++) {
+    try { await rename(tmp, STATE); return; } catch (e) {
+      if (i >= 20 || !['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) { await rm(tmp, { force: true }).catch(() => {}); throw e; }
+      await new Promise((r) => setTimeout(r, 15 * (i + 1)));
+    }
+  }
+}
 const nextId = (s, p) => `${p}${++s.seq}`;
 
 // ---------- runs: which notes the agent got pushed and which it opened (real digests) ----------
@@ -444,10 +469,13 @@ async function publish(state, by) {
   for (const t of state.tickets) {
     if (t.status !== 'dong' && (t.links || []).some((k) => added.some((a) => a.type === k.type && a.id === k.id))) { t.status = 'cho_do'; t.version = version; t.updatedAt = new Date().toISOString(); }
   }
+  const publishing = new Set((state.proposals || []).filter((p) => p.status === 'da_duyet').map((p) => p.id));
   for (const p of (state.proposals || [])) if (p.status === 'da_duyet') { p.status = 'trong_harness'; p.publishedIn = version; }
-  // Lessons merged into a note (#6) leave lessons-<ngành>.md in the version that publishes that note.
-  const notesOut = Object.entries(state.drafts).filter(([, d]) => d.status === 'da_duyet').map(([n]) => n);
-  const merged = state.lessons.filter((l) => l.mergeInto && notesOut.includes(l.mergeInto) && ['trong_harness', 'da_duyet'].includes(l.status));
+  // Lessons merged into a note (#6) leave lessons-<ngành>.md only in the version that publishes the proposal carrying
+  // them. Another approved change to the same note does not carry their rules, so it must not move them out.
+  const notesOut = Object.entries(state.drafts).filter(([, d]) => d.status === 'da_duyet' && !d.proposals?.length).map(([n]) => n);
+  const merged = state.lessons.filter((l) => l.mergeInto && ['trong_harness', 'da_duyet'].includes(l.status)
+    && (l.mergeProposal ? publishing.has(l.mergeProposal) : notesOut.includes(l.mergeInto)));
   for (const l of merged) { l.status = 'da_gop'; l.mergedIn = version; }
   if (merged.length) log(state, by, `gộp ${merged.length} bài học vào ${[...new Set(merged.map((l) => l.mergeInto))].join(', ')} (phiên bản ${version})`, '#/bai-hoc');
   for (const l of state.lessons) if (l.status === 'da_duyet') { l.status = 'trong_harness'; delete l.live; }
@@ -459,10 +487,12 @@ async function publish(state, by) {
     files.push({ path: `skills/lessons-${name}.md`, words: text.split(/\s+/).filter(Boolean).length, preview: text });
   }
   for (const [name, dft] of Object.entries(state.drafts)) {
-    if (dft.status === 'da_duyet') dft.status = 'trong_harness';
-    if (dft.status !== 'trong_harness') continue;
-    await writeFile(join(dir, 'skills', `${name}.md`), dft.text);
-    files.push({ path: `skills/${name}.md`, words: dft.text.split(/\s+/).filter(Boolean).length });
+    if (dft.status === 'da_duyet') { dft.status = 'trong_harness'; delete dft.live; }
+    // A published note that is being edited stays in the version with its published text.
+    const text = dft.status === 'trong_harness' ? dft.text : dft.live;
+    if (typeof text !== 'string') continue;
+    await writeFile(join(dir, 'skills', `${name}.md`), text);
+    files.push({ path: `skills/${name}.md`, words: text.split(/\s+/).filter(Boolean).length });
   }
   const index = ['# Team resources', 'Use when: a task needs a lookup table, a calculation script or a template listed below.', ''];
   for (const f of state.files) {
@@ -585,12 +615,14 @@ async function simulateRoutes(state, body) {
 // ---------- comments (#5): @Tên nhắc người, chỉ thông báo trong web ----------
 const fold = (s) => String(s).normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
 const USERS = ['chau', 'phuong', 'hoc', 'tuan', 'hung'];
+const NAME = { chau: 'Châu', phuong: 'Phương', hoc: 'Học', tuan: 'Tuấn', hung: 'Hưng' };
 const mentionsIn = (text, by) => [...new Set([...String(text).matchAll(/@([\p{L}]+)/gu)].map((m) => fold(m[1])).filter((u) => USERS.includes(u) && u !== by))];
 async function commentTarget(state, type, id) {
   if (type === 'ticket') return !!state.tickets.find((t) => t.id === id);
   if (type === 'lesson') return !!state.lessons.find((l) => l.id === id);
   if (type === 'file') return !!state.files.find((f) => f.id === id);
   if (type === 'proposal') return !!(state.proposals || []).find((p) => p.id === id);
+  if (type === 'kanban') return !!(state.kanban || []).find((k) => k.id === id);
   if (type === 'note') return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) && (!!state.drafts[id] || !!(await stat(join(SKILLS, `${id}.md`)).catch(() => null)));
   return false;
 }
@@ -598,9 +630,12 @@ const str = (v, n) => String(v ?? '').slice(0, n);
 
 // ---------- proposals ("Đơn sửa"): conflict-free change requests with 3-way merge ----------
 const ACTIVE_PROP = ['nhap', 'dang_thu', 'cho_duyet', 'tra_lai'];
+// The approved or published text of a note. A draft of a published note keeps the published text in `live`
+// while it is being edited, so the head never falls back to the file on disk and loses what the web published.
 async function noteHeadText(state, name) {
   const d = state.drafts[name];
   if (d && ['da_duyet', 'trong_harness'].includes(d.status)) return normalizeText(d.text);
+  if (d && typeof d.live === 'string') return normalizeText(d.live);
   const disk = await readFile(join(SKILLS, `${name}.md`), 'utf8').catch(() => '');
   return normalizeText(disk);
 }
@@ -706,10 +741,12 @@ async function body(req, max = 7 * 1024 * 1024) {
 const find = (state, type, id) => (type === 'lesson' ? state.lessons.find((x) => x.id === id)
   : type === 'file' ? state.files.find((x) => x.id === id)
     : type === 'proposal' ? (state.proposals || []).find((x) => x.id === id)
-      : type === 'note' ? state.drafts[id] : null);
+      : type === 'kanban' ? (state.kanban || []).find((x) => x.id === id)
+        : type === 'note' ? state.drafts[id] : null);
 function titleOf(state, type, id) {
   if (type === 'ticket') return `phiếu ${id}`;
   const x = find(state, type, id);
+  if (type === 'kanban') return `thẻ ${id} (${x?.title || ''})`;
   if (type === 'proposal') return `đơn sửa ${id} (${x?.targetType === 'note' ? `${x.targetId}.md` : x?.targetId || ''})`;
   if (type === 'lesson') return `bài học "${x?.topic || id}"`;
   if (type === 'file') return `tệp ${x?.name || id}`;
@@ -729,7 +766,7 @@ async function redIssues(state, type, id) {
   }
   return issues.filter((i) => i.level === 'bad');
 }
-const hrefOf = (type, id) => (type === 'lesson' ? `#/bai-hoc/${id}` : type === 'file' ? `#/tai-lieu?f=${id}` : type === 'ticket' ? `#/phieu?p=${id}` : type === 'proposal' ? `#/don/${id}` : `#/skill/${id}`);
+const hrefOf = (type, id) => (type === 'lesson' ? `#/bai-hoc/${id}` : type === 'file' ? `#/tai-lieu?f=${id}` : type === 'ticket' ? `#/phieu?p=${id}` : type === 'proposal' ? `#/don/${id}` : type === 'kanban' ? `#/kanban?k=${id}` : `#/skill/${id}`);
 const FLOW = { nhap: ['dang_thu'], tra_lai: ['dang_thu', 'nhap'], dang_thu: ['cho_duyet', 'nhap'], cho_duyet: ['da_duyet', 'tra_lai', 'nhap'], da_duyet: ['tra_lai'], trong_harness: [], da_gop: [] };
 const FLOW_PROPOSAL = { nhap: ['dang_thu'], tra_lai: ['dang_thu', 'nhap'], dang_thu: ['cho_duyet', 'nhap'], cho_duyet: ['da_duyet', 'tra_lai', 'nhap'], da_duyet: [], trong_harness: [] };
 const isToday = (iso) => new Date(iso).toDateString() === new Date().toDateString();
@@ -921,7 +958,11 @@ createServer(async (req, res) => {
       let row = l.id && state.lessons.find((x) => x.id === l.id);
       const isNew = !row;
       const changed = row && keep.some((k) => l[k] !== undefined && JSON.stringify(l[k]) !== JSON.stringify(row[k]));
-      if (row && changed && row.by !== b.by && b.by !== 'chau' && row.status !== 'trong_harness') return send(res, 403, { error: 'Chỉ người viết hay Châu sửa được bản nháp này' });
+      if (row && changed && row.by !== b.by && b.by !== 'chau') {
+        return send(res, 403, { error: row.status === 'trong_harness'
+          ? `Bài học của ${NAME[row.by] || row.by} đang trong harness: bấm "Tạo đơn sửa" để đề xuất thay đổi`
+          : 'Chỉ người viết hay Châu sửa được bản nháp này' });
+      }
       if (changed && ['cho_duyet', 'da_duyet', 'da_gop'].includes(row.status)) return send(res, 409, { error: 'Bài học đang khóa (chờ duyệt, đã duyệt hay đã gộp): không sửa được' });
       if (changed && row.status === 'trong_harness') {
         if (row.mergeInto) return send(res, 409, { error: `Bài học đang chờ gộp vào ${row.mergeInto}.md: bỏ gộp trước khi sửa` });
@@ -977,8 +1018,14 @@ createServer(async (req, res) => {
       if (prev && ['nhap', 'dang_thu', 'tra_lai'].includes(prev.status) && prev.by && prev.by !== b.by && b.by !== 'chau') {
         return send(res, 409, { error: `${prev.by} đang giữ bản nháp note này: hãy bấm "Tạo đơn sửa" riêng để không đè bài nhau` });
       }
-      state.drafts[b.name] = { ...(prev || { status: 'nhap' }), text: String(b.text || ''), by: prev?.by && prev.status !== 'trong_harness' ? prev.by : b.by, at: new Date().toISOString() };
-      if (state.drafts[b.name].status === 'trong_harness') state.drafts[b.name].status = 'nhap';
+      const next = { ...(prev || { status: 'nhap' }), text: String(b.text || ''), by: prev?.by && prev.status !== 'trong_harness' ? prev.by : b.by, at: new Date().toISOString() };
+      if (prev?.status === 'trong_harness') {
+        // A new edit cycle of a published note: keep the published text, and forget which proposals made it
+        // (otherwise the approved edit is hidden from review lists and from the version's "new items").
+        next.live = prev.text; next.status = 'nhap';
+        delete next.proposals; delete next.review;
+      }
+      state.drafts[b.name] = next;
       await save(state);
       return send(res, 200, { ok: true });
     }
@@ -1013,6 +1060,23 @@ createServer(async (req, res) => {
       if (b.type === 'proposal' && b.status === 'da_duyet') {
         if (item.targetType === 'note') {
           const prev = state.drafts[item.targetId];
+          // Someone is editing this note directly: their draft becomes a proposal of its own, based on the head they
+          // wrote on, so it is merged three-way against the text approved now instead of being overwritten.
+          if (prev && ['nhap', 'dang_thu', 'cho_duyet', 'tra_lai'].includes(prev.status)) {
+            const conv = { id: nextId(state, 'D'), targetType: 'note', targetId: item.targetId, isNew: false, by: prev.by,
+              title: `Bản nháp trực tiếp ${item.targetId}.md (chuyển thành đơn)`, reason: `Chuyển tự động khi nhận đơn ${item.id}, để bản nháp không bị ghi đè`,
+              ticket: '', baseVersion: state.published.version, baseHash: propEval.headHash, baseText: propEval.headText, afterText: normalizeText(prev.text),
+              status: prev.status, review: prev.review, fromDraft: true, at: prev.at || now, updatedAt: now };
+            state.proposals.unshift(conv);
+            const move = (x) => x.type === 'note' && x.item === item.targetId;
+            for (const t of state.tests) if (move(t)) { t.type = 'proposal'; t.item = conv.id; }
+            for (const r of state.requests) if (move(r)) { r.type = 'proposal'; r.item = conv.id; }
+            for (const c of state.comments) if (move(c)) { c.type = 'proposal'; c.item = conv.id; }
+            for (const t of state.tickets) t.links = (t.links || []).map((k) => (k.type === 'note' && k.id === item.targetId ? { type: 'proposal', id: conv.id } : k));
+            const text = `Bản nháp trực tiếp của @${NAME[prev.by] || prev.by} được chuyển thành đơn ${conv.id} khi nhận đơn ${item.id}, để không bị ghi đè. Xem tab Trước ↔ Sau; nếu có xung đột thì xử lý ở tab Giải quyết xung đột.`;
+            state.comments.push({ id: nextId(state, 'C'), type: 'proposal', item: conv.id, by: b.by, text, at: now, mentions: mentionsIn(text, b.by), read: {} });
+            log(state, b.by, `chuyển bản nháp ${item.targetId}.md của ${prev.by} thành đơn ${conv.id} (không ghi đè)`, `#/don/${conv.id}`);
+          }
           state.drafts[item.targetId] = {
             text: propEval.merge.merged,
             status: 'da_duyet',
@@ -1074,6 +1138,65 @@ createServer(async (req, res) => {
       log(state, b.by, `bật chạy thử ${r.tasks.join(', ')} (bản mẫu: lấy lượt có log gần nhất)`, hrefOf(r.type, r.item));
       await save(state);
       return send(res, 200, { request: r });
+    }
+    if (path === '/api/kanban') {
+      const k = b.card || {};
+      const now = new Date().toISOString();
+      const COLS = ['todo', 'doing', 'review', 'done'];
+      const COL_LABEL = { todo: 'Cần làm', doing: 'Đang làm', review: 'Chờ duyệt / Kiểm', done: 'Hoàn thành' };
+      const PRIOS = ['cao', 'vua', 'thap'];
+      state.kanban ||= [];
+      let row = k.id && state.kanban.find((x) => x.id === k.id);
+      const isNew = !row;
+      if (!row) {
+        if (!String(k.title || '').trim()) return send(res, 400, { error: 'Thẻ việc cần tiêu đề' });
+        row = { id: nextId(state, 'K'), title: '', note: '', col: 'todo', owner: USERS.includes(k.owner) ? k.owner : b.by,
+          disc: DISC_FILE[k.disc] ? k.disc : 'G', prio: 'vua', tag: '', checks: [], by: b.by, at: now, updatedAt: now };
+        state.kanban.unshift(row);
+      }
+      const beforeCol = row.col;
+      const beforeOwner = row.owner;
+      if (k.title !== undefined) {
+        const t = str(k.title, 180).trim();
+        if (!t) return send(res, 400, { error: 'Thẻ việc cần tiêu đề' });
+        row.title = t;
+      }
+      if (k.note !== undefined) row.note = str(k.note, 2000);
+      if (k.col !== undefined) {
+        if (!COLS.includes(k.col)) return send(res, 400, { error: 'Cột Kanban không hợp lệ' });
+        row.col = k.col;
+      }
+      if (k.owner !== undefined) {
+        if (!USERS.includes(k.owner)) return send(res, 400, { error: 'Người phụ trách không hợp lệ' });
+        row.owner = k.owner;
+      }
+      if (k.disc !== undefined && DISC_FILE[k.disc]) row.disc = k.disc;
+      if (k.prio !== undefined && PRIOS.includes(k.prio)) row.prio = k.prio;
+      if (k.tag !== undefined) row.tag = str(k.tag, 60).trim();
+      if (Array.isArray(k.checks)) {
+        row.checks = k.checks.slice(0, 20).map((c) => ({
+          id: /^[\w-]{1,24}$/.test(c?.id || '') ? c.id : `c${randomBytes(3).toString('hex')}`,
+          text: str(c?.text, 200).trim(),
+          done: !!c?.done,
+        })).filter((c) => c.text);
+      }
+      row.updatedAt = now;
+      if (isNew) log(state, b.by, `tạo thẻ việc ${row.id} cho ${NAME[row.owner] || row.owner}: ${row.title}`, `#/kanban?k=${row.id}`);
+      else if (beforeCol !== row.col) log(state, b.by, `chuyển thẻ ${row.id} sang "${COL_LABEL[row.col]}"`, `#/kanban?k=${row.id}`);
+      else if (beforeOwner !== row.owner) log(state, b.by, `giao thẻ ${row.id} cho ${NAME[row.owner] || row.owner}`, `#/kanban?k=${row.id}`);
+      await save(state);
+      return send(res, 200, { card: row });
+    }
+    if (path === '/api/kanban-delete') {
+      state.kanban ||= [];
+      const row = state.kanban.find((x) => x.id === b.id);
+      if (!row) return send(res, 404, { error: 'Không có thẻ việc này' });
+      if (b.by !== row.by && b.by !== row.owner && b.by !== 'chau') return send(res, 403, { error: 'Chỉ người tạo, người phụ trách hoặc Châu xóa được thẻ này' });
+      state.kanban = state.kanban.filter((x) => x.id !== b.id);
+      state.comments = state.comments.filter((c) => !(c.type === 'kanban' && c.item === b.id));
+      log(state, b.by, `xóa thẻ việc ${row.id}: ${row.title}`, '#/kanban');
+      await save(state);
+      return send(res, 200, { deleted: true });
     }
     if (path === '/api/ticket') {
       const t = b.ticket || {};
@@ -1225,6 +1348,10 @@ createServer(async (req, res) => {
           if (l.status !== 'da_gop') { delete l.mergeInto; delete l.mergeAt; delete l.mergeProposal; }
         }
         state.proposals = state.proposals.filter((x) => x !== item);
+      } else if (b.type === 'note' && typeof item.live === 'string') {
+        // Dropping an edit of a published note keeps the published text (it is still in harness).
+        state.drafts[b.id] = { text: item.live, status: 'trong_harness', by: item.by, at: new Date().toISOString() };
+        reverted = true;
       } else if (b.type === 'note') {
         delete state.drafts[b.id];
         // Also clear orphan merge markers pointing to a deleted legacy note draft.
@@ -1252,6 +1379,6 @@ createServer(async (req, res) => {
     return send(res, 404, { error: 'không có' });
     });
   } catch (e) {
-    return send(res, Number.isInteger(e.code) && e.code >= 400 && e.code < 500 ? e.code : 500, { error: e.message });
+    return send(res, Number.isInteger(e.code) && e.code >= 400 && e.code < 600 ? e.code : 500, { error: e.message });
   }
 }).listen(PORT, () => console.log(`workspace prototype on http://localhost:${PORT}`));

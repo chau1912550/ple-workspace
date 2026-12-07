@@ -55,6 +55,14 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
 
   **Không bao giờ ghi vào `hackathon/skills/`.** Đưa kiến thức đã duyệt vào harness thật là việc của script
   `pull_knowledge_web.py` sẽ viết sau, chạy trên máy chạy bài.
+- **Giao diện v6** (từ 2026-12-07): theo skill `/frontend-vip-chuyen-nghiep`; quy tắc ở `docs/DESIGN.md`.
+  - Khung trang:
+    - thanh bên `aside.side` gồm `#cmd-btn` và `#nav`;
+    - thanh trên `.top` gồm `#crumb`, `#theme-btn` và `#as`;
+    - thanh trạng thái `#statusbar`.
+  - Mỗi trang một màu khu vực (`AREA` trong `ws.js`).
+  - Đầu trang do `decorateHead()` gắn sau khi view vẽ xong (`.ph.hero` hay `.ph.compact`), nên các view không phải sửa.
+  - Nền sáng/tối đổi qua `<meta name="color-scheme">`, lưu ở `localStorage['ws.theme']`.
 - `public/`: giao diện ES module, không framework (thiết kế: `docs/REDESIGN.md`):
   - `core.js`: trạng thái, hàm dùng chung, vòng đời mục, thang thử, bằng chứng thử;
   - `ws.js`: khung trang, điều hướng, trang Tài liệu, Bài học, Skill, Thử và duyệt;
@@ -62,7 +70,11 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   - `runs.js`: Lượt chạy (Phòng xem lượt chạy) và Phiếu lỗi;
   - `agent.js`: Agent thấy gì (ghép prompt một bài, ma trận 29 bài kèm khung thử luật định tuyến, danh mục note);
   - `compare.js`: So sánh phiên bản (hai mốc harness trên 29 bài, bài tụt lên đầu);
-  - `base.css` (token thiết kế), `ws.css`.
+  - `proposals.js`: Đơn sửa (`#/don`): sửa note hay bài học qua đơn riêng, Trước ↔ Sau, gộp ba chiều, xử lý xung đột
+    (phiên 3, Antigravity); lõi gộp ở `lib/merge3.mjs`.
+  - `kanban.js`: Bảng việc (`#/kanban`), gồm thẻ việc riêng và các thẻ đồng bộ từ Phiếu lỗi, Đơn sửa, Bài học
+    (phiên 6, Antigravity).
+  - `base.css`: token `light-dark()`, khung trang, các thành phần nền. `ws.css`: thành phần riêng của từng trang.
 - Những gì bản mẫu chưa làm thật:
   - **Đăng nhập:** chỉ có ô "Xem như" để đổi người dùng.
   - **"Bật chạy thử":** chưa chạy bài; chỉ hiện lượt gần nhất đã có log của bài đó (Châu chốt: giả lập trước).
@@ -82,6 +94,15 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   bản. Một phiên bản xuất bản là **bản chụp đủ**: ngành hết bài học thì không có `lessons-<ngành>.md`, nên script kéo về
   phải xóa file cũ, không chỉ chép đè.
 - Khung thử luật định tuyến (`/api/routes-sim`) chỉ mô phỏng; luật thật vẫn là bản chép của harness (`routeFor`).
+- Note có một ô `drafts[note]`. Bản đã duyệt hay đã xuất bản là "đầu" (`noteHeadText`); khi có người sửa tiếp một note
+  đã xuất bản, bản đã xuất bản giữ ở `live` (vẫn là đầu, vẫn vào bản xuất bản tới khi bản sửa được duyệt). Bỏ bản sửa
+  thì trả về `live`.
+- Nhận một Đơn sửa note khi đang có bản nháp trực tiếp của note đó: bản nháp **được chuyển thành một đơn riêng** (mốc là
+  đầu lúc đó, mang theo bằng chứng thử, trao đổi, liên kết phiếu; người viết được nhắc tên), không bị ghi đè.
+- Bài học gộp qua đơn (`mergeProposal`) chỉ thành `da_gop` khi **chính đơn gộp đó** được xuất bản.
+- Bài học: chỉ người viết hay Châu sửa; người khác thấy chỉ đọc, bài trong harness thì có nút "Tạo đơn sửa".
+- `state.json`: ghi nguyên tử (tệp tạm rồi đổi tên, có thử lại trên Windows). Dữ liệu mẫu chỉ được tạo khi **chưa có
+  tệp**; tệp có mà đọc hay đọc JSON lỗi thì máy chủ trả 503 và không ghi đè gì. Gặp 503 này: khôi phục từ bản sao lưu.
 
 ## Luật kiểm có sẵn (giữ nguyên khi sửa)
 - **Note:** giống `hackathon/tools/check_skill_drafts.py`:
@@ -120,11 +141,14 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   - tự lưu nháp; có trạng thái đang tải và thông báo khi xong;
   - chữ hiển thị tiếng Việt, tên trong code tiếng Anh.
 - **Kiểm sau khi sửa:**
-  1. `node --check server.mjs` và `node --check` từng tệp `public/*.js`.
-  2. Mở trang, chạy thử cả vòng (cờ lỗi → phiếu → bài học → gửi thử → Agent thấy gì → gửi duyệt → duyệt → xuất bản →
+  1. `node --check server.mjs` và `node --check` từng tệp `public/*.js`, `lib/*.mjs`.
+  2. `node --test tests/merge3.test.mjs tests/proposals.test.mjs tests/regressions.test.mjs` (Node 22 không nhận tên
+     thư mục `tests/`; phải liệt kê tệp). Kiểm thử chạy máy chủ trên thư mục dữ liệu tạm (`PLE_DATA_DIR`).
+  3. Mở trang, chạy thử cả vòng (cờ lỗi → phiếu → bài học → gửi thử → Agent thấy gì → gửi duyệt → duyệt → xuất bản →
      phiếu chờ đo) và nhìn console.
-  3. Thử màn 375px, không được tràn ngang.
-  4. Trước khi tự thử, sao lưu `.data/` để trả lại dữ liệu Châu đang dùng.
+  4. Thử màn 375px, không được tràn ngang.
+  5. Trước khi tự thử, sao lưu `.data/` để trả lại dữ liệu Châu đang dùng. Thử có gõ vào ô soạn thì dùng máy chủ trên
+     thư mục dữ liệu tạm: trang tự lưu cả khi rời trang (`beforeunload`).
 - **Commit:** máy chưa cấu hình danh tính git. Dùng lại danh tính của commit trước, và không in email ra:
 
   ```

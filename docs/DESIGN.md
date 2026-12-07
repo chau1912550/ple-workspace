@@ -1,51 +1,97 @@
-# team-web v3 — design rules (from the design-taste-frontend skill, rules that apply to app UIs)
+# Quy tắc giao diện (v6 · "studio toolkit")
 
-The page is a calm, dense, professional work tool (think Linear / GitHub Projects level of polish), not a marketing site:
-no hero, no photographs, no effects, no scroll animation. Dark and light themes, following `prefers-color-scheme`, with
-a manual toggle stored in `localStorage`.
+Từ 2026-12-07 14:40, giao diện theo skill **`/frontend-vip-chuyen-nghiep`** (`~/.claude/skills/frontend-vip-chuyen-nghiep/`).
+Châu chọn: lấy trang tham khảo kiểu bộ công cụ, bố cục "hao hao như vậy". Chi tiết từng thành phần nằm trong skill:
+`references/layout.md`, `references/components.md`, `references/checklist.md`.
 
-## Tokens (put in `:root` of `css/app.css`; use only these)
-- Spacing: 4, 8, 12, 16, 24, 32, 48, 64 px. 12-column grid, 24px gap (12px below 640px). Content max width 1280px.
-- Radius family "soft": 8px (controls), 12px (cards, inputs), 20px (dialogs). Nested radius = outer − padding, ≥ 6px.
-- Type: system UI stack (`ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif`),
-  mono `ui-monospace, "SFMono-Regular", Consolas, monospace`. Body 16px/1.6; small 14px; label 13px weight 500; h1 28px
-  (24 on phones), h2 20px, h3 16px weight 600; stat 38px (28 on phones). Nothing under 13px.
-- Colour (OKLCH, no violet: no hue between 270° and 330°):
-  - light: bg `oklch(98.5% 0.003 250)`, surface `#fff`, surface-2 `oklch(96.5% 0.004 250)`, line `oklch(91% 0.006 250)`,
-    text `oklch(22% 0.015 255)`, muted `oklch(48% 0.012 255)`.
-  - dark: bg `oklch(16% 0.008 255)`, surface `oklch(20% 0.009 255)`, surface-2 `oklch(24% 0.01 255)`, line
-    `oklch(30% 0.012 255)`, text `oklch(94% 0.005 255)`, muted `oklch(72% 0.01 255)`.
-  - accent (actions, focus): blue `oklch(58% 0.17 255)` light / `oklch(70% 0.15 255)` dark. Status: ok green
-    `oklch(62% 0.15 150)`, warn amber `oklch(75% 0.15 75)`, bad red `oklch(60% 0.19 25)`. Discipline dots: E amber, M
-    teal `oklch(65% 0.11 195)`, C green, S slate blue `oklch(60% 0.08 240)`.
-  - Contrast: text ≥ 7:1, muted ≥ 4.5:1, accent and focus ≥ 3:1 on their ground.
-- Motion: only transform, opacity and colour animate. Easing `cubic-bezier(.2,.8,.2,1)`; hover in 150ms, out 120ms,
-  press 90ms, panel open 200ms, close 120ms, tab indicator 240ms. Under `prefers-reduced-motion: reduce` nothing moves
-  (colour changes only).
+Bản v3 trước đó (team-web, OKLCH, cấm khối đầu trang và màu tím) đã thay. Những điểm khác v3:
+- trang danh sách có khối đầu trang tô màu khu vực;
+- chữ meta xuống tới 12px;
+- tab đang chọn gạch chân màu mực.
 
-## Components
-- Header 72px (56px phones), fixed; skip link first in tab order. Left nav 240px on ≥ 1024px.
-- Buttons 44px tall (48px on phones in action bars), label = verb + object (1–5 words). **One primary button per view**;
-  every other button uses the one secondary style; at most 2 buttons in a row. No ghost buttons, no glass, no gradients.
-  Hover (only `(hover: hover) and (pointer: fine)`): lift 1px; press: scale .985 and sink 1px.
-- Inputs 48px, 16px text, label above the field (visible), help text below, errors shown on submit with
-  `aria-invalid` + `aria-describedby`, focus the first invalid field, keep what was typed.
-- Focus ring: 2px accent outline, 2px offset, shown instantly, never hidden under the header.
-- Cards: one card style (surface, 1px line, radius 12, padding 16–24). A linked card lifts 2px on hover. Never a card
-  inside a card that holds text; at most two boxes deep.
-- Tabs: underline indicator; content never hidden in accordions (use tabs or full lists).
-- Tables: sticky header, zebra off, row hover tint, numbers right-aligned in tabular figures.
-- Badges: neutral by default; colour only for status (ok/warn/bad) and discipline dots. Not every chip gets accent.
-- Empty states: one sentence on what goes here + the one action to fill it.
-- Toasts: bottom-right (bottom full width on phones), 4 s, `role="status"`.
-- Charts: inline SVG, accent for the main series, muted for the rest, labels in 13px, axis titles in Vietnamese.
+## Tính cách
+Công cụ làm việc yên, dày thông tin, đọc lâu không mỏi. Màu pastel chỉ để **định vị** (đang ở trang nào), chữ màu mực mang
+nội dung, ba màu trạng thái (`--ok`, `--warn`, `--bad`) chỉ dùng cho trạng thái.
 
-## Copy (Vietnamese, sentence case)
-- Buttons: verb + object ("Nộp vào kho", "Lưu phiếu", "Tạo thẻ", "Đặt lại mật khẩu"). Never "Xem thêm", "Khám phá",
-  "Nhấn vào đây".
-- No filler, no self-praise, no placeholder text (no TODO, lorem ipsum, sample names). Dates `dd/mm/yyyy HH:mm`.
+## Token (`public/base.css`, `:root`)
+- **Nền:** giấy ấm `--paper` / đêm ấm, mặt thẻ `--surface`, `--surface-2`.
+  - Chữ: `--ink`, `--ink-2`, `--ink-3` (chữ nhạt), `--ink-4` (chỉ trang trí).
+  - Viền: `--edge`, `--edge-strong`.
+  - Không dùng đen hay trắng tuyệt đối.
+- **Sáng/tối:**
+  - Mọi màu viết bằng `light-dark()`.
+  - `<meta name="color-scheme">` quyết định nền. `:root` ánh xạ thẻ meta sang `color-scheme`, nên CSS chạy đúng cả khi
+    JS chưa chạy.
+- **Màu nhấn** `--accent` (liên kết, focus, nút chính) và chữ trên màu nhấn `--accent-fg`.
+- **Màu khu vực** (pastel), mỗi trang một màu. Bảng này là `AREA` trong `ws.js`:
 
-## Never
-Violet or lavender; glass blur; ghost buttons; scroll-triggered fades or parallax; carousels; tilt; magnetic buttons;
-accordions hiding content; text under 13px; more than one primary button per view; emojis as icons (use simple inline
-SVG icons, 20px, `currentColor`).
+  | Trang | Màu | Trang | Màu |
+  |---|---|---|---|
+  | Bàn của tôi | `--yellow` | Tài liệu | `--orange` |
+  | Bảng việc | `--mint` | Bài học | `--acid` |
+  | Lượt chạy | `--blue` | Skill | `--tan` |
+  | Phiếu lỗi | `--coral` | Đơn & Duyệt | `--rose` |
+  | Agent thấy gì | `--cyan` | | |
+
+  Chữ trên pastel dùng `--on-area`.
+- **Tên cũ** (`--bg --text --muted --line --line-strong --brass --c-* --d-*`) giữ làm bí danh, để các view cũ không phải
+  sửa.
+- **Bẫy:** đừng đặt ở `:root` một biến pha `var(--area)` (kiểu `--hero-bg`). Biến ở `:root` tính màu một lần rồi chốt,
+  nên trang nào cũng ra cùng một màu. Phép pha phải nằm trong luật vẽ (`.ph.hero`).
+- **Chữ:** Inter nếu máy có, không thì Segoe UI Variable. Không tải phông từ mạng.
+
+  | Vai | Cỡ / đậm |
+  |---|---|
+  | Chữ thân | 14px |
+  | Ô nhập | 14.5px |
+  | Tiêu đề trang chi tiết | 24px / 800 |
+  | Tiêu đề khối đầu trang | `clamp(32px, 3.9vw, 54px)` / 800 |
+  | Con số ô KPI | 36px / 800 |
+  | Meta, số đếm | ≥ 11.5px |
+
+- **Chuyển động:** 120, 180, 240 ms, đường cong `cubic-bezier(.2,.8,.2,1)`. Chỉ động `transform`, `opacity`, màu.
+  `prefers-reduced-motion` tắt hết.
+
+## Khung trang (`public/index.html` + phần khung của `ws.js`)
+- **Thanh bên trái** `aside.side` (252px):
+  - thương hiệu;
+  - nút Tìm mọi thứ (`#cmd-btn`, Ctrl+K);
+  - điều hướng `#nav`: mỗi mục có ô biểu tượng màu khu vực, nhãn, và tổng số hoặc huy hiệu việc của tôi (huy hiệu thắng);
+  - chân thanh bên.
+- **Thanh trên** `.top`, dính:
+  - đường dẫn `#crumb`: `← Bàn của tôi │ 03 / 09 · Lượt chạy / <mã mục>`;
+  - chip `Local`;
+  - nút đổi nền `#theme-btn`;
+  - ô Xem như `#as`.
+- **Thanh trạng thái** `#statusbar`, dính đáy:
+  - trái: máy chủ local, chỉ ghi vào `.data/`, không ghi `skills/` thật;
+  - phải: bản kiến thức `v<N>`, số mục chờ duyệt, người đang xem.
+- **Đầu trang** (`decorateHead()` trong `ws.js`, chạy sau mỗi lần vẽ view; các view không phải sửa):
+  - Trang chính của một mục điều hướng: `.ph.hero`. Gồm số thứ tự, tên nhóm, tiêu đề to, các chip số liệu
+    (`HERO_FACTS`), dòng "Chạy ở máy", và hình chìm là biểu tượng khu vực.
+  - Đang mở một mục (`#/skill/general`, `#/don/D3`): `.ph.compact`, gồm ô biểu tượng 40px, dòng `08 · Skill`, tiêu đề
+    24px.
+- **Dưới 860px:**
+  - Thanh bên thành thanh dính trên cùng: thương hiệu, nút tìm, và một dải điều hướng cuộn ngang.
+  - Thanh trên và thanh trạng thái thôi dính.
+
+## Thành phần
+- **Một nút chính mỗi màn** (`.btn.primary`). Nút bị khóa ghi lý do.
+- **Chip và nút chọn** (`.seg`, `.kb-pill`): chọn thì đảo màu mực. Không dùng màu nhấn cho chip.
+- **Huy hiệu trạng thái** `.st`: nền trạng thái nhạt, có chấm màu.
+- **Ô KPI** `.kpi`: nhãn có ô vuông màu, số 36px, một dòng giải thích.
+- **Bảng lệnh Ctrl+K:**
+  - tìm bỏ qua dấu ("bai hoc" ra "Bài học");
+  - dòng đang chọn tô vàng, có ↵;
+  - ↑ ↓ đổi dòng, Enter mở;
+  - hộp thoại gốc `<dialog>` mở bằng `showModal()`.
+- **Hộp thoại:** `overscroll-behavior: contain` trên hộp thoại và trên nền mờ phía sau.
+
+## Kiểm (đã đo ngày 2026-12-07)
+- **Tương phản**, nền sáng / nền tối:
+  - chữ thân: 14,1 / 14,3;
+  - chữ nhạt trên giấy: 5,3 / 6,5;
+  - chữ nhạt trên thanh bên: 4,98 / 6,8;
+  - chữ trên pastel, thấp nhất: 9,8 / 6,0;
+  - chữ nút chính: 6,3 / 8,2.
+- **Màn 375px:** `scrollWidth = 375` trên 11 đường dẫn.

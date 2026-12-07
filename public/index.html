@@ -4,26 +4,32 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
+  <script>try { document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem('ws.theme') || 'light dark'; } catch (e) {}</script>
   <meta name="robots" content="noindex, nofollow">
   <title>Bản mẫu · Workspace kiến thức ngành · Đội PLE</title>
-  <script>document.documentElement.dataset.theme = localStorage.getItem('ws.theme') || '';</script>
   <link rel="stylesheet" href="/base.css">
   <link rel="stylesheet" href="/ws.css">
   <script type="module" src="/ws.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">Bỏ qua điều hướng</a>
+  <aside class="side" aria-label="Thanh bên">
+    <div class="brand"><span class="mark" aria-hidden="true">PLE</span><span class="brand-txt"><span>Kiến thức ngành</span><small>Đội PLE · bản mẫu</small></span></div>
+    <button id="cmd-btn" class="cmd-trigger" type="button" title="Tìm nhanh trang, thẻ việc, note (Ctrl+K)" aria-label="Tìm nhanh (Ctrl K)">
+      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <span>Tìm mọi thứ</span>
+      <kbd>Ctrl K</kbd>
+    </button>
+    <nav class="side-nav" id="nav" aria-label="Điều hướng"></nav>
+    <div class="side-foot">
+      <p class="proto-note">Bản mẫu · đổi người ở ô "Xem như"</p>
+    </div>
+  </aside>
   <header class="top">
-    <div class="brand"><span class="mark" aria-hidden="true">PLE</span><span>Kiến thức ngành</span></div>
-    <p class="proto-note">Bản mẫu · chạy ở máy · không ghi vào skills/ thật</p>
-    <label class="as">
-      <span>Giao diện</span>
-      <select id="theme">
-        <option value="">Theo máy</option>
-        <option value="light">Sáng</option>
-        <option value="dark">Tối</option>
-      </select>
-    </label>
+    <nav class="crumb" id="crumb" aria-label="Đường dẫn"></nav>
+    <span class="spacer"></span>
+    <span class="pill-status" title="Máy chủ chạy ở máy này; chỉ ghi vào .data/">Local</span>
+    <button id="theme-btn" class="icon-btn" type="button" title="Đổi nền sáng / tối" aria-label="Đổi nền sáng / tối"></button>
     <label class="as">
       <span>Xem như</span>
       <select id="as">
@@ -35,9 +41,10 @@
       </select>
     </label>
   </header>
-  <nav class="side" id="nav" aria-label="Điều hướng"></nav>
   <main id="main" tabindex="-1"><p class="muted">Đang tải…</p></main>
+  <footer class="statusbar" id="statusbar" aria-label="Trạng thái"></footer>
   <dialog id="dlg" class="dlg" closedby="any" aria-labelledby="dlg-title"></dialog>
+  <dialog id="cmd-dlg" class="dlg cmd-dlg" closedby="any" aria-label="Tìm nhanh toàn cục"></dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </body>
 </html>
