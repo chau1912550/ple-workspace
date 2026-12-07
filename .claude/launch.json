@@ -1,0 +1,12 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "ple-workspace-test",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["D:/Local/Projects/Active/ple-workspace/server.mjs"],
+      "env": { "PORT": "5183" },
+      "port": 5183
+    }
+  ]
+}

@@ -1,121 +1,11 @@
 // Knowledge workspace prototype (docs/WORKSPACE.md: 21 features on 5 pages). Talks to server.mjs only.
 // Every item (lesson, note, resource) shows the same lifecycle and the next action where the member works on it.
-const PEOPLE = {
-  chau: { name: 'Châu', line: 'Trưởng nhóm, Điện, người duyệt', discs: ['E'] },
-  phuong: { name: 'Phương', line: 'Note chung và harness', discs: ['G'] },
-  hoc: { name: 'Học', line: 'Note chung, hạ tầng', discs: ['G'] },
-  tuan: { name: 'Tuấn', line: 'Xây dựng và Kết cấu, phụ Cơ khí', discs: ['C', 'S'] },
-  hung: { name: 'Hưng', line: 'Cơ khí và Phòng cháy', discs: ['M', 'F'] },
-};
-const DISC = { E: 'Điện', M: 'Cơ khí', F: 'Phòng cháy', C: 'Xây dựng', S: 'Kết cấu', G: 'Chung' };
-const STATUS = { nhap: 'Nháp', dang_thu: 'Đang thử', cho_duyet: 'Chờ duyệt', da_duyet: 'Đã duyệt', trong_harness: 'Trong harness', tra_lai: 'Bị trả lại' };
-const NEXT = { tra_lai: 'Sửa theo nhận xét', nhap: 'Hoàn thiện rồi gửi thử', dang_thu: 'Tự thử rồi gửi duyệt', cho_duyet: 'Chờ Châu duyệt', da_duyet: 'Chờ xuất bản' };
-const KIND = { tieu_chuan: 'Tiêu chuẩn', sach: 'Sách', catalogue: 'Catalogue hãng', bang_tra: 'Bảng tra', script: 'Script tính', mau: 'Mẫu', vi_du: 'Ví dụ đã giải', ghi_chu: 'Ghi chú' };
-const LICENSE = { tu_lam: 'Tự làm', cong_khai: 'Công khai miễn phí', ban_quyen: 'Có bản quyền (chỉ đội đọc)' };
-const TARGET = { tham_khao: 'Chỉ tham khảo', harness: 'Vào harness' };
-const TPL = {
-  quy_trinh: ['Quy trình', 'Dấu hiệu trong đề hay tài liệu cho thấy cần làm việc này', 'Các bước, theo thứ tự', 'Bước nào kiểm lại, kiểm bằng gì'],
-  cong_thuc: ['Công thức và đơn vị', 'Đại lượng cần tính, đề cho dữ kiện gì', 'Công thức, đơn vị từng đại lượng', 'Tính lại bằng đơn vị khác hay cách khác'],
-  bay: ['Bẫy hay gặp', 'Dấu hiệu dễ làm sai', 'Cách tránh', 'Cách phát hiện nếu đã sai'],
-  doc_tai_lieu: ['Cách đọc tài liệu hay bản vẽ', 'Loại tài liệu, bản vẽ gặp trong đề', 'Đọc chỗ nào, theo thứ tự nào', 'Đối chiếu với tài liệu nào'],
-  mac_dinh: ['Giá trị mặc định có nguồn', 'Khi đề không cho giá trị này', 'Dùng giá trị nào, lấy từ đâu', 'Ghi rõ là giả định trong bài nộp'],
-};
-const CHECKS5 = ['Chung cho mọi bài cùng loại (không tên bài, không số riêng)', 'Không nội dung đề hay đáp án', 'Không mâu thuẫn với skill hiện có',
-  'Agent làm được: dấu hiệu → hành động → kiểm', 'Đã tự thử (hỏi thử hay chạy thử)'];
-const FLOW = [['nhap', 'Viết'], ['dang_thu', 'Tự thử'], ['cho_duyet', 'Chờ duyệt'], ['da_duyet', 'Đã duyệt'], ['trong_harness', 'Trong harness']];
-const ICON = {
-  ban: '<path d="M3 10.5 12 4l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
-  'tai-lieu': '<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
-  'bai-hoc': '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.4 1 2.5h6c0-1.1.4-1.9 1-2.5A6 6 0 0 0 12 3z"/>',
-  skill: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7M8 11h7"/>',
-  thu: '<path d="M9 11l3 3 8-8"/><path d="M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11"/>',
-};
-const icon = (k) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
-
-const S = { as: localStorage.getItem('ws.as') || 'chau', d: null, lesson: null, note: null, noteText: '', noteCur: '', noteTab: 'edit', noteFilter: '', noteMine: false,
-  staged: [], meta: { disc: 'G', topic: '', kind: 'ghi_chu', license: 'tu_lam', target: 'tham_khao' }, filter: { disc: '', target: '' }, issues: [], route: '' };
-const $ = (s, r = document) => r.querySelector(s);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-class Raw { constructor(s) { this.s = s; } }
-const raw = (s) => new Raw(s);
-function h(strings, ...vals) {
-  let out = '';
-  strings.forEach((s, i) => {
-    out += s;
-    if (i < vals.length) {
-      const v = vals[i];
-      out += v instanceof Raw ? v.s : Array.isArray(v) ? v.map((x) => (x instanceof Raw ? x.s : esc(x))).join('') : esc(v);
-    }
-  });
-  return raw(out);
-}
-function toast(t, kind = 'ok') {
-  const el = $('#toast');
-  el.innerHTML = h`<span class="dot ${kind === 'bad' ? 'bad' : 'ok'}"></span>${t}`.s;
-  el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 3800);
-}
-async function api(path, body) {
-  const r = await fetch(path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, by: S.as }) } : {});
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || `Lỗi ${r.status}`);
-  return j;
-}
-async function refresh() { S.d = await api('/api/state'); render(); }
-async function copy(text) {
-  try { await navigator.clipboard.writeText(text); } catch { const t = Object.assign(document.createElement('textarea'), { value: text }); document.body.append(t); t.select(); document.execCommand('copy'); t.remove(); }
-  toast('Đã chép prompt. Dán vào AI của bạn.');
-}
-const st = (s) => h`<span class="st ${s}">${STATUS[s] || s}</span>`;
-const issuesHtml = (list) => (list.length ? h`<ul class="issues">${list.map((i) => h`<li><span class="dot ${i.level === 'bad' ? 'bad' : 'warn'}"></span><span>${i.msg}</span></li>`)}</ul>`
-  : h`<p class="ok-line">Qua hết các kiểm.</p>`);
-function meter(used, limit) {
-  const p = Math.min(100, Math.round((100 * used) / limit));
-  return h`<div class="meter ${used > limit ? 'over' : used > 0.9 * limit ? 'near' : ''}" role="meter" aria-valuenow="${used}" aria-valuemin="0" aria-valuemax="${limit}"><span style="width:${p}%"></span></div>`;
-}
-const mine = (x) => x.by === S.as;
-const lessonTitle = (l) => l.topic || (l.khi || '').slice(0, 60) || 'Bài học chưa đặt tên';
-const hhmm = (iso) => new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
-const today = (iso) => new Date(iso).toDateString() === new Date().toDateString();
-function openDialog(title, body, foot = '') {
-  const dlg = $('#dlg');
-  dlg.onclick = null;
-  dlg.innerHTML = h`<div class="dh"><h2 id="dlg-title">${title}</h2><button class="btn sm" data-close aria-label="Đóng hộp thoại">Đóng</button></div><div class="db">${body}</div>${foot ? h`<div class="df">${foot}</div>` : ''}`.s;
-  dlg.showModal();
-  return dlg;
-}
-document.addEventListener('click', (e) => { if (e.target.closest('#dlg [data-close]')) $('#dlg').close(); });
-const timers = {};
-const later = (key, fn, ms = 350) => { clearTimeout(timers[key]); timers[key] = setTimeout(fn, ms); };
-
-// Minimal Markdown preview (headings, lists, tables, code, bold); formulas stay as text.
-function md(text) {
-  const inline = (t) => esc(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-  const out = []; let list = null; let table = null;
-  const flush = () => { if (list) out.push(`<ul>${list.join('')}</ul>`); if (table) out.push(`<table>${table.join('')}</table>`); list = table = null; };
-  for (const line of String(text).split(/\r?\n/)) {
-    if (/^\s*\|/.test(line)) { if (list) { out.push(`<ul>${list.join('')}</ul>`); list = null; } if (/^\s*\|[\s:|-]+\|\s*$/.test(line)) continue; table = table || []; table.push(`<tr>${line.trim().replace(/^\||\|$/g, '').split('|').map((c) => `<td>${inline(c.trim())}</td>`).join('')}</tr>`); continue; }
-    if (table) { out.push(`<table>${table.join('')}</table>`); table = null; }
-    if (!line.trim()) { flush(); continue; }
-    const hd = line.match(/^#{1,6}\s+(.*)$/); if (hd) { flush(); out.push(`<h4>${inline(hd[1])}</h4>`); continue; }
-    const li = line.match(/^\s*(?:[-*]|\d+\.)\s+(.*)$/); if (li) { list = list || []; list.push(`<li>${inline(li[1])}</li>`); continue; }
-    flush(); out.push(`<p>${inline(line)}</p>`);
-  }
-  flush();
-  return out.join('');
-}
-// Line diff by longest common subsequence: enough for notes of a few hundred lines.
-function diff(a, b) {
-  const x = a.split(/\r?\n/); const y = b.split(/\r?\n/);
-  const n = x.length; const m = y.length;
-  const L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
-  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = x[i] === y[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
-  const out = []; let i = 0; let j = 0;
-  while (i < n || j < m) {
-    if (i < n && j < m && x[i] === y[j]) { i++; j++; continue; }
-    if (j < m && (i >= n || L[i][j + 1] >= L[i + 1][j])) { out.push(`<span class="add">+ ${esc(y[j])}</span>`); j++; } else { out.push(`<span class="del">- ${esc(x[i])}</span>`); i++; }
-  }
-  return { html: out.join(''), changed: out.length };
-}
+import { S, $, h, raw, esc, toast, api, refresh, render as paintNow, setRender, copy, st, issuesHtml, meter, who, lessonTitle, hhmm, ago, today, openDialog, later, md, diff,
+  PEOPLE, DISC, STATUS, KIND, LICENSE, TARGET, TPL, CHECKS5, TEST_KIND, VERDICT, icon, allItems, itemOf, lifecycle, runInfo, nextStep, evidenceHtml, testsOf, similarHtml,
+  actions, changes, taskOf, scoreHtml, when } from "./core.js";
+import { viewDesk } from "./desks.js";
+import { viewRuns, viewTickets } from "./runs.js";
+import { viewAgent } from "./agent.js";
 
 // ---------- zip, read in the browser without a library ----------
 async function readZip(file) {
@@ -170,89 +60,6 @@ async function stage(files) {
   }
   for (const s of S.staged) if (s.keep && s.size > S.d.limits.upload) { s.keep = false; s.reason = 'quá 4,5 MB: dùng link ngoài'; }
   render();
-}
-
-// ---------- items and their lifecycle (shared by every page) ----------
-function allItems() {
-  const d = S.d;
-  return [
-    ...d.state.lessons.map((l) => ({ type: 'lesson', id: l.id, kind: 'Bài học', title: lessonTitle(l), disc: l.disc, by: l.by, status: l.status, review: l.review,
-      text: l.en || [l.khi, l.lam, l.kiem].join(' · '), href: `#/bai-hoc/${l.id}`, seed: l.seed })),
-    ...d.notes.filter((n) => n.draft).map((n) => ({ type: 'note', id: n.name, kind: 'Note', title: `${n.name}.md`, disc: n.disc, by: n.draft.by, status: n.draft.status, review: n.draft.review, href: `#/skill/${n.name}` })),
-    ...d.state.files.filter((f) => f.target === 'harness').map((f) => ({ type: 'file', id: f.id, kind: 'Tài nguyên', title: f.name, disc: f.disc, by: f.by, status: f.status, review: f.review, text: f.use, href: `#/tai-lieu?f=${f.id}` })),
-  ];
-}
-const itemOf = (type, id) => allItems().find((x) => x.type === type && x.id === id);
-function lifecycle(status) {
-  const idx = status === 'tra_lai' || !status ? 0 : FLOW.findIndex(([k]) => k === status);
-  return h`<ol class="flow" aria-label="Vòng đời">${FLOW.map(([k, l], i) => h`<li class="${i < idx ? 'done' : i === idx ? 'now' : ''}" ${i === idx ? raw('aria-current="step"') : ''}><span class="fd"></span><span class="fl">${l}</span></li>`)}</ol>`;
-}
-function runInfo(task) {
-  return S.d.runs.filter((r) => r.task === task).sort((a, b) => String(b.started).localeCompare(String(a.started)))[0];
-}
-function requestsHtml(type, id) {
-  const reqs = S.d.state.requests.filter((r) => r.type === type && r.item === id);
-  if (!reqs.length) return '';
-  return h`<div class="stack" style="gap:6px">${reqs.map((r) => h`<div class="card small"><div class="row" style="justify-content:space-between"><b>Chạy thử ${r.tasks.join(', ')}</b>
-    <span class="st ${r.status === 'cho_bat' ? 'cho_duyet' : 'da_duyet'}">${r.status === 'cho_bat' ? 'Chờ Châu bật' : 'Đã có kết quả'}</span></div>
-    ${r.status === 'xong_mau' ? r.tasks.map((t) => { const ri = runInfo(t); return h`<p style="margin-top:6px">${ri ? h`Bản mẫu chưa chạy thật; đây là lượt gần nhất có log của <b>${t}</b>: điểm ${typeof ri.score === 'number' ? ri.score.toFixed(3) : '—'}. Note đẩy sẵn: ${ri.pushed.join(', ')}. Agent tự mở thêm: ${ri.opened.join(', ') || 'không mở note nào'}.` : h`${t}: chưa có lượt nào có log.`}</p>`; }) : ''}</div>`)}</div>`;
-}
-// The next step of an item, where the member works on it. bad = number of red check issues.
-function nextStep(x, bad = 0, inList = false) {
-  const chau = S.as === 'chau';
-  const main = inList ? 'btn block' : 'btn primary block'; // one primary button per view: cards in a list use the plain style
-  const own = !x.by || x.by === S.as || chau;
-  const key = `${x.type}:${x.id || ''}`;
-  const s = x.status || 'nhap';
-  let body;
-  if (s === 'nhap' || s === 'tra_lai') {
-    body = own ? h`<button class="${main}" data-flow="test:${key}" ${bad ? 'disabled' : ''}>Gửi thử</button>
-      <p class="small ${bad ? 'tag-bad' : 'muted'}">${bad ? `Còn ${bad} lỗi đỏ ở phần Kiểm: sửa xong mới gửi thử được.` : 'Bước tiếp: tự thử, rồi gửi Châu duyệt.'}</p>`
-      : h`<p class="small muted">${PEOPLE[x.by]?.name || x.by} đang viết.</p>`;
-  } else if (s === 'dang_thu') {
-    body = h`<div class="row"><button class="btn" data-flow="ask:${key}">Hỏi thử</button><button class="btn" data-flow="req:${key}">Xin chạy thử</button></div>
-      ${requestsHtml(x.type, x.id)}
-      ${own ? h`<button class="${main}" data-flow="send:${key}">Gửi duyệt</button>` : ''}
-      <p class="small muted">Hỏi thử không tốn lượt chạy. Chạy thử dùng chung hạn mức Antigravity với hàng đợi chính.</p>`;
-  } else if (s === 'cho_duyet') {
-    body = h`${requestsHtml(x.type, x.id)}${chau ? h`<button class="${main}" data-flow="review:${key}">Duyệt</button>` : h`<p class="small muted">Đang chờ Châu duyệt. Bạn sẽ thấy kết quả ở Bàn của tôi.</p>`}`;
-  } else if (s === 'da_duyet') {
-    body = h`<p class="small muted">Đã duyệt. Mục này vào harness ở lần xuất bản tới.</p>${chau ? h`<a class="btn block" href="#/thu?tab=xuat-ban">Mở trang xuất bản</a>` : ''}`;
-  } else {
-    body = h`<p class="small muted">Đang nằm trong harness (phiên bản kiến thức ${S.d.state.published.version}). Sửa nội dung sẽ tạo một bản nháp mới.</p>`;
-  }
-  return h`<div class="stack" style="gap:10px">${lifecycle(s)}${s === 'tra_lai' && x.review?.comment ? h`<p class="note-bad">Châu trả lại: ${x.review.comment}</p>` : ''}${body}</div>`;
-}
-
-// ---------- page 1: my desk ----------
-function viewDesk() {
-  const me = PEOPLE[S.as]; const d = S.d;
-  const items = allItems().filter((x) => mine(x) && x.status !== 'trong_harness' && !(x.type === 'lesson' && x.seed && x.by !== S.as));
-  const order = { tra_lai: 0, dang_thu: 1, nhap: 2, cho_duyet: 3, da_duyet: 4 };
-  items.sort((a, b) => order[a.status] - order[b.status]);
-  const waiting = allItems().filter((x) => x.status === 'cho_duyet').length;
-  const reqs = d.state.requests.filter((r) => r.status === 'cho_bat').length;
-  const cov = d.coverage; const max = Math.max(...Object.values(cov).map((c) => c.perTask));
-  const low = Object.entries(cov).sort((a, b) => a[1].perTask - b[1].perTask).slice(0, 2).map(([k]) => k);
-  const writeFor = (k) => (k === 'M' ? 'M' : k);
-  return h`<div class="ph"><div><h1 tabindex="-1">Chào ${me.name}</h1><p>${me.line}. ${items.length ? `${items.length} việc đang mở.` : 'Chưa có việc nào đang mở.'}</p></div>
-    <div class="row"><a class="btn" href="#/tai-lieu">Tải tài liệu</a><a class="btn primary" href="#/bai-hoc/moi">Viết bài học</a></div></div>
-  <section class="card how"><div class="how-i"><b>Kiến thức vào harness thế nào</b><span class="small muted">Mọi bài học, note và tài nguyên đi cùng một đường.</span></div>
-    <ol class="how-s"><li><b>Viết</b><span>Bài học, note, hay tải tệp. Máy kiểm rò rỉ đề ngay khi gõ.</span></li><li><b>Tự thử</b><span>Hỏi thử với AI, hoặc xin chạy 1–2 bài dev.</span></li>
-    <li><b>Duyệt</b><span>Châu kiểm 5 điều rồi nhận hay trả lại.</span></li><li><b>Vào harness</b><span>Xuất bản; agent dùng ở mọi bài cùng ngành.</span></li></ol></section>
-  <div class="two" style="margin-top:16px">
-    <section class="card stack"><h2>Việc của tôi</h2>
-      ${S.as === 'chau' && (waiting || reqs) ? h`<a class="lrow attn" href="#/thu"><div><b>${waiting} mục chờ anh duyệt${reqs ? `, ${reqs} yêu cầu chạy thử` : ''}</b><div class="sub">Mở trang Thử và duyệt</div></div><span class="go" aria-hidden="true">→</span></a>` : ''}
-      ${items.length ? h`<div class="list-rows">${items.map((x) => h`<a class="lrow" href="${x.href}"><div><div>${x.title}</div><div class="sub">${x.kind} · ${DISC[x.disc]} · <b>${NEXT[x.status]}</b>${x.status === 'tra_lai' && x.review?.comment ? ` · Châu: ${x.review.comment}` : ''}</div></div>${st(x.status)}</a>`)}</div>`
-        : h`<div class="empty"><p>Bắt đầu bằng một bài học từ kinh nghiệm của bạn: một quy tắc nhỏ mà agent hay làm sai.</p><a class="btn" href="#/bai-hoc/moi" style="margin-top:8px">Viết bài học đầu tiên</a></div>`}
-    </section>
-    <section class="card stack"><h2>Độ phủ kiến thức</h2>
-      <p class="small muted">Chữ kiến thức trên mỗi bài ẩn (note ngành, note tham khảo, bài học đã duyệt). Vàng: hai ngành mỏng nhất, viết thêm trước.</p>
-      <div class="cov">${Object.entries(cov).map(([k, c]) => h`<a class="r" href="#/bai-hoc/moi?disc=${writeFor(k)}" title="Viết bài học cho ${DISC[k]}"><span>${DISC[k]}${k === 'M' ? ' + Phòng cháy' : ''}<br><span class="small muted">${c.hidden} bài ẩn · ${c.lessons} bài học · ${c.resources} tài nguyên</span></span>
-        <div class="bar ${low.includes(k) ? 'low' : ''}"><span style="width:${Math.round((100 * c.perTask) / max)}%"></span></div><span class="n">${c.perTask.toLocaleString('vi-VN')}</span></a>`)}</div>
-      <p class="small muted">Bấm một ngành để viết bài học cho ngành đó.</p>
-    </section>
-  </div>`;
 }
 
 // ---------- page 2: documents ----------
@@ -354,6 +161,7 @@ function lessonForm() {
   const locked = ['cho_duyet', 'da_duyet'].includes(l.status);
   return h`<div class="pane-h"><h3>${l.id ? lessonTitle(l) : 'Bài học mới'}</h3><span class="small muted" id="save-state">${l.updatedAt ? `Đã lưu lúc ${hhmm(l.updatedAt)}` : 'Chưa lưu'}</span></div>
   ${locked ? h`<p class="note-info">Bài học đang ${STATUS[l.status].toLowerCase()}: tạm khóa sửa để Châu duyệt đúng bản đã gửi.</p>` : ''}
+  ${ticketBanner(l)}
   <fieldset class="form" ${locked ? 'disabled' : ''}>
     <p class="sec">1 · Nội dung (tiếng Việt)</p>
     <div class="row2"><label>Mẫu<select data-l="tpl">${Object.entries(TPL).map(([k, v]) => h`<option value="${k}" ${k === l.tpl ? 'selected' : ''}>${v[0]}</option>`)}</select></label>
@@ -370,6 +178,15 @@ function lessonForm() {
     <label><span class="help">Một câu, bắt đầu bằng "When …". Bấm "Chép prompt dịch", dán vào AI của bạn, dán kết quả vào đây rồi đọc lại.</span><textarea data-l="en" rows="4" placeholder="When …">${l.en || ''}</textarea></label>
     <div class="row"><button class="btn" type="button" data-act="l-prompt">Chép prompt dịch</button></div>
   </fieldset>`;
+}
+// A lesson written from a ticket shows what the agent did there, as context only: the lesson itself must stay general.
+function ticketBanner(l) {
+  const tk = l.ticket && S.d.state.tickets.find((t) => t.id === l.ticket);
+  if (!tk) return '';
+  return h`<div class="note-info stack" style="gap:6px"><b>Viết từ phiếu ${tk.id}: ${tk.title}</b>
+    ${tk.excerpt ? h`<pre class="log">${tk.excerpt}</pre>` : ''}
+    <span class="small">Đây là chuyện xảy ra ở một bài cụ thể. Viết thành quy tắc chung cho mọi bài cùng loại: không tên bài, không số hay tên riêng trong đề. Bộ kiểm rò rỉ vẫn chạy.</span>
+    ${tk.trace ? h`<a class="small" href="#/luot/${tk.trace}?f=${tk.key || ''}">Mở lượt chạy và cờ gốc</a>` : ''}</div>`;
 }
 function readLessonForm() {
   const l = S.lesson;
@@ -389,11 +206,15 @@ async function lessonChecks() {
   const el = $('#checks');
   if (!el) return;
   const bad = c.issues.filter((i) => i.level === 'bad').length;
-  el.innerHTML = h`<div class="pane-h"><h3>Vòng đời</h3></div><div class="detail">${nextStep({ type: 'lesson', id: S.lesson.id, by: S.lesson.by || S.as, status: S.lesson.status, review: S.lesson.review }, bad)}</div>
+  const l = S.lesson;
+  const sim = await api('/api/similar', { text: [l.en, l.khi, l.lam, l.kiem].join('\n'), self: l.id ? { type: 'lesson', id: l.id } : null }).catch(() => ({ similar: [] }));
+  if (S.lesson !== l) return;
+  el.innerHTML = h`<div class="pane-h"><h3>Vòng đời</h3></div><div class="detail">${nextStep({ type: 'lesson', id: l.id, by: l.by || S.as, status: l.status, review: l.review, ticket: l.ticket }, bad)}</div>
     <div class="pane-h"><h3>Kiểm</h3></div><div class="detail">${issuesHtml(c.issues)}
     <div class="stack" style="gap:4px"><span class="small"><b>${c.file}</b> · ${c.used + c.words}/${c.limit} chữ (bài này ${c.words})</span>${meter(c.used + c.words, c.limit)}</div>
-    <div class="stack" style="gap:4px"><span class="small"><b>Dòng sẽ vào harness</b></span><div class="catline">- ${S.lesson.en || '(chưa có bản tiếng Anh)'}</div>
-    <p class="small muted">Harness đẩy file bài học của một ngành vào prompt cùng note ngành đó, mỗi khi đề thuộc ngành đó.</p></div></div>`.s;
+    <div class="stack" style="gap:4px"><span class="small"><b>Dòng sẽ vào harness</b></span><div class="catline">- ${l.en || '(chưa có bản tiếng Anh)'}</div>
+    <p class="small muted">Harness đẩy file bài học của một ngành vào prompt cùng note ngành đó, mỗi khi đề thuộc ngành đó (sau sửa đổi số 1 của Phương).</p></div>
+    <div class="stack" style="gap:4px"><span class="small"><b>Mục gần giống</b> · tránh viết trùng hay mâu thuẫn</span>${similarHtml(sim.similar)}</div></div>`.s;
 }
 async function autosaveLesson() {
   readLessonForm();
@@ -406,6 +227,9 @@ async function autosaveLesson() {
   const list = S.d.state.lessons; const i = list.findIndex((x) => x.id === r.lesson.id);
   if (i >= 0) list[i] = r.lesson; else list.unshift(r.lesson);
   if (isNew) history.replaceState(null, '', `#/bai-hoc/${r.lesson.id}`);
+  // The server linked the ticket and moved it to "đang sửa": mirror that here without repainting the form being typed in.
+  const tk = isNew && r.lesson.ticket && S.d.state.tickets.find((t) => t.id === r.lesson.ticket);
+  if (tk) { tk.links = [...(tk.links || []), { type: 'lesson', id: r.lesson.id }]; if (tk.status === 'mo') tk.status = 'dang_sua'; later('check', lessonChecks, 50); }
   if ($('#save-state')) $('#save-state').textContent = `Đã lưu lúc ${hhmm(r.lesson.updatedAt)}`;
   const ul = $('#lesson-list'); if (ul) ul.innerHTML = lessonList().s;
 }
@@ -417,7 +241,9 @@ function viewLessons(id, query) {
   const d = S.d; const q = new URLSearchParams(query);
   if (id === 'moi' && (!S.lesson || S.lesson.id || S.lessonKey !== location.hash)) {
     const f = q.get('file') && d.state.files.find((x) => x.id === q.get('file'));
-    S.lesson = { tpl: 'quy_trinh', disc: q.get('disc') || f?.disc || PEOPLE[S.as].discs[0], source: f ? { file: f.id, where: '' } : { own: true, where: '' }, topic: f?.topic || '' };
+    const tk = q.get('ticket') && d.state.tickets.find((x) => x.id === q.get('ticket'));
+    S.lesson = { tpl: tk ? 'bay' : 'quy_trinh', disc: q.get('disc') || tk?.disc || f?.disc || PEOPLE[S.as].discs[0], source: f ? { file: f.id, where: '' } : { own: true, where: '' },
+      topic: f?.topic || '', ticket: tk?.id };
     S.lessonKey = location.hash;
   } else if (id && id !== 'moi') {
     const fresh = d.state.lessons.find((x) => x.id === id) || null;
@@ -455,10 +281,20 @@ async function noteChecks() {
   if (!el) return;
   const bad = c.issues.filter((i) => i.level === 'bad').length;
   const n = S.d.notes.find((x) => x.name === S.note);
+  const name = S.note;
+  // Only the lines this draft adds are compared, so a long note does not match itself everywhere.
+  const cur = new Set(S.noteCur.split(/\r?\n/));
+  const added = S.noteText.split(/\r?\n/).filter((x) => x.trim() && !cur.has(x)).join('\n');
+  const sim = added.length > 40 ? await api('/api/similar', { text: added, self: { type: 'note', id: name } }).catch(() => ({ similar: [] })) : { similar: [] };
+  if (S.note !== name) return;
+  const used = S.d.runs.filter((r) => r.pushed.includes(name)).length; const opened = S.d.runs.filter((r) => r.opened.includes(name)).length;
   el.innerHTML = h`<div class="pane-h"><h3>Vòng đời</h3></div><div class="detail">${n?.draft || S.noteText !== S.noteCur ? nextStep(noteItem(), bad) : h`<p class="small muted">Bản đang dùng trong harness. Sửa nội dung sẽ tạo bản nháp.</p>`}</div>
     <div class="pane-h"><h3>Kiểm</h3></div><div class="detail">${issuesHtml(c.issues)}
     <div class="stack" style="gap:4px"><span class="small"><b>Dòng danh mục agent thấy</b></span><div class="catline">${c.catalog}</div>
-    <p class="small muted">Note tham khảo không được đẩy sẵn: agent chỉ mở khi dòng này khớp với bài. Viết "Use when" bằng từ ngữ đề hay dùng.</p></div></div>`.s;
+    <p class="small muted">Note tham khảo không được đẩy sẵn: agent chỉ mở khi dòng này khớp với bài. Viết "Use when" bằng từ ngữ đề hay dùng.</p></div>
+    <div class="stack" style="gap:4px"><span class="small"><b>Agent đã dùng note này</b></span>
+      <p class="small">${S.d.runs.length} lượt có log: đẩy sẵn ở ${used} lượt, agent tự mở ở ${opened} lượt. <a href="#/agent?tab=danh-muc">Xem cả danh mục</a></p></div>
+    ${added ? h`<div class="stack" style="gap:4px"><span class="small"><b>Phần mới giống mục khác</b></span>${similarHtml(sim.similar)}</div>` : ''}</div>`.s;
 }
 async function autosaveNote() {
   if (!S.note || S.noteText === S.noteCur) return;
@@ -528,17 +364,24 @@ function viewTest(query) {
   else if (tab === 'chay') body = reqs.length ? h`<div class="list-rows">${reqs.map((r) => { const x = itemOf(r.type, r.item); return h`<div class="lrow"><div>${x?.title || r.item}<div class="sub">${PEOPLE[r.by]?.name || r.by} xin chạy ${r.tasks.join(', ')} · ${hhmm(r.at)}</div></div><button class="btn sm" data-run="${r.id}">Bật chạy thử</button></div>`; })}</div>
       <p class="small muted">Bản thật: máy chạy bài kéo yêu cầu về, chạy sau bài hiện tại của hàng đợi chính, không chạy song song bài 8–12 GB.</p>` : h`<div class="empty"><p>Không có yêu cầu chạy thử nào.</p></div>`;
   else body = h`<div class="stack">${approved.length ? h`<div class="list-rows">${approved.map((x) => h`<a class="lrow" href="${x.href}"><div>${x.title}<div class="sub">${x.kind} · ${DISC[x.disc]} · ${PEOPLE[x.by]?.name || x.by}</div></div>${st(x.status)}</a>`)}</div>` : h`<div class="empty"><p>Chưa có mục nào đã duyệt chờ xuất bản.</p></div>`}
-    <div class="row"><button class="btn primary" data-act="publish" ${approved.length ? '' : 'disabled'}>Xuất bản phiên bản ${pub.version + 1}</button><span class="small muted">${approved.length ? `${approved.length} mục sẽ vào harness.` : 'Cần ít nhất một mục đã duyệt.'}</span></div>
-    ${pub.version ? h`<p class="small muted">Phiên bản kiến thức hiện tại: ${pub.version}, ${(pub.files || []).length} tệp, lúc ${hhmm(pub.at)}.</p>` : ''}</div>`;
+    <div class="row"><button class="btn primary" data-act="publish" ${approved.length ? '' : 'disabled'}>Xuất bản phiên bản ${pub.version + 1}</button><span class="small muted">${approved.length ? `${approved.length} mục sẽ vào harness. Phiếu lỗi gắn với các mục này chuyển sang "Chờ đo lại".` : 'Cần ít nhất một mục đã duyệt.'}</span></div>
+    <section class="card stack"><h2>Lịch sử phiên bản kiến thức</h2>
+      ${S.d.state.versions.length ? h`<table class="tbl"><tr><th>Phiên bản</th><th>Lúc</th><th>Người</th><th class="num">Tệp</th><th>Mục mới</th></tr>
+        ${S.d.state.versions.map((v) => h`<tr><td>v${v.version}</td><td>${when(v.at)}</td><td>${who(v.by)}</td><td class="num">${v.files}</td><td class="small">${v.items.map((i) => i.title).join(', ') || '—'}</td></tr>`)}</table>`
+        : h`<p class="small muted">${pub.version ? `Phiên bản hiện tại ${pub.version} (${(pub.files || []).length} tệp, ${when(pub.at)}); các phiên bản trước bản sửa này không có lịch sử.` : 'Chưa xuất bản lần nào.'}</p>`}
+    </section></div>`;
   return h`<div class="ph"><div><h1 tabindex="-1">Thử và duyệt</h1><p>Mọi bài học, note, tài nguyên phải tự thử trước khi gửi duyệt. Hỏi thử không tốn lượt chạy; chạy thử dùng chung hạn mức Antigravity.</p></div></div>
   <div class="tabs page-tabs" role="tablist">${tabs.map(([k, l]) => h`<a role="tab" href="#/thu?tab=${k}" aria-selected="${tab === k}">${l}</a>`)}</div>
   <div style="margin-top:16px">${body}</div>`;
 }
+// Hỏi thử stays copy-paste (Châu, 2026-12-07): the web builds the prompt, the member pastes the AI's answer back,
+// and the KẾT LUẬN line becomes test evidence on the item.
+const parseVerdict = (t) => { const m = String(t).match(/KẾT LUẬN\s*[:：]?\s*\**\s*(có ích|không rõ|có hại)/i); return m ? { 'có ích': 'co_ich', 'không rõ': 'khong_ro', 'có hại': 'co_hai' }[m[1].toLowerCase()] : ''; };
 function askDialog(type, id) {
   const x = itemOf(type, id);
   const go = (text) => {
-    const prompt = `Bạn là một AI agent làm bài kỹ thuật ngành ${DISC[x.disc]} (đề là tài liệu dự án thật, phải nộp file và tin nhắn kết luận).
-Câu hỏi thử: «một câu hỏi kiểu bài của ngành mà kiến thức dưới đây giúp trả lời đúng hơn»
+    const build = (q) => `Bạn là một AI agent làm bài kỹ thuật ngành ${DISC[x.disc]} (đề là tài liệu dự án thật, phải nộp file và tin nhắn kết luận).
+Câu hỏi thử: ${q.trim() || '«một câu hỏi kiểu bài của ngành mà kiến thức dưới đây giúp trả lời đúng hơn»'}
 
 Trả lời câu hỏi 2 lần.
 LẦN 1: chỉ dùng hiểu biết sẵn có.
@@ -549,9 +392,26 @@ ${text}
 Sau đó so sánh: ghi chú có làm câu trả lời đúng hơn, an toàn hơn hay đầy đủ hơn không; câu nào trong ghi chú mơ hồ hay dễ hiểu sai; ghi chú có câu nào không áp dụng được cho mọi bài cùng loại không.
 Không dùng kết quả chấm điểm hay đáp án. Chỗ không chắc thì ghi "không chắc".
 TRẢ LỜI: LẦN 1 · LẦN 2 · KHÁC BIỆT · CHỖ MƠ HỒ · KẾT LUẬN: có ích | không rõ | có hại`;
-    const dlg = openDialog(`Hỏi thử · ${x.title}`, h`<ol class="small muted" style="margin:0;padding-left:18px"><li>Thay chỗ «…» bằng một câu hỏi kiểu bài của ngành.</li><li>Chép sang AI của bạn (Claude, Gemini…).</li><li>Đọc phần KẾT LUẬN: có hại hay không rõ thì sửa lại trước khi gửi duyệt.</li></ol>
-      <textarea class="code" style="min-height:40vh" readonly aria-label="Prompt hỏi thử">${prompt}</textarea><p class="small muted">AI của bạn không phải Neon, nên đây chỉ là thử nhanh. Muốn chắc thì xin chạy thử.</p>`, h`<button class="btn primary" data-copy>Chép prompt</button>`);
-    dlg.querySelector('[data-copy]').onclick = () => copy(prompt);
+    const dlg = openDialog(`Hỏi thử · ${x.title}`, h`<ol class="small muted" style="margin:0;padding-left:18px"><li>Viết một câu hỏi kiểu bài của ngành mà kiến thức này giúp trả lời đúng hơn (không chép đề).</li><li>Chép prompt sang AI của bạn (Claude, Gemini…).</li><li>Dán câu trả lời vào ô cuối rồi bấm Lưu kết quả. Web đọc dòng KẾT LUẬN.</li></ol>
+      <label class="f">1 · Câu hỏi thử<input data-q placeholder="Ví dụ: bảng khả năng mang dòng lập ở 30 °C, môi trường 45 °C thì chọn dây thế nào?"></label>
+      <label class="f">2 · Prompt sẽ chép<textarea class="code" style="min-height:24vh" readonly data-p aria-label="Prompt hỏi thử">${build('')}</textarea></label>
+      <label class="f">3 · Câu trả lời của AI<textarea rows="6" data-a placeholder="Dán toàn bộ câu trả lời vào đây"></textarea><span class="help" data-v>Chưa thấy dòng KẾT LUẬN.</span></label>
+      <label class="f">Kết luận<select data-vsel><option value="">Chọn khi web không đọc được</option><option value="co_ich">Có ích</option><option value="khong_ro">Không rõ</option><option value="co_hai">Có hại</option></select></label>
+      <p class="small muted">AI của bạn không phải Neon, nên đây chỉ là thử nhanh. Kết luận "có hại" hay "không rõ": sửa lại trước khi gửi duyệt. Muốn chắc thì xin chạy thử.</p>`,
+    h`<span class="small tag-bad" data-msg></span><button class="btn" data-copy>Chép prompt</button><button class="btn primary" data-save>Lưu kết quả</button>`);
+    const q = dlg.querySelector('[data-q]'); const p = dlg.querySelector('[data-p]'); const a = dlg.querySelector('[data-a]'); const vsel = dlg.querySelector('[data-vsel]');
+    q.oninput = () => { p.value = build(q.value); };
+    a.oninput = () => { const v = parseVerdict(a.value); if (v) vsel.value = v; dlg.querySelector('[data-v]').textContent = v ? `Đọc được KẾT LUẬN: ${VERDICT[v]}.` : 'Chưa thấy dòng KẾT LUẬN.'; };
+    dlg.querySelector('[data-copy]').onclick = () => copy(build(q.value));
+    dlg.querySelector('[data-save]').onclick = async () => {
+      const msg = dlg.querySelector('[data-msg]');
+      if (!a.value.trim()) { msg.textContent = 'Dán câu trả lời của AI trước.'; a.focus(); return; }
+      if (!vsel.value) { msg.textContent = 'Chọn kết luận.'; vsel.focus(); return; }
+      try {
+        await api('/api/test', { type, id, kind: 'hoi_thu', verdict: vsel.value, question: q.value, answer: a.value, summary: q.value ? `Hỏi: ${q.value.slice(0, 160)}` : '' });
+        dlg.close(); toast(`Đã lưu bằng chứng hỏi thử: ${VERDICT[vsel.value]}`); await refresh();
+      } catch (err) { msg.textContent = err.message; }
+    };
   };
   if (type === 'note') api(`/api/note/${id}`).then((r) => go(r.text)); else go(x.text || '');
 }
@@ -571,9 +431,12 @@ function reqDialog(type, id) {
 }
 function reviewDialog(type, id) {
   const x = itemOf(type, id);
+  const tk = x.ticket && S.d.state.tickets.find((t) => t.id === x.ticket);
+  const tried = testsOf(type, id).length;
   const dlg = openDialog(`Duyệt · ${x.title}`, h`${x.text ? h`<div class="catline">${x.text}</div>` : h`<a href="${x.href}">Mở để đọc toàn văn</a>`}
-    ${requestsHtml(type, id)}
-    <fieldset class="checks5"><legend class="small"><b>Kiểm 5 điều</b> (đủ 5 mới nhận được)</legend>${CHECKS5.map((c, i) => h`<label><input type="checkbox" data-c="${i}"> ${c}</label>`)}</fieldset>
+    ${tk ? h`<p class="small">Sửa cho phiếu <a href="#/phieu?p=${tk.id}">${tk.id}: ${tk.title}</a>${tk.task ? ` · bài ${tk.task}` : ''}</p>` : ''}
+    <div class="stack" style="gap:6px"><span class="small"><b>Bằng chứng thử · ${tried}</b></span>${evidenceHtml(type, id, true)}</div>
+    <fieldset class="checks5"><legend class="small"><b>Kiểm 5 điều</b> (đủ 5 mới nhận được)</legend>${CHECKS5.map((c, i) => h`<label><input type="checkbox" data-c="${i}" ${i === 4 && tried ? 'checked' : ''}> ${c}</label>`)}</fieldset>
     <label class="f">Nhận xét<textarea rows="3" data-comment placeholder="Bắt buộc khi trả lại: nói rõ cần sửa gì"></textarea></label>`,
   h`<span class="small tag-bad" data-msg></span><button class="btn" data-ret>Trả lại</button><button class="btn primary" data-acc>Nhận</button>`);
   dlg.onclick = async (e) => {
@@ -619,7 +482,10 @@ async function flow(spec) {
 }
 
 // ---------- shell ----------
-const NAV = [['ban', 'Bàn của tôi'], ['tai-lieu', 'Tài liệu'], ['bai-hoc', 'Bài học'], ['skill', 'Skill'], ['thu', 'Thử và duyệt']];
+// Two groups: see what the agent does and what went wrong; write and ship knowledge.
+const NAV = [['Agent và lỗi', [['ban', 'Bàn của tôi'], ['luot', 'Lượt chạy'], ['phieu', 'Phiếu lỗi'], ['agent', 'Agent thấy gì']]],
+  ['Kiến thức', [['tai-lieu', 'Tài liệu'], ['bai-hoc', 'Bài học'], ['skill', 'Skill'], ['thu', 'Thử và duyệt']]]];
+setRender(render);
 function render() {
   if (!S.d) return;
   const hash = location.hash || '#/ban';
@@ -627,9 +493,11 @@ function render() {
   const parts = path.split('/');
   const page = parts[1] || 'ban';
   const chau = S.as === 'chau';
-  const badge = { thu: allItems().filter((x) => (chau ? x.status === 'cho_duyet' : x.status === 'dang_thu' && x.by === S.as)).length };
-  $('#nav').innerHTML = NAV.map(([k, label]) => h`<a href="#/${k}" ${page === k ? raw('aria-current="page"') : ''}><span class="row" style="gap:10px">${raw(icon(k))}${label}</span>${badge[k] ? h`<span class="badge-n">${badge[k]}</span>` : ''}</a>`.s).join('');
-  const view = { ban: () => viewDesk(), 'tai-lieu': () => viewFiles(query), 'bai-hoc': () => viewLessons(parts[2], query), skill: () => viewSkill(parts[2]), thu: () => viewTest(query) }[page] || viewDesk;
+  const badge = { thu: allItems().filter((x) => (chau ? x.status === 'cho_duyet' : x.status === 'dang_thu' && x.by === S.as)).length,
+    phieu: S.d.state.tickets.filter((t) => t.owner === S.as && ['mo', 'dang_sua'].includes(t.status)).length };
+  $('#nav').innerHTML = NAV.map(([grp, list]) => h`<p class="grp">${grp}</p>${list.map(([k, label]) => h`<a href="#/${k}" ${page === k ? raw('aria-current="page"') : ''}><span class="row" style="gap:10px">${raw(icon(k))}${label}</span>${badge[k] ? h`<span class="badge-n" aria-label="${badge[k]} việc">${badge[k]}</span>` : ''}</a>`)}`.s).join('');
+  const view = { ban: () => viewDesk(), luot: () => viewRuns(parts[2], query), phieu: () => viewTickets(query), agent: () => viewAgent(query),
+    'tai-lieu': () => viewFiles(query), 'bai-hoc': () => viewLessons(parts[2], query), skill: () => viewSkill(parts[2]), thu: () => viewTest(query) }[page] || viewDesk;
   const changed = S.route !== hash.split('?')[0].split('/').slice(0, 2).join('/');
   const paint = () => {
     $('#main').innerHTML = view().s;
@@ -650,11 +518,12 @@ function render() {
   if (animate) $('#main').animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 160, easing: 'cubic-bezier(.2,.8,.2,1)' });
 }
 document.addEventListener('click', async (e) => {
-  const t = e.target.closest('button, [data-file]');
+  const t = e.target.closest('button, [data-file], [data-act]');
   if (!t || t.closest('dialog')) return;
   try {
     const a = t.dataset.act;
-    if (t.dataset.flow) return flow(t.dataset.flow);
+    if (a && actions[a]) return await actions[a](t, e);
+    if (t.dataset.flow) return await flow(t.dataset.flow);
     if (t.dataset.file) return fileDialog(t.dataset.file);
     if (a === 'clear-stage') { S.staged = []; return render(); }
     if (a === 'upload') return upload();
@@ -700,6 +569,7 @@ document.addEventListener('keydown', (e) => {
 });
 document.addEventListener('input', (e) => {
   const el = e.target;
+  if (el.dataset?.inp && changes[el.dataset.inp] && !el.closest('dialog')) return changes[el.dataset.inp](el, e);
   if (el.matches('[data-l]')) { later('check', lessonChecks); later('save', autosaveLesson, 1200); return; }
   if (el.matches('[data-note]')) { S.noteText = el.value; later('check', noteChecks); later('save', autosaveNote, 1200); return; }
   if (el.matches('[data-use]')) { S.staged[Number(el.dataset.use)].use = el.value; return; }
@@ -709,6 +579,7 @@ document.addEventListener('input', (e) => {
 document.addEventListener('change', async (e) => {
   const el = e.target;
   if (el.closest('dialog')) return;
+  if (el.dataset.chg && changes[el.dataset.chg]) { try { return await changes[el.dataset.chg](el, e); } catch (err) { return toast(err.message, 'bad'); } }
   if (el.matches('[data-keep]')) { S.staged[Number(el.dataset.keep)].keep = el.checked; return render(); }
   if (el.matches('[data-meta]')) { S.meta[el.dataset.meta] = el.value; return render(); }
   if (el.matches('[data-filter]')) { S.filter[el.dataset.filter] = el.value; return render(); }

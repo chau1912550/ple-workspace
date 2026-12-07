@@ -15,8 +15,8 @@ Cần Node 22 trở lên. Không cần cài gói nào.
 | Đường dẫn | Việc |
 |---|---|
 | `server.mjs` | Máy chủ: dữ liệu, bộ kiểm, tải tệp, xuất bản |
-| `public/` | Giao diện: `index.html`, `ws.js`, `ws.css`, `base.css` (token thiết kế) |
-| `docs/` | `WORKSPACE.md` (đặc tả), `DESIGN.md` (quy tắc giao diện), `SPEC.md` (tài khoản, kho GitHub của bản trước) |
+| `public/` | Giao diện: `index.html`, `core.js` (dùng chung), `ws.js` (khung, trang Tài liệu, Bài học, Skill, Thử và duyệt), `desks.js` (bàn theo vai), `runs.js` (Lượt chạy, Phiếu lỗi), `agent.js` (Agent thấy gì), `ws.css`, `base.css` (token thiết kế) |
+| `docs/` | `WORKSPACE.md` (đặc tả), `REDESIGN.md` (bàn theo vai, vòng sửa lỗi), `DESIGN.md` (quy tắc giao diện), `SPEC.md` (tài khoản, kho GitHub của bản trước) |
 | `.data/` | Dữ liệu chạy thử, không vào git |
 
 Máy chủ đọc từ dự án hackathon (đường dẫn trong `config.json`):

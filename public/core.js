@@ -1,0 +1,244 @@
+// Shared state, helpers and the item lifecycle for every page (docs/WORKSPACE.md, docs/REDESIGN.md).
+// Views import from here; ws.js owns the shell, routing and the global event handlers.
+export const PEOPLE = {
+  chau: { name: 'Châu', line: 'Trưởng nhóm, Điện, người duyệt', discs: ['E'], role: 'review', tasks: ['E'] },
+  phuong: { name: 'Phương', line: 'Harness và note chung', discs: ['G'], role: 'harness', tasks: [] },
+  hoc: { name: 'Học', line: 'Hạ tầng và note chung', discs: ['G'], role: 'infra', tasks: [] },
+  tuan: { name: 'Tuấn', line: 'Xây dựng và Kết cấu, phụ Cơ khí', discs: ['C', 'S'], role: 'eng', tasks: ['C', 'S'] },
+  hung: { name: 'Hưng', line: 'Cơ khí và Phòng cháy', discs: ['M', 'F'], role: 'eng', tasks: ['M'] },
+};
+export const DISC = { E: 'Điện', M: 'Cơ khí', F: 'Phòng cháy', C: 'Xây dựng', S: 'Kết cấu', G: 'Chung' };
+export const OWNER_OF = { E: 'chau', M: 'hung', F: 'hung', C: 'tuan', S: 'tuan', G: 'phuong' };
+export const STATUS = { nhap: 'Nháp', dang_thu: 'Đang thử', cho_duyet: 'Chờ duyệt', da_duyet: 'Đã duyệt', trong_harness: 'Trong harness', tra_lai: 'Bị trả lại' };
+export const NEXT = { tra_lai: 'Sửa theo nhận xét', nhap: 'Hoàn thiện rồi gửi thử', dang_thu: 'Tự thử rồi gửi duyệt', cho_duyet: 'Chờ Châu duyệt', da_duyet: 'Chờ xuất bản' };
+export const KIND = { tieu_chuan: 'Tiêu chuẩn', sach: 'Sách', catalogue: 'Catalogue hãng', bang_tra: 'Bảng tra', script: 'Script tính', mau: 'Mẫu', vi_du: 'Ví dụ đã giải', ghi_chu: 'Ghi chú' };
+export const LICENSE = { tu_lam: 'Tự làm', cong_khai: 'Công khai miễn phí', ban_quyen: 'Có bản quyền (chỉ đội đọc)' };
+export const TARGET = { tham_khao: 'Chỉ tham khảo', harness: 'Vào harness' };
+export const TPL = {
+  quy_trinh: ['Quy trình', 'Dấu hiệu trong đề hay tài liệu cho thấy cần làm việc này', 'Các bước, theo thứ tự', 'Bước nào kiểm lại, kiểm bằng gì'],
+  cong_thuc: ['Công thức và đơn vị', 'Đại lượng cần tính, đề cho dữ kiện gì', 'Công thức, đơn vị từng đại lượng', 'Tính lại bằng đơn vị khác hay cách khác'],
+  bay: ['Bẫy hay gặp', 'Dấu hiệu dễ làm sai', 'Cách tránh', 'Cách phát hiện nếu đã sai'],
+  doc_tai_lieu: ['Cách đọc tài liệu hay bản vẽ', 'Loại tài liệu, bản vẽ gặp trong đề', 'Đọc chỗ nào, theo thứ tự nào', 'Đối chiếu với tài liệu nào'],
+  mac_dinh: ['Giá trị mặc định có nguồn', 'Khi đề không cho giá trị này', 'Dùng giá trị nào, lấy từ đâu', 'Ghi rõ là giả định trong bài nộp'],
+};
+export const CHECKS5 = ['Chung cho mọi bài cùng loại (không tên bài, không số riêng)', 'Không nội dung đề hay đáp án', 'Không mâu thuẫn với skill hiện có',
+  'Agent làm được: dấu hiệu → hành động → kiểm', 'Đã tự thử (có bằng chứng thử bên dưới)'];
+export const FLOW = [['nhap', 'Viết'], ['dang_thu', 'Tự thử'], ['cho_duyet', 'Chờ duyệt'], ['da_duyet', 'Đã duyệt'], ['trong_harness', 'Trong harness']];
+export const TSTATUS = { mo: 'Mở', dang_sua: 'Đang sửa', cho_do: 'Chờ đo lại', dong: 'Đã đóng' };
+export const TEST_KIND = { xem_prompt: 'Agent thấy gì', hoi_thu: 'Hỏi thử', chay_thu: 'Chạy thử' };
+export const VERDICT = { co_ich: 'có ích', khong_ro: 'không rõ', co_hai: 'có hại', mau: 'lượt mẫu', prompt: 'vào prompt', catalog: 'trong danh mục', none: 'không vào', later: 'chờ harness' };
+export const JUDGE = { dung: 'Đúng', sai: 'Sai', chua_ro: 'Chưa rõ' };
+// The 4 harness changes the workspace needs (WORKSPACE.md §4), kept by Phương.
+export const HARNESS_TODO = ['Đẩy lessons-<ngành> cùng note ngành được chọn', 'Chép resources/ vào container, thêm INDEX.md vào prompt',
+  'Biến môi trường cho bản kiến thức đang thử (chỉ máy chạy thử)', 'Luật kiểm mới cho lessons-*.md và resources/'];
+const ICON = {
+  ban: '<path d="M3 10.5 12 4l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  luot: '<path d="M4 6h16M4 12h10M4 18h7"/><circle cx="18" cy="16" r="3"/>',
+  phieu: '<path d="M5 21V4h11l-2 4 2 4H5"/>',
+  agent: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  'tai-lieu': '<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+  'bai-hoc': '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.4 1 2.5h6c0-1.1.4-1.9 1-2.5A6 6 0 0 0 12 3z"/>',
+  skill: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7M8 11h7"/>',
+  thu: '<path d="M9 11l3 3 8-8"/><path d="M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11"/>',
+};
+export const icon = (k) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICON[k] || ''}</svg>`;
+
+export const S = { as: localStorage.getItem('ws.as') || 'chau', d: null, lesson: null, note: null, noteText: '', noteCur: '', noteTab: 'edit', noteFilter: '', noteMine: false,
+  staged: [], meta: { disc: 'G', topic: '', kind: 'ghi_chu', license: 'tu_lam', target: 'tham_khao' }, filter: { disc: '', target: '' }, issues: [], route: '',
+  runCache: {}, runView: { flag: '', tab: 'tl', round: '', kind: '', flagged: false }, runsFilter: { disc: '', mine: false },
+  routeCache: {}, routes: null, ticketFilter: { mine: true }, similar: [], machine: null };
+export const $ = (s, r = document) => r.querySelector(s);
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+class Raw { constructor(s) { this.s = s; } }
+export const raw = (s) => new Raw(s);
+export function h(strings, ...vals) {
+  let out = '';
+  strings.forEach((s, i) => {
+    out += s;
+    if (i < vals.length) {
+      const v = vals[i];
+      out += v instanceof Raw ? v.s : Array.isArray(v) ? v.map((x) => (x instanceof Raw ? x.s : esc(x))).join('') : esc(v);
+    }
+  });
+  return raw(out);
+}
+export function toast(t, kind = 'ok') {
+  const el = $('#toast');
+  el.innerHTML = h`<span class="dot ${kind === 'bad' ? 'bad' : 'ok'}"></span>${t}`.s;
+  el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 3800);
+}
+export async function api(path, body) {
+  const r = await fetch(path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, by: S.as }) } : {});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || `Lỗi ${r.status}`);
+  return j;
+}
+// ws.js sets the painter; views call render() after async loads.
+let painter = () => {};
+export const setRender = (fn) => { painter = fn; };
+export const render = () => painter();
+export async function refresh() { S.d = await api('/api/state'); S.routes = null; S.routeCache = {}; render(); }
+export async function copy(text, msg = 'Đã chép prompt. Dán vào AI của bạn.') {
+  try { await navigator.clipboard.writeText(text); } catch { const t = Object.assign(document.createElement('textarea'), { value: text }); document.body.append(t); t.select(); document.execCommand('copy'); t.remove(); }
+  toast(msg);
+}
+// Click handlers of the new views, keyed by data-act (ws.js dispatches); change handlers keyed by data-chg.
+export const actions = {};
+export const changes = {};
+
+export const st = (s) => h`<span class="st ${s}">${STATUS[s] || s}</span>`;
+export const issuesHtml = (list) => (list.length ? h`<ul class="issues">${list.map((i) => h`<li><span class="dot ${i.level === 'bad' ? 'bad' : 'warn'}"></span><span>${i.msg}</span></li>`)}</ul>`
+  : h`<p class="ok-line">Qua hết các kiểm.</p>`);
+export function meter(used, limit) {
+  const p = Math.min(100, Math.round((100 * used) / limit));
+  return h`<div class="meter ${used > limit ? 'over' : used > 0.9 * limit ? 'near' : ''}" role="meter" aria-valuenow="${used}" aria-valuemin="0" aria-valuemax="${limit}"><span style="width:${p}%"></span></div>`;
+}
+export const mine = (x) => x.by === S.as;
+export const who = (u) => PEOPLE[u]?.name || u || '—';
+export const lessonTitle = (l) => l.topic || (l.khi || '').slice(0, 60) || 'Bài học chưa đặt tên';
+export const hhmm = (iso) => new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+const pad = (n) => String(n).padStart(2, '0');
+// dd/mm/yyyy HH:mm (DESIGN.md); accepts ISO or "YYYY-MM-DD HH:MM" from the run machine.
+export function when(v) {
+  const d = new Date(String(v).replace(' ', 'T'));
+  return Number.isNaN(+d) ? String(v || '') : `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+export function ago(iso) {
+  const m = Math.round((Date.now() - new Date(iso)) / 60000);
+  if (m < 1) return 'vừa xong'; if (m < 60) return `${m} phút trước`;
+  const hh = Math.round(m / 60); if (hh < 24) return `${hh} giờ trước`;
+  return `${Math.round(hh / 24)} ngày trước`;
+}
+export const today = (iso) => new Date(iso).toDateString() === new Date().toDateString();
+export const scoreHtml = (s, valid = true) => (typeof s === 'number' ? h`<span class="score ${!valid ? 'muted' : s >= 0.7 ? 'ok' : s < 0.5 ? 'bad' : ''}" title="${valid ? 'Lượt hợp lệ' : 'Lượt không hợp lệ'}">${s.toFixed(3)}${valid ? '' : ' *'}</span>` : h`<span class="muted">—</span>`);
+export function openDialog(title, body, foot = '') {
+  const dlg = $('#dlg');
+  dlg.onclick = null;
+  dlg.innerHTML = h`<div class="dh"><h2 id="dlg-title">${title}</h2><button class="btn sm" data-close aria-label="Đóng hộp thoại">Đóng</button></div><div class="db">${body}</div>${foot ? h`<div class="df">${foot}</div>` : ''}`.s;
+  if (!dlg.open) dlg.showModal();
+  return dlg;
+}
+const timers = {};
+export const later = (key, fn, ms = 350) => { clearTimeout(timers[key]); timers[key] = setTimeout(fn, ms); };
+
+// Minimal Markdown preview (headings, lists, tables, code, bold); formulas stay as text.
+export function md(text) {
+  const inline = (t) => esc(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  const out = []; let list = null; let table = null;
+  const flush = () => { if (list) out.push(`<ul>${list.join('')}</ul>`); if (table) out.push(`<table>${table.join('')}</table>`); list = table = null; };
+  for (const line of String(text).split(/\r?\n/)) {
+    if (/^\s*\|/.test(line)) { if (list) { out.push(`<ul>${list.join('')}</ul>`); list = null; } if (/^\s*\|[\s:|-]+\|\s*$/.test(line)) continue; table = table || []; table.push(`<tr>${line.trim().replace(/^\||\|$/g, '').split('|').map((c) => `<td>${inline(c.trim())}</td>`).join('')}</tr>`); continue; }
+    if (table) { out.push(`<table>${table.join('')}</table>`); table = null; }
+    if (!line.trim()) { flush(); continue; }
+    const hd = line.match(/^#{1,6}\s+(.*)$/); if (hd) { flush(); out.push(`<h4>${inline(hd[1])}</h4>`); continue; }
+    const li = line.match(/^\s*(?:[-*]|\d+\.)\s+(.*)$/); if (li) { list = list || []; list.push(`<li>${inline(li[1])}</li>`); continue; }
+    flush(); out.push(`<p>${inline(line)}</p>`);
+  }
+  flush();
+  return out.join('');
+}
+// Line diff by longest common subsequence: enough for notes of a few hundred lines.
+export function diff(a, b) {
+  const x = a.split(/\r?\n/); const y = b.split(/\r?\n/);
+  const n = x.length; const m = y.length;
+  const L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = x[i] === y[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const out = []; let i = 0; let j = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && x[i] === y[j]) { i++; j++; continue; }
+    if (j < m && (i >= n || L[i][j + 1] >= L[i + 1][j])) { out.push(`<span class="add">+ ${esc(y[j])}</span>`); j++; } else { out.push(`<span class="del">- ${esc(x[i])}</span>`); i++; }
+  }
+  return { html: out.join(''), changed: out.length };
+}
+
+// ---------- tasks, runs and scores ----------
+export const taskOf = (id) => S.d.tasks.find((t) => t.id === id);
+export const myTaskDiscs = (u = S.as) => PEOPLE[u]?.tasks || [];
+export const runsOf = (task) => S.d.runs.filter((r) => r.task === task);
+export const scoresOf = (task) => S.d.scores.filter((r) => r.task === task);
+export function bestRecent(task) {
+  const list = scoresOf(task);
+  return { latest: list.find((r) => r.valid) || list[0] || null, count: list.length, valid: list.filter((r) => r.valid).length };
+}
+export function runInfo(task) {
+  return S.d.runs.filter((r) => r.task === task).sort((a, b) => String(b.started).localeCompare(String(a.started)))[0];
+}
+export const flagMeta = (code) => S.d.flagCatalog.flags[code] || { title: code, means: '', do: '', class: '', sev: 'info' };
+export const clsName = (cls) => S.d.flagCatalog.classes[cls]?.name || cls;
+export const clsChip = (cls, n) => h`<span class="chip"><span class="cls ${cls}"></span>${clsName(cls)}${n !== undefined ? ` · ${n}` : ''}</span>`;
+export const verdictOf = (trace, key) => S.d.state.verdicts[`${trace}:${key}`];
+export const ticketOfFlag = (trace, key) => S.d.state.tickets.find((t) => t.trace === trace && t.key === key);
+
+// ---------- items and their lifecycle (shared by every page) ----------
+export function allItems() {
+  const d = S.d;
+  return [
+    ...d.state.lessons.map((l) => ({ type: 'lesson', id: l.id, kind: 'Bài học', title: lessonTitle(l), disc: l.disc, by: l.by, status: l.status, review: l.review,
+      text: l.en || [l.khi, l.lam, l.kiem].join(' · '), href: `#/bai-hoc/${l.id}`, seed: l.seed, ticket: l.ticket })),
+    ...d.notes.filter((n) => n.draft).map((n) => ({ type: 'note', id: n.name, kind: 'Note', title: `${n.name}.md`, disc: n.disc, by: n.draft.by, status: n.draft.status, review: n.draft.review, href: `#/skill/${n.name}` })),
+    ...d.state.files.filter((f) => f.target === 'harness').map((f) => ({ type: 'file', id: f.id, kind: 'Tài nguyên', title: f.name, disc: f.disc, by: f.by, status: f.status, review: f.review, text: f.use, href: `#/tai-lieu?f=${f.id}` })),
+  ];
+}
+export const itemOf = (type, id) => allItems().find((x) => x.type === type && x.id === id);
+export const testsOf = (type, id) => S.d.state.tests.filter((t) => t.type === type && t.item === id);
+export function lifecycle(status) {
+  const idx = status === 'tra_lai' || !status ? 0 : FLOW.findIndex(([k]) => k === status);
+  return h`<ol class="flow" aria-label="Vòng đời">${FLOW.map(([k, l], i) => h`<li class="${i < idx ? 'done' : i === idx ? 'now' : ''}" ${i === idx ? raw('aria-current="step"') : ''}><span class="fd"></span><span class="fl">${l}</span></li>`)}</ol>`;
+}
+export function requestsHtml(type, id) {
+  const reqs = S.d.state.requests.filter((r) => r.type === type && r.item === id && r.status === 'cho_bat');
+  if (!reqs.length) return '';
+  return h`<div class="stack" style="gap:6px">${reqs.map((r) => h`<div class="row small"><span class="st cho_duyet">Chờ Châu bật</span><span class="muted">Chạy thử ${r.tasks.join(', ')} · ${ago(r.at)}</span></div>`)}</div>`;
+}
+// Test evidence on an item: what was tried, by whom, with what result. Shown on the item, in review, on desks.
+export function evidenceHtml(type, id, full = false) {
+  const list = testsOf(type, id);
+  if (!list.length) return h`<p class="small muted">Chưa có bằng chứng thử.</p>`;
+  return h`<ul class="evid">${list.slice(0, full ? 20 : 4).map((t) => h`<li><span class="chip ev ${t.verdict}">${TEST_KIND[t.kind]}${t.verdict ? ` · ${VERDICT[t.verdict] || t.verdict}` : ''}</span>
+    <span class="small muted">${t.task ? `${t.task} · ` : ''}${who(t.by)} · ${ago(t.at)}</span>
+    ${t.summary ? h`<span class="small ev-sum">${t.summary}</span>` : ''}
+    ${t.kind === 'chay_thu' ? h`<span class="small">${(t.runs || []).filter((x) => x.trace).map((x) => h`<a href="#/luot/${x.trace}">Mở lượt ${x.task}</a> `)}</span>` : ''}
+    ${full && t.answer ? h`<details class="small"><summary>Câu trả lời đã dán</summary><pre class="log">${t.answer}</pre></details>` : ''}</li>`)}</ul>`;
+}
+// The next step of an item, where the member works on it. bad = number of red check issues.
+export function nextStep(x, bad = 0, inList = false) {
+  const chau = S.as === 'chau';
+  const main = inList ? 'btn block' : 'btn primary block'; // one primary button per view: cards in a list use the plain style
+  const own = !x.by || x.by === S.as || chau;
+  const key = `${x.type}:${x.id || ''}`;
+  const s = x.status || 'nhap';
+  const tk = x.ticket && S.d.state.tickets.find((t) => t.id === x.ticket);
+  let body;
+  if (s === 'nhap' || s === 'tra_lai') {
+    body = own ? h`<button class="${main}" data-flow="test:${key}" ${bad ? 'disabled' : ''}>Gửi thử</button>
+      <p class="small ${bad ? 'tag-bad' : 'muted'}">${bad ? `Còn ${bad} lỗi đỏ ở phần Kiểm: sửa xong mới gửi thử được.` : 'Bước tiếp: tự thử (thang 3 mức dưới đây hiện ra sau khi gửi thử), rồi gửi Châu duyệt.'}</p>`
+      : h`<p class="small muted">${who(x.by)} đang viết.</p>`;
+  } else if (s === 'dang_thu') {
+    const n = testsOf(x.type, x.id).length;
+    body = h`<div class="ladder" aria-label="Thử từ rẻ tới đắt">
+        <div class="lad"><span class="lv">1</span><div><b>Agent thấy gì</b><span>Ghép prompt như harness · không tốn lượt</span></div><a class="btn sm" href="#/agent?item=${key}">Xem</a></div>
+        <div class="lad"><span class="lv">2</span><div><b>Hỏi thử</b><span>Chép prompt sang AI, dán kết quả về</span></div><button class="btn sm" data-flow="ask:${key}">Mở</button></div>
+        <div class="lad"><span class="lv">3</span><div><b>Chạy thử</b><span>1–2 bài dev · 40–60 phút mỗi bài</span></div><button class="btn sm" data-flow="req:${key}">Xin</button></div>
+      </div>
+      ${requestsHtml(x.type, x.id)}
+      <div class="stack" style="gap:6px"><span class="small"><b>Bằng chứng thử · ${n}</b></span>${evidenceHtml(x.type, x.id)}</div>
+      ${own ? h`<button class="${main}" data-flow="send:${key}" ${n ? '' : 'disabled'}>Gửi duyệt</button>
+        ${n ? '' : h`<p class="small tag-warn">Cần ít nhất một bằng chứng thử mới gửi duyệt được: làm một trong 3 mức trên.</p>`}` : ''}`;
+  } else if (s === 'cho_duyet') {
+    body = h`<div class="stack" style="gap:6px"><span class="small"><b>Bằng chứng thử</b></span>${evidenceHtml(x.type, x.id)}</div>
+      ${chau ? h`<button class="${main}" data-flow="review:${key}">Duyệt</button>` : h`<p class="small muted">Đang chờ Châu duyệt. Bạn sẽ thấy kết quả ở Bàn của tôi.</p>`}`;
+  } else if (s === 'da_duyet') {
+    body = h`<p class="small muted">Đã duyệt. Mục này vào harness ở lần xuất bản tới.</p>${chau ? h`<a class="btn block" href="#/thu?tab=xuat-ban">Mở trang xuất bản</a>` : ''}`;
+  } else {
+    body = h`<p class="small muted">Đang nằm trong harness (phiên bản kiến thức ${S.d.state.published.version}). Sửa nội dung sẽ tạo một bản nháp mới.</p>`;
+  }
+  return h`<div class="stack" style="gap:10px">${lifecycle(s)}
+    ${tk ? h`<a class="small" href="#/phieu?p=${tk.id}">Sửa cho phiếu ${tk.id}: ${tk.title} (${TSTATUS[tk.status]})</a>` : ''}
+    ${s === 'tra_lai' && x.review?.comment ? h`<p class="note-bad">Châu trả lại: ${x.review.comment}</p>` : ''}${body}</div>`;
+}
+// Items close to this text: shown under the checks so a writer sees duplicates and contradictions early.
+export function similarHtml(list) {
+  if (!list?.length) return h`<p class="small muted">Không thấy bài học hay note nào nói gần giống.</p>`;
+  return h`<ul class="sim">${list.map((x) => h`<li><a href="${x.type === 'lesson' ? `#/bai-hoc/${x.id}` : `#/skill/${x.id}`}">${x.title}</a> <span class="chip">${x.score}% chữ chung</span>
+    <span class="small muted clamp">${x.snippet}</span></li>`)}</ul>`;
+}

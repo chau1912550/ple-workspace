@@ -34,25 +34,39 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
 
 ## Cái gì đang chạy và chạy thế nào
 - `server.mjs`: máy chủ Node, không cần cài gói. Cổng lấy từ `config.json`, hiện là 5182. Chạy bằng `node server.mjs`;
-  trong app Claude dùng cấu hình `ple-workspace` (nằm trong `hackathon/.claude/launch.json`).
+  trong app Claude dùng cấu hình `ple-workspace` (nằm trong `hackathon/.claude/launch.json`). Bản thử chạy song song ở
+  cổng 5183 bằng cấu hình `ple-workspace-test` (`.claude/launch.json` của folder này, đặt `PORT=5183`).
+- Máy chủ đọc danh sách tệp trong `public/` **lúc bật**: thêm tệp JS hay CSS mới thì phải bật lại máy chủ.
 - **Máy chủ đọc từ dự án mẹ, chỉ đọc:**
   - `skills/*.md`;
   - `docs/tasks/_briefs/`: đề tóm tắt, **chỉ dùng ở máy chủ** để kiểm rò rỉ, không bao giờ gửi xuống trình duyệt;
   - `results/*/run-*/summary.json`: chỉ đọc điểm;
-  - `team-web/prototype/data/*.json`: bản tóm tắt log do `hackathon/tools/run_digest.py` tạo, để biết agent đã mở note
-    nào.
+  - `team-web/prototype/data/*.json`: bản tóm tắt log do `hackathon/tools/run_digest.py` tạo (dòng thời gian, cờ lỗi,
+    sổ tay agent, note đã đẩy và đã mở), và `catalog.json` (15 mã cờ, 6 lớp);
+  - `agy-harness/harness.py` **không đọc**: luật chọn note (`notes_for`, `DISCIPLINE_WORDS`) được chép sang
+    `server.mjs` (`routeFor`). Harness đổi luật thì phải chép lại; kiểm bằng cách so với `notes_pushed` của lượt thật.
+- Nút "Kiểm máy chạy bài" (bàn của Học) chạy `wsl.exe … tools/queue_alive.sh` (chỉ đọc), chỉ khi bấm.
 - **Máy chủ chỉ ghi vào `.data/` của folder này:**
-  - `state.json`: bài học, tệp, nháp note, yêu cầu chạy thử;
+  - `state.json`: bài học, tệp, nháp note, yêu cầu chạy thử; từ phiên 2 thêm `tickets` (phiếu lỗi), `verdicts` (kỹ sư
+    chấm cờ D1, D2), `tests` (bằng chứng thử), `activity`, `harnessTodo`, `versions`;
   - `files/`: tệp tải lên;
   - `published/v<N>/`: bản xuất bản.
 
   **Không bao giờ ghi vào `hackathon/skills/`.** Đưa kiến thức đã duyệt vào harness thật là việc của script
   `pull_knowledge_web.py` sẽ viết sau, chạy trên máy chạy bài.
-- `public/`: giao diện, gồm một file JS (`ws.js`) không framework, và `base.css` chứa token thiết kế.
+- `public/`: giao diện ES module, không framework (thiết kế: `docs/REDESIGN.md`):
+  - `core.js`: trạng thái, hàm dùng chung, vòng đời mục, thang thử, bằng chứng thử;
+  - `ws.js`: khung trang, điều hướng, trang Tài liệu, Bài học, Skill, Thử và duyệt;
+  - `desks.js`: Bàn của tôi theo vai (Châu duyệt, Phương harness, Học máy chạy bài, Tuấn và Hưng kỹ sư ngành);
+  - `runs.js`: Lượt chạy (Phòng xem lượt chạy) và Phiếu lỗi;
+  - `agent.js`: Agent thấy gì (ghép prompt một bài, ma trận 29 bài, danh mục note);
+  - `base.css` (token thiết kế), `ws.css`.
 - Những gì bản mẫu chưa làm thật:
   - **Đăng nhập:** chỉ có ô "Xem như" để đổi người dùng.
-  - **"Bật chạy thử":** chưa chạy bài; chỉ hiện lượt gần nhất đã có log của bài đó.
-  - **"Hỏi thử" và nút dịch tiếng Anh:** chỉ tạo prompt để người dùng chép sang AI của họ, không gọi API.
+  - **"Bật chạy thử":** chưa chạy bài; chỉ hiện lượt gần nhất đã có log của bài đó (Châu chốt: giả lập trước).
+  - **"Hỏi thử" và nút dịch tiếng Anh:** chỉ tạo prompt để người dùng chép sang AI của họ, không gọi API (Châu chốt
+    giữ như vậy). Câu trả lời dán về được lưu làm bằng chứng thử.
+- Luật vòng đời thêm ở phiên 2: **gửi duyệt cần ít nhất một bằng chứng thử** (máy chủ chặn, mã 409).
 
 ## Luật kiểm có sẵn (giữ nguyên khi sửa)
 - **Note:** giống `hackathon/tools/check_skill_drafts.py`:
@@ -91,8 +105,9 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   - tự lưu nháp; có trạng thái đang tải và thông báo khi xong;
   - chữ hiển thị tiếng Việt, tên trong code tiếng Anh.
 - **Kiểm sau khi sửa:**
-  1. `node --check server.mjs public/ws.js`.
-  2. Mở trang, chạy thử cả vòng (bài học → gửi thử → duyệt → xuất bản) và nhìn console.
+  1. `node --check server.mjs` và `node --check` từng tệp `public/*.js`.
+  2. Mở trang, chạy thử cả vòng (cờ lỗi → phiếu → bài học → gửi thử → Agent thấy gì → gửi duyệt → duyệt → xuất bản →
+     phiếu chờ đo) và nhìn console.
   3. Thử màn 375px, không được tràn ngang.
   4. Trước khi tự thử, sao lưu `.data/` để trả lại dữ liệu Châu đang dùng.
 - **Commit:** máy chưa cấu hình danh tính git. Dùng lại danh tính của commit trước, và không in email ra:
