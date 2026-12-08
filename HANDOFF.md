@@ -884,3 +884,9 @@ web xem log ở máy là sao"; muốn một mẫu chung để web đọc kết q
   khoản, ghi song song, tệp 2,5 MB chia 7 khúc với mọi lệnh dưới 1 MB, gói lượt chạy; hàm Vercel trả 503 khi chưa nối
   kho). `.data/state.json` giữ mã băm `c50805163eefeca7`. Bản ở máy 5182 đã bật lại, vẫn không cần đăng nhập.
 - Bàn giao: chờ Châu làm 3 bước trong `docs/DEPLOY.md` (nối Upstash, Redeploy, chạy `tools/sync-vercel.mjs`).
+- [KQ] 04:41 · Châu bảo "cứ làm… up hết lên": quét trước khi push (0 chỗ trùng với đề trên 37 tệp và 10 commit; không có
+  khóa), commit `c39ecc9`, push lên `main`. Vercel báo deploy xong. Trên https://ple-workspace.vercel.app:
+  - `/api/state`, `/api/auth`, `/api/run/x` và một POST đều tới hàm, trả 503 kèm `setup: true`;
+  - trang hiện "Web chưa sẵn sàng" kèm việc cần làm.
+
+  Đúng trạng thái trước khi nối Upstash.
