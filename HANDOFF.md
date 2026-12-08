@@ -890,3 +890,17 @@ web xem log ở máy là sao"; muốn một mẫu chung để web đọc kết q
   - trang hiện "Web chưa sẵn sàng" kèm việc cần làm.
 
   Đúng trạng thái trước khi nối Upstash.
+
+**Ghi thêm 2026-12-08 04:48** (Châu: "web đang bị lỗi hay gì á, không thấy thứ gì cả")
+- Kiểm:
+  - `https://ple-workspace.vercel.app/api/state` trả 503 "chưa nối kho dữ liệu";
+  - bản ở máy 5182 chạy bình thường;
+  - trình duyệt của Claude chưa đăng nhập Vercel, nên không xem được trang quản trị (không đăng nhập thay Châu).
+- Sửa và push (`1749710`, `d474c2d`, `43b70ed`):
+  - trang báo bước nào còn thiếu (3 bước có số);
+  - trang nêu **tên** (không có giá trị) các biến kho dữ liệu mà bản đang chạy thấy;
+  - máy chủ nhận cả biến có tiền tố tự đặt (`<TIỀN TỐ>_REST_API_URL` và `_TOKEN`), không bao giờ dùng token chỉ đọc;
+  - thêm 1 bài kiểm thử, tổng **32/32**.
+- [KQ] Bản `1749710` dựng sau tin nhắn của Châu báo `envNames: []`. Upstash chưa được nối vào dự án `ple-workspace`
+  cho Production: nếu đã nối thì bản dựng mới phải thấy biến.
+- Bàn giao: Châu làm bước 1 (nối Upstash, chọn Production) và bước 2 (Redeploy), rồi bước 3 (`tools/sync-vercel.mjs`).
