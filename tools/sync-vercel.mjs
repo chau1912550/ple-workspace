@@ -1,7 +1,8 @@
 // Push the hackathon project's data to the web on Vercel (its Upstash Redis store), and make the five accounts the
 // first time. Run from the ple-workspace folder, on Châu's machine (or the run machine):
 //   node tools/sync-vercel.mjs                  notes (skills/), task briefs, scores, run digests; missing accounts
-//   node tools/sync-vercel.mjs --reset tuan     a new temporary password for one person (also on the web, for Châu)
+//   node tools/sync-vercel.mjs --reset tuan     a new temporary password (several: --reset phuong,hoc,tuan,hung)
+//   node tools/sync-vercel.mjs --accounts-only --reset tuan   only the accounts, without pushing the project's data again
 //   node tools/sync-vercel.mjs --import-state   also copy .data/ (state, files, uploaded runs) once, if the web has none
 // Needs the store's REST address and token: env KV_REST_API_URL + KV_REST_API_TOKEN, or "redis": { "url", "token" } in
 // config.json (that file stays out of git). Prints counts and temporary passwords only, never the token.
@@ -28,7 +29,8 @@ const NAME = { chau: 'Châu', phuong: 'Phương', hoc: 'Học', tuan: 'Tuấn', 
 const web = redisBackend(creds);
 const local = fileBackend({ project: CONFIG.project, digests: CONFIG.digests, data: process.env.PLE_DATA_DIR || join(HERE, '.data') });
 
-// 1. The project's data, as one bundle.
+// 1. The project's data, as one bundle (skipped with --accounts-only).
+if (!flag('--accounts-only')) {
 const { files, tsv } = await local.briefs();
 const KEEP = ['task', 'run', 'date', 'score', 'status', 'harness', 'model', 'judge', 'seconds', 'measured'];
 const summaries = (await local.summaries()).map((s) => Object.fromEntries(KEEP.filter((k) => s[k] !== undefined).map((k) => [k, s[k]])));
@@ -39,6 +41,7 @@ const bundle = { at: new Date().toISOString(), skills: Object.fromEntries(await 
 const raw = Buffer.from(JSON.stringify(bundle), 'utf8');
 await web.putBig('plews:src', raw);
 console.log(`Đã đẩy dữ liệu dự án lên web: ${Object.keys(bundle.skills).length} note, ${files.length} đề, ${summaries.length} điểm, ${Object.keys(digests).length} bản tóm tắt log (${Math.round(raw.length / 1024)} KB).`);
+}
 
 // 2. Accounts: make the missing ones; --reset <name> gives one person a new temporary password.
 const users = (await web.kv.get('plews:users')) || {};
@@ -50,11 +53,13 @@ for (const id of USERS) {
 }
 const ri = args.indexOf('--reset');
 if (ri >= 0) {
-  const id = args[ri + 1];
-  if (!USERS.includes(id)) { console.error(`--reset cần một tên: ${USERS.join(', ')}`); process.exit(1); }
-  const { temp, rec } = await newAccount();
-  users[id] = { ...rec, tv: (users[id]?.tv || 0) + 1 }; temps.push([id, temp]);
-  await web.kv.del(`plews:fail:${id}`);
+  const ids = String(args[ri + 1] || '').split(',').map((x) => x.trim()).filter(Boolean);
+  if (!ids.length || ids.some((id) => !USERS.includes(id))) { console.error(`--reset cần tên, cách nhau bằng dấu phẩy: ${USERS.join(', ')}`); process.exit(1); }
+  for (const id of ids) {
+    const { temp, rec } = await newAccount();
+    users[id] = { ...rec, tv: (users[id]?.tv || 0) + 1 }; temps.push([id, temp]);
+    await web.kv.del(`plews:fail:${id}`);
+  }
 }
 if (temps.length) {
   await web.kv.set('plews:users', users);

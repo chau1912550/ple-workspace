@@ -930,3 +930,8 @@ và 2 kho Blob)
 - [KQ] 05:07 · Châu báo đã chạy lệnh đồng bộ. `/api/auth` trên Vercel nay trả `setupNeeded: false`: kho thật đã có
   tài khoản. Claude chưa kiểm được gói dữ liệu (note, đề, log) vì việc đó cần đăng nhập; Châu đăng nhập rồi xem Skill có
   49 note và Agent thấy gì có 29 bài.
+- 05:10 · Châu muốn đổi mật khẩu của thành viên ngay trong chat. `tools/sync-vercel.mjs` thêm `--reset` cho nhiều tên
+  (`phuong,hoc,tuan,hung`) và `--accounts-only` (không đẩy lại dữ liệu); kiểm thử `hosted.test.mjs` 5/5.
+- [KQ] 05:10 · Chạy `--accounts-only --reset phuong,hoc,tuan,hung` trên kho thật: 4 mật khẩu tạm mới, đưa Châu trong
+  chat (không ghi vào sổ hay tệp nào). Mật khẩu cũ của 4 người hết hiệu lực; lần đăng nhập đầu phải đổi. Mật khẩu của
+  Châu không đổi. Claude không đăng nhập thử trên web thật.
