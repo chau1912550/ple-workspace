@@ -920,7 +920,7 @@ function authScreen(kind, msg = '', carried = '', info = {}) {
       ['Đẩy dữ liệu, tạo tài khoản', h`Trên máy có thư mục hackathon, ở thư mục ple-workspace: <span class="mono">node tools/sync-vercel.mjs --import-state</span> (cách lấy URL và token: <a href="https://github.com/chau1912550/ple-workspace/blob/main/docs/DEPLOY.md" target="_blank" rel="noopener">docs/DEPLOY.md</a>). Gửi mật khẩu tạm cho từng người.`],
     ];
     $('#main').innerHTML = card('Web chưa sẵn sàng', msg || 'Kho dữ liệu hay tài khoản chưa được tạo.', h`
-      <ol class="setup-steps">${steps.map(([t, d], i) => h`<li class="${(noStore ? i < 2 : i === 2) ? 'todo' : 'done'}"><b>${t}</b><span class="small">${d}</span></li>`)}</ol>
+      <ol class="setup-steps">${steps.map(([t, d], i) => h`<li class="${noStore ? (i < 2 ? 'todo' : '') : i < 2 ? 'done' : 'todo'}"><b>${t}</b><span class="small">${d}</span></li>`)}</ol>
       ${noStore ? h`<p class="small muted">Bản đang chạy ${names.length ? h`thấy các biến: <span class="mono">${names.join(', ')}</span>, nhưng chưa đủ cặp REST URL và TOKEN của Upstash.` : 'chưa thấy biến nào của kho dữ liệu: chưa nối Upstash, hay đã nối mà chưa Redeploy.'}</p>` : ''}
       <div class="row"><button class="btn primary" type="button" onclick="location.reload()">Tải lại trang</button></div>`);
     return;
