@@ -13,7 +13,7 @@ import { randomBytes } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { inflateRawSync } from 'node:zlib';
 import { normalizeText, textHash, diffHunks, threeWayMerge, resolveBlocks, lessonSnapshot, lessonHash, mergeLessonFields, createWriteQueue } from './lib/merge3.mjs';
-import { fileBackend, redisBackend, redisEnv } from './lib/backend.mjs';
+import { fileBackend, redisBackend, redisEnv, storeEnvNames } from './lib/backend.mjs';
 import { authRoute, sessionUser } from './lib/auth.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -878,7 +878,7 @@ export async function handle(req, res) {
     }
     let me = null;
     if (path.startsWith('/api/')) {
-      if (!BE) return send(res, 503, { error: 'Web chưa nối kho dữ liệu (Upstash Redis). Châu làm theo docs/DEPLOY.md: nối Upstash ở Vercel → Storage, rồi Redeploy.', setup: true });
+      if (!BE) return send(res, 503, { error: 'Web chưa nối kho dữ liệu (Upstash Redis).', setup: true, stage: 'store', envNames: storeEnvNames() });
       if (HOSTED) {
         if (req.method === 'POST' && req.headers['x-requested-with'] !== 'ple') return send(res, 403, { error: 'Yêu cầu không đến từ trang của web' });
         if (path === '/api/auth' || path === '/api/users') {
