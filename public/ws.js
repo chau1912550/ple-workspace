@@ -2,7 +2,8 @@
 // Every item (lesson, note, resource) shows the same lifecycle and the next action where the member works on it.
 import { S, $, h, raw, esc, toast, api, refresh, render as paintNow, setRender, copy, st, issuesHtml, meter, who, lessonTitle, hhmm, ago, today, openDialog, later, flushLater, md, diff,
   PEOPLE, DISC, STATUS, KIND, LICENSE, TARGET, TPL, CHECKS5, TEST_KIND, VERDICT, icon, allItems, itemOf, lifecycle, runInfo, nextStep, evidenceHtml, testsOf, similarHtml,
-  actions, changes, taskOf, scoreHtml, when, commentsHtml, unreadMentions, lessonLine, lessonsUsed, canMerge, OWNER_OF, setNavPainter, setFlowRunner, hunksHtml, fieldDiffHtml } from "./core.js";
+  actions, changes, taskOf, scoreHtml, when, commentsHtml, unreadMentions, lessonLine, lessonsUsed, canMerge, OWNER_OF, setNavPainter, setFlowRunner, hunksHtml, fieldDiffHtml,
+  setAuthHook, setHostPainter } from "./core.js";
 import { viewDesk } from "./desks.js";
 import { viewRuns, viewTickets, newTicketDialog } from "./runs.js";
 import { viewAgent } from "./agent.js";
@@ -60,7 +61,7 @@ async function stage(files) {
       try { const e = await readZip(f); S.staged.push(...e); toast(`Đã mở ${f.name}: ${e.filter((x) => x.keep).length}/${e.length} tệp dùng được`); } catch (err) { toast(err.message, 'bad'); }
     } else S.staged.push({ name: f.name, size: f.size, keep: true, reason: '', get: async () => f });
   }
-  for (const s of S.staged) if (s.keep && s.size > S.d.limits.upload) { s.keep = false; s.reason = 'quá 4,5 MB: dùng link ngoài'; }
+  for (const s of S.staged) if (s.keep && s.size > S.d.limits.upload) { s.keep = false; s.reason = 'quá 3 MB: dùng link ngoài'; }
   render();
 }
 
@@ -78,7 +79,7 @@ function viewFiles(query) {
   return h`<div class="ph"><div><h1 tabindex="-1">Tài liệu</h1><p>Nguồn để viết bài học, và tài nguyên (bảng tra, script, mẫu) đi vào harness. Kéo cả một tệp .zip vào cũng được.</p></div></div>
   <section class="card stack">
     <div class="drop" id="drop" tabindex="0" role="button" aria-label="Chọn hoặc kéo thả tệp">${raw(icon('tai-lieu'))}<p><b>Kéo thả tệp hoặc một tệp .zip vào đây</b></p>
-      <p class="small">hoặc <label class="link">chọn từ máy<input type="file" id="pick" multiple hidden></label> · mỗi tệp tối đa 4,5 MB · .zip được giải nén ngay trên máy bạn, chưa gửi gì đi</p></div>
+      <p class="small">hoặc <label class="link">chọn từ máy<input type="file" id="pick" multiple hidden></label> · mỗi tệp tối đa 3 MB · .zip được giải nén ngay trên máy bạn, chưa gửi gì đi</p></div>
     ${S.staged.length ? h`<div class="stack">
       <div class="steps2"><span class="${S.staged.length ? 'done' : ''}">1 · Chọn tệp</span><span class="now">2 · Điền thông tin chung</span><span>3 · Tải lên</span></div>
       <div class="form" style="padding:0"><div class="row2">
@@ -631,7 +632,9 @@ function paintNav() {
   const pg = PAGES.find((p) => p.k === active);
   $('#crumb').innerHTML = h`${active !== 'ban' ? h`<a href="#/ban">← Bàn của tôi</a><span class="sep" aria-hidden="true"></span>` : ''}<span class="pos">${pageNo(active)} / ${String(PAGES.length).padStart(2, '0')} ·</span><b>${pg.label}</b>${sub ? h`<span aria-hidden="true">/</span><b class="mono">${(() => { try { return decodeURIComponent(sub); } catch { return sub; } })()}</b>` : ''}`.s;
   const ver = S.d.state.published?.version;
-  $('#statusbar').innerHTML = h`<span class="live">Máy chủ local${location.port ? ` :${location.port}` : ''} · chỉ ghi vào .data/ · không ghi skills/ thật</span><span>${ver ? h`Bản kiến thức <b>v${ver}</b> · ` : ''}<a href="#/don">${c.waiting} chờ duyệt</a> · Xem như <b>${who(S.as)}</b></span>`.s;
+  $('#statusbar').innerHTML = S.d.host?.hosted
+    ? h`<span class="live">Trực tuyến · dữ liệu ở kho của web · không ghi skills/ thật</span><span>${ver ? h`Bản kiến thức <b>v${ver}</b> · ` : ''}<a href="#/don">${c.waiting} chờ duyệt</a> · Đăng nhập: <b>${who(S.as)}</b></span>`.s
+    : h`<span class="live">Máy chủ local${location.port ? ` :${location.port}` : ''} · chỉ ghi vào .data/ · không ghi skills/ thật</span><span>${ver ? h`Bản kiến thức <b>v${ver}</b> · ` : ''}<a href="#/don">${c.waiting} chờ duyệt</a> · Xem như <b>${who(S.as)}</b></span>`.s;
 }
 // Page head: a hero on a page's main view, a compact head with the area tile on a detail view (an item open).
 const HERO_FACTS = {
@@ -885,7 +888,111 @@ document.addEventListener('keydown', (e) => {
 $('#as').addEventListener('change', (e) => { S.as = e.target.value; localStorage.setItem('ws.as', S.as); S.lesson = null; S.route = ''; render(); });
 window.addEventListener('hashchange', () => { flushLater(); render(); window.scrollTo(0, 0); });
 window.addEventListener('beforeunload', () => { flushLater(); });
+// ---------- the web on Vercel: login, first password change, account menu ----------
+const LETTER = { chau: 'C', phuong: 'P', hoc: 'H', tuan: 'T', hung: 'Hư' };
+const avatarOf = (id) => h`<span class="av av-${id}" data-l="${LETTER[id] || '?'}" aria-hidden="true"></span>`;
+function markHosted() {
+  document.body.classList.add('hosted');
+  const pill = $('.pill-status');
+  pill.textContent = 'Trực tuyến'; pill.title = 'Web chạy trên Vercel; dữ liệu ở kho của web; mỗi người đăng nhập';
+  $('.proto-note').textContent = 'Trực tuyến · mỗi người đăng nhập';
+}
+function paintHost() {
+  if (!S.d?.host?.hosted) return;
+  markHosted();
+  const btn = $('#acct');
+  btn.hidden = false;
+  btn.innerHTML = h`${avatarOf(S.as)}<span class="acct-n">${who(S.as)}</span>`.s;
+  $('.proto-note').textContent = `Đăng nhập: ${who(S.as)}`;
+}
+// carried: the temporary password just typed to log in, so the change step does not ask for it again.
+function authScreen(kind, msg = '', carried = '') {
+  markHosted();
+  $('#acct').hidden = true;
+  const card = (title, lead, form) => h`<section class="card stack auth-card"><h1 tabindex="-1">${title}</h1><p class="muted">${lead}</p>${form}</section>`.s;
+  if (kind === 'setup') {
+    $('#main').innerHTML = card('Web chưa sẵn sàng', msg || 'Kho dữ liệu hay tài khoản chưa được tạo.',
+      h`<p>Châu làm theo <span class="mono">docs/DEPLOY.md</span>: nối Upstash Redis ở Vercel → Storage, chạy <span class="mono">node tools/sync-vercel.mjs</span> trên máy, rồi tải lại trang này.</p>`);
+    return;
+  }
+  const people = Object.entries(PEOPLE);
+  const form = kind === 'change'
+    ? h`<form id="auth-form" class="stack" data-kind="change">
+        ${carried ? h`<input type="hidden" name="current" value="${carried}">` : h`<label class="f">Mật khẩu tạm (Châu gửi)<input type="password" name="current" autocomplete="current-password" required></label>`}
+        <label class="f">Mật khẩu mới, ít nhất 10 ký tự<input type="password" name="next" autocomplete="new-password" minlength="10" required></label>
+        <label class="f">Gõ lại mật khẩu mới<input type="password" name="again" autocomplete="new-password" minlength="10" required></label>
+        <p class="small tag-bad" data-msg role="alert">${msg}</p>
+        <div class="row"><button class="btn primary" type="submit">Đổi mật khẩu và vào web</button><button class="btn" type="button" data-logout>Đăng xuất</button></div></form>`
+    : h`<form id="auth-form" class="stack" data-kind="login">
+        <label class="f">Bạn là<select name="user" autocomplete="username">${people.map(([id, p]) => h`<option value="${id}" ${id === S.as ? raw('selected') : ''}>${p.name} · ${p.line}</option>`)}</select></label>
+        <label class="f">Mật khẩu<input type="password" name="password" autocomplete="current-password" required></label>
+        <p class="small tag-bad" data-msg role="alert">${msg}</p>
+        <div class="row"><button class="btn primary" type="submit">Đăng nhập</button></div></form>`;
+  $('#main').innerHTML = kind === 'change'
+    ? card('Đổi mật khẩu tạm', 'Lần đầu vào web: đặt mật khẩu của riêng bạn. Mật khẩu tạm hết hiệu lực ngay sau đó.', form)
+    : card('Đăng nhập', 'Workspace kiến thức ngành của đội PLE. Lần đầu dùng mật khẩu tạm Châu gửi riêng cho bạn.', form);
+  const f = $('#auth-form');
+  f.querySelector('input:not([type=hidden])')?.focus();
+  f.querySelector('[data-logout]')?.addEventListener('click', async () => { await api('/api/auth', { action: 'logout' }).catch(() => {}); location.reload(); });
+  f.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const v = Object.fromEntries(new FormData(f));
+    const say = (t) => { f.querySelector('[data-msg]').textContent = t; };
+    const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
+    try {
+      if (f.dataset.kind === 'change') {
+        if (v.next !== v.again) { say('Hai lần gõ mật khẩu mới không giống nhau'); return; }
+        await api('/api/auth', { action: 'password', current: v.current, next: v.next });
+        location.reload();
+      } else {
+        const r = await api('/api/auth', { action: 'login', user: v.user, password: v.password });
+        localStorage.setItem('ws.as', v.user);
+        if (r.mustChange) authScreen('change', '', v.password); else location.reload();
+      }
+    } catch (e) { say(e.message); } finally { btn.disabled = false; }
+  });
+}
+setAuthHook((e) => authScreen(e.info?.mustChange ? 'change' : e.info?.setup || e.info?.setupNeeded ? 'setup' : 'login', e.info?.login ? '' : e.message));
+setHostPainter(paintHost);
+function accountDialog() {
+  const chau = S.as === 'chau';
+  const members = Object.entries(PEOPLE).filter(([id]) => id !== 'chau');
+  const dlg = openDialog(`Tài khoản: ${who(S.as)}`, h`
+    <form class="stack" data-acct="password">
+      <h3>Đổi mật khẩu</h3>
+      <label class="f">Mật khẩu hiện tại<input type="password" name="current" autocomplete="current-password" required></label>
+      <label class="f">Mật khẩu mới, ít nhất 10 ký tự<input type="password" name="next" autocomplete="new-password" minlength="10" required></label>
+      <div class="row"><button class="btn" type="submit">Đổi mật khẩu</button></div>
+    </form>
+    ${chau ? h`<form class="stack" data-acct="reset">
+      <h3>Cấp mật khẩu tạm cho thành viên</h3>
+      <p class="small muted">Dùng khi một người quên mật khẩu hay bị khóa. Mật khẩu cũ của họ hết hiệu lực ngay; lần sau đăng nhập họ phải đổi.</p>
+      <label class="f">Thành viên<select name="id">${members.map(([id, p]) => h`<option value="${id}">${p.name}</option>`)}</select></label>
+      <div class="row"><button class="btn" type="submit">Cấp mật khẩu tạm</button></div>
+      <div data-temp></div>
+    </form>` : ''}
+    <p class="small tag-bad" data-msg role="alert"></p>`,
+  h`<button class="btn" type="button" data-logout>Đăng xuất</button>`);
+  const say = (t) => { dlg.querySelector('[data-msg]').textContent = t; };
+  dlg.onclick = async (e) => { if (e.target.closest('[data-logout]')) { await api('/api/auth', { action: 'logout' }).catch(() => {}); location.reload(); } };
+  for (const f of dlg.querySelectorAll('form[data-acct]')) {
+    f.addEventListener('submit', async (ev) => {
+      ev.preventDefault(); say('');
+      const v = Object.fromEntries(new FormData(f));
+      try {
+        if (f.dataset.acct === 'password') { await api('/api/auth', { action: 'password', current: v.current, next: v.next }); f.reset(); toast('Đã đổi mật khẩu'); }
+        else {
+          const r = await api('/api/users', { action: 'reset', id: v.id });
+          f.querySelector('[data-temp]').innerHTML = h`<p>Mật khẩu tạm của <b>${who(r.id)}</b> (chỉ hiện lần này, gửi riêng cho họ):</p><p class="mono temp-pw">${r.tempPassword}</p>`.s;
+        }
+      } catch (err) { say(err.message); }
+    });
+  }
+}
+$('#acct').addEventListener('click', accountDialog);
 refresh().catch((e) => {
+  // The login, password and setup screens are already shown by the auth hook.
+  if (e.info?.login || e.info?.mustChange || e.info?.setup || e.info?.setupNeeded) return;
   // A static host (the public repo deployed on Vercel) serves the page but has no server.mjs behind /api: say so.
   const noServer = /404|Failed to fetch|NetworkError|Unexpected token/.test(e.message);
   $('#main').innerHTML = noServer

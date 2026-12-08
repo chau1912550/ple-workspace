@@ -14,9 +14,29 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   (Châu chọn). Mã nằm ở kho **công khai** https://github.com/chau1912550/ple-workspace (push lần đầu 2026-12-08, Châu
   chọn công khai). Vì kho công khai: không commit `.data/`, `config.json`, khóa, hay nội dung đề; trước mỗi lần push
   quét lại như ghi ở HANDOFF ngày 2026-12-08.
-- Đưa `public/` lên nơi chỉ phục vụ tệp tĩnh (Vercel không có hàm) thì `/api/*` trả 404: trang báo "Trang này cần máy
-  chủ của web…" (`refresh()` trong `ws.js`). Bản trên mạng thật cần các hàm API, kho dữ liệu, đăng nhập, và đề tóm tắt
-  không được nằm ở nơi công khai.
+- **Bản trực tuyến** (từ 2026-12-08, Châu: "Lên Vercel thật"): https://ple-workspace.vercel.app, Vercel kéo nhánh `main`
+  của kho GitHub. Cách nối và việc Châu làm một lần: `docs/DEPLOY.md`.
+  - Cùng mã với bản ở máy. `api/index.mjs` gọi `handle()` của `server.mjs`; `vercel.json` chuyển `/api/<đường>` tới
+    đó kèm `__path`.
+  - Lưu trữ tách ở `lib/backend.mjs`:
+    - `fileBackend`: bản ở máy, đọc dự án mẹ và ghi `.data/` như trước;
+    - `redisBackend`: Upstash Redis qua REST, có env `KV_REST_API_URL` và `KV_REST_API_TOKEN` (hay `UPSTASH_REDIS_…`).
+  - Trong Redis:
+    - giá trị lớn chia khúc ≤ 512 KB base64, có khóa "đầu" trỏ tới các khúc;
+    - `state` ghi kiểu so-rồi-đổi (Lua `EVAL`); hai lần ghi đụng nhau thì lần sau chạy lại cả bước (`retrying()`).
+  - Dữ liệu dự án mẹ (note, đề, điểm, bản tóm tắt log, `catalog.json`) do `tools/sync-vercel.mjs` đẩy lên thành một gói
+    `ple:src`. Chạy trên máy Châu; không vào kho GitHub.
+  - **Đăng nhập** (`lib/auth.mjs`):
+    - mật khẩu scrypt; cookie `ple_s` HttpOnly, ký HMAC, khóa ký nằm trong Redis;
+    - sai 5 lần thì khóa 15 phút; mật khẩu tạm phải đổi ở lần đầu;
+    - Châu cấp lại mật khẩu tạm ở nút tài khoản.
+
+    Mọi POST cần header `x-requested-with: ple`. Máy chủ lấy `by` từ phiên đăng nhập, không lấy từ trang.
+  - Ở máy không có Redis thì không cần đăng nhập, vẫn dùng ô "Xem như". Trên Vercel mà chưa nối Redis thì mọi `/api` trả
+    503 kèm việc cần làm.
+  - Tệp và gói tải lên tối đa 3 MB (Vercel nhận tối đa 4,5 MB mỗi lần gửi; base64 lớn thêm 1/3).
+- Châu nói ngày 2026-12-08: đề là công khai (bộ dữ liệu cho cả thế giới), không cần lo lộ đề. Đề nay được đẩy lên Redis
+  của web. Vẫn không commit đề hay note vào kho GitHub công khai, vì không cần: note là kiến thức của đội.
 
 ## Bối cảnh: dự án mẹ
 - **Dự án mẹ:** `D:\Local\Projects\Active\hackathon` (đường dẫn trong `config.json`).
@@ -57,7 +77,7 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   - `agy-harness/harness.py` **không đọc**: luật chọn note (`notes_for`, `DISCIPLINE_WORDS`) được chép sang
     `server.mjs` (`routeFor`). Harness đổi luật thì phải chép lại; kiểm bằng cách so với `notes_pushed` của lượt thật.
 - Nút "Kiểm máy chạy bài" (bàn của Học) chạy `wsl.exe … tools/queue_alive.sh` (chỉ đọc), chỉ khi bấm.
-- **Máy chủ chỉ ghi vào `.data/` của folder này:**
+- **Máy chủ chỉ ghi vào `.data/` của folder này** (bản trên Vercel: chỉ ghi vào Redis, cùng các mục dưới đây):
   - `state.json`: bài học, tệp, nháp note, yêu cầu chạy thử; từ phiên 2 thêm `tickets` (phiếu lỗi), `verdicts` (kỹ sư
     chấm cờ D1, D2), `tests` (bằng chứng thử), `activity`, `harnessTodo`, `versions`, `engChecks` (đối chiếu kỹ sư theo
     lượt), `comments` (trao đổi, `@Tên` nhắc người);
@@ -120,7 +140,7 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
     (phiên 6, Antigravity).
   - `base.css`: token `light-dark()`, khung trang, các thành phần nền. `ws.css`: thành phần riêng của từng trang.
 - Những gì bản mẫu chưa làm thật:
-  - **Đăng nhập:** chỉ có ô "Xem như" để đổi người dùng.
+  - **Đăng nhập:** ở máy chỉ có ô "Xem như" để đổi người dùng. Bản trên Vercel có đăng nhập thật (xem trên).
   - **"Bật chạy thử":** chưa chạy bài; chỉ hiện lượt gần nhất đã có log của bài đó (Châu chốt: giả lập trước).
   - **"Hỏi thử" và nút dịch tiếng Anh:** chỉ tạo prompt để người dùng chép sang AI của họ, không gọi API (Châu chốt
     giữ như vậy). Câu trả lời dán về được lưu làm bằng chứng thử.
@@ -186,8 +206,9 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   - chữ hiển thị tiếng Việt, tên trong code tiếng Anh.
 - **Kiểm sau khi sửa:**
   1. `node --check server.mjs` và `node --check` từng tệp `public/*.js`, `lib/*.mjs`.
-  2. `node --test tests/merge3.test.mjs tests/proposals.test.mjs tests/regressions.test.mjs tests/kanban.test.mjs tests/run-upload.test.mjs` (Node 22 không nhận tên
+  2. `node --test tests/merge3.test.mjs tests/proposals.test.mjs tests/regressions.test.mjs tests/kanban.test.mjs tests/run-upload.test.mjs tests/hosted.test.mjs` (Node 22 không nhận tên
      thư mục `tests/`; phải liệt kê tệp). Kiểm thử chạy máy chủ trên thư mục dữ liệu tạm (`PLE_DATA_DIR`).
+     `hosted.test.mjs` chạy bản trực tuyến trên một Upstash giả (giới hạn 1 MB mỗi lệnh) và hai máy chủ cùng ghi.
   3. Mở trang, chạy thử cả vòng (cờ lỗi → phiếu → bài học → gửi thử → Agent thấy gì → gửi duyệt → duyệt → xuất bản →
      phiếu chờ đo) và nhìn console.
   4. Thử màn 375px, không được tràn ngang.
@@ -203,11 +224,8 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
 
 ## Việc tiếp theo (theo `docs/WORKSPACE.md`)
 1. Châu chốt 3 câu ở mục 6: ngân sách chữ và cỡ tệp, số lượt chạy thử mỗi ngày, người giữ note theo ngành.
-2. **Đưa lên nền thật:**
-   - các hàm Vercel và Upstash Redis;
-   - kho GitHub riêng;
-   - đăng nhập theo người.
-   Bộ kiểm chạy ở máy chủ và chặn gửi thử hay xuất bản khi còn lỗi đỏ.
+2. **Đưa lên nền thật:** đã làm ngày 2026-12-08 (hàm Vercel, Upstash Redis, đăng nhập theo người). Còn lại: Châu nối
+   Upstash và chạy `tools/sync-vercel.mjs` (`docs/DEPLOY.md`); script kéo bản xuất bản về phải đọc từ Redis.
 3. **Phương sửa harness 4 chỗ** (mục 4):
    - đẩy `lessons-<ngành>`;
    - chép `resources/` vào container;

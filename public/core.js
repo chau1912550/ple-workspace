@@ -72,10 +72,19 @@ export function toast(t, kind = 'ok') {
   el.innerHTML = h`<span class="dot ${kind === 'bad' ? 'bad' : 'ok'}"></span>${t}`.s;
   el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 3800);
 }
+// On the web (Vercel) every call needs a login: the server answers 401 (login), 403 mustChange (temporary password) or
+// 503 setup (store not connected); ws.js shows the matching screen. The header marks calls made by this page.
+let authHook = () => {};
+export const setAuthHook = (fn) => { authHook = fn; };
 export async function api(path, body) {
-  const r = await fetch(path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, by: S.as }) } : {});
+  const headers = { 'x-requested-with': 'ple' };
+  const r = await fetch(path, body ? { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify({ ...body, by: S.as }) } : { headers });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || `Lỗi ${r.status}`);
+  if (!r.ok) {
+    const e = Object.assign(new Error(j.error || `Lỗi ${r.status}`), { status: r.status, info: j });
+    if (j.login || j.mustChange || j.setup || j.setupNeeded) authHook(e);
+    throw e;
+  }
   return j;
 }
 // ws.js sets the painter; views call render() after async loads.
@@ -89,7 +98,15 @@ export const runFlow = (spec) => flowRunner(spec);
 export const paintNav = () => navPainter();
 export const setRender = (fn) => { painter = fn; };
 export const render = () => painter();
-export async function refresh() { S.d = await api('/api/state'); S.routes = null; S.routeCache = {}; S.propCache = {}; render(); }
+let hostPainter = () => {};
+export const setHostPainter = (fn) => { hostPainter = fn; };
+export async function refresh() {
+  S.d = await api('/api/state'); S.routes = null; S.routeCache = {}; S.propCache = {};
+  // Logged in on the web: the person is the account, not the "Xem như" choice.
+  if (S.d.host?.hosted && S.d.host.me) S.as = S.d.host.me;
+  hostPainter();
+  render();
+}
 export async function copy(text, msg = 'Đã chép prompt. Dán vào AI của bạn.') {
   try { await navigator.clipboard.writeText(text); } catch { const t = Object.assign(document.createElement('textarea'), { value: text }); document.body.append(t); t.select(); document.execCommand('copy'); t.remove(); }
   toast(msg);

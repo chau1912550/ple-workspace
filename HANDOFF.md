@@ -843,3 +843,44 @@ web xem log ở máy là sao"; muốn một mẫu chung để web đọc kết q
   `b96c123..ccb2273` lên `main` của kho công khai `chau1912550/ple-workspace`; `git ls-remote` khớp `ccb2273`.
 - Bàn giao: kho GitHub đã có bản mới. Việc chờ Châu: có đưa web lên mạng thật không (hàm API, kho dữ liệu, đăng nhập);
   chốt ngân sách chạy Hermes (khoảng 13 USD một bài, khóa API trả tiền).
+
+**Ghi thêm 2026-12-08 04:40** (Châu: bản Vercel `ple-workspace.vercel.app` báo "cần máy chủ của web"; chọn "Lên Vercel thật"; rồi
+"cứ làm… up hết lên… để team work được", "đề là public, không cần lo lộ đề")
+- trước 04:20 · mở trang Vercel bằng trình duyệt: `index.html` và `ws.js` trả 200, `/api/state` trả 404. Vercel chỉ phục vụ
+  `public/`, không có máy chủ, nên không có dữ liệu.
+- [QĐ] Dùng cùng mã cho cả hai nơi, chỉ tách lớp lưu trữ, thay vì viết lại thành nhiều hàm riêng như `team-web`. Lý do:
+  không phải giữ hai bản luật (kiểm rò rỉ, vòng đời, gộp ba chiều).
+- [QĐ] Note, đề và log đẩy lên Redis bằng script chạy ở máy Châu, không commit vào kho GitHub công khai. Lý do: note là
+  kiến thức của đội; kho công khai thì đội khác đọc được. Đề thì Châu nói là công khai, nên được để trong Redis.
+- [QĐ] Khóa ký cookie do máy chủ tự tạo trong Redis; tài khoản do script tạo. Lý do: Châu chỉ phải nối Upstash, không
+  phải tự đặt biến bí mật nào bằng tay.
+- [QĐ] Giới hạn tệp hạ từ 4,5 MB xuống 3 MB, ở cả máy lẫn web: Vercel nhận tối đa 4,5 MB mỗi lần gửi, base64 lớn thêm
+  1/3.
+- 04:36 · tệp mới (xong trước lúc bật máy chủ thử):
+  - `lib/backend.mjs`: lưu bằng tệp hay bằng Redis;
+  - `lib/auth.mjs`: đăng nhập;
+  - `api/index.mjs`, `vercel.json`: hàm Vercel;
+  - `tools/sync-vercel.mjs`: đẩy dữ liệu, tạo tài khoản;
+  - `docs/DEPLOY.md`: việc Châu làm;
+  - `tests/hosted.test.mjs`.
+
+  Sửa `server.mjs` (mọi chỗ đọc ghi tệp đi qua lớp lưu trữ; xuất `handle()`; cổng đăng nhập) và giao diện: `core.js`,
+  `ws.js`, `index.html`, `ws.css` (màn đăng nhập, đổi mật khẩu tạm, nút tài khoản, chữ "Trực tuyến").
+- [VĐ] Khi thử, 8 lần ghi song song trên một máy chủ không chạm tới phần chống ghi đè, vì hàng đợi trong máy chủ đã xếp
+  chúng lần lượt. Đã thêm bài thử với 2 máy chủ dùng chung một Upstash giả: 12 lần ghi đều vào, có 1 lần ghi bị trễ và
+  tự chạy lại. Chạy 3 lần đều như vậy.
+- [VĐ] Sửa khi thử trên trình duyệt:
+  - nút tài khoản hiện ô trống vì `display` đè thuộc tính `hidden`;
+  - thanh bên còn chữ "Xem như";
+  - hình tròn trên nút tài khoản thiếu chữ cái;
+  - phải gõ mật khẩu tạm hai lần, nay trang tự mang sang bước đổi.
+- [KQ] 04:37 · thử bản trực tuyến ở máy, cổng 5188, trên Upstash giả ở cổng 5197:
+  - script đẩy 49 note, 29 đề, 57 điểm, 3 bản tóm tắt log, tổng 1.103 KB;
+  - đăng nhập Châu → đổi mật khẩu tạm → Bàn của tôi;
+  - Châu cấp được mật khẩu tạm cho Phương;
+  - trang lượt chạy `20261206-222424-task` hiện đủ 105 bước có biên dịch;
+  - 375px `scrollWidth = 375`; console chỉ có 401/403 lúc chưa đăng nhập.
+- [KQ] Kiểm thử **31/31** (thêm 4 bài ở `hosted.test.mjs`: đăng nhập và đổi mật khẩu; khóa và cấp lại; người là tài
+  khoản, ghi song song, tệp 2,5 MB chia 7 khúc với mọi lệnh dưới 1 MB, gói lượt chạy; hàm Vercel trả 503 khi chưa nối
+  kho). `.data/state.json` giữ mã băm `c50805163eefeca7`. Bản ở máy 5182 đã bật lại, vẫn không cần đăng nhập.
+- Bàn giao: chờ Châu làm 3 bước trong `docs/DEPLOY.md` (nối Upstash, Redeploy, chạy `tools/sync-vercel.mjs`).

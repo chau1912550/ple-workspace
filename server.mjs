@@ -1,36 +1,41 @@
-// PLE knowledge workspace (prototype). Node built-ins only. Run: node server.mjs → http://localhost:5181
-// Paths to the hackathon project come from config.json (copy config.example.json). The server reads the project's
-// skills/ notes, task briefs (server side only, for the leak checks; never sent to the browser), results summaries
-// and run digests. It writes only under .data/ here: it never touches the project's skills/.
+// PLE knowledge workspace. Node built-ins only. Two ways to run the same handler (lib/backend.mjs):
+// - on the machine: node server.mjs → http://localhost:<port>. Paths to the hackathon project come from config.json
+//   (copy config.example.json). Reads the project's skills/ notes, task briefs (server side only, for the leak checks;
+//   never sent to the browser), results summaries and run digests; writes only under .data/ here, never the project's
+//   skills/. No login: the page's "Xem như" picks the person.
+// - on Vercel: api/index.mjs calls handle(). Data in Upstash Redis (env KV_REST_API_URL + KV_REST_API_TOKEN); the
+//   project's data arrives from tools/sync-vercel.mjs; every /api call needs a login (lib/auth.mjs).
 import { createServer } from 'node:http';
-import { readFile, writeFile, readdir, mkdir, stat, rm, rename } from 'node:fs/promises';
-import { join, dirname, extname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { readFile, readdir } from 'node:fs/promises';
+import { join, dirname, extname, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { inflateRawSync } from 'node:zlib';
 import { normalizeText, textHash, diffHunks, threeWayMerge, resolveBlocks, lessonSnapshot, lessonHash, mergeLessonFields, createWriteQueue } from './lib/merge3.mjs';
+import { fileBackend, redisBackend, redisEnv } from './lib/backend.mjs';
+import { authRoute, sessionUser } from './lib/auth.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const CONFIG = JSON.parse(await readFile(join(HERE, 'config.json'), 'utf8').catch(() => readFile(join(HERE, 'config.example.json'), 'utf8')));
+const CONFIG = JSON.parse(await readFile(join(HERE, 'config.json'), 'utf8').catch(() => readFile(join(HERE, 'config.example.json'), 'utf8')).catch(() => '{}'));
 const PROJECT = CONFIG.project;
-const SKILLS = join(PROJECT, 'skills');
-const BRIEFS = join(PROJECT, 'docs', 'tasks', '_briefs');
-const DIGESTS = CONFIG.digests || join(PROJECT, 'team-web', 'prototype', 'data');
 const DATA = process.env.PLE_DATA_DIR || join(HERE, '.data');
-const FILES = join(DATA, 'files');
+// Redis when its env is set (Vercel, or a test with a mock); the folders otherwise. On Vercel without Redis there is
+// no backend: every /api call answers 503 with what Châu has to connect.
+const REDIS = redisEnv();
+const HOSTED = !!REDIS;
+const BE = REDIS ? redisBackend(REDIS) : process.env.VERCEL || !PROJECT ? null
+  : fileBackend({ project: PROJECT, digests: CONFIG.digests, data: DATA });
 // Run packages members upload from their own machine (Lượt chạy → Bộ chạy bài): <trace>.json (the run_digest.py digest,
 // plus who uploaded it and the score from summary.json) and <trace>.zip (the package as sent, for Châu to download).
-const UPRUNS = join(DATA, 'runs');
 // Who may upload a run of which task: engineers their own disciplines; Châu, Phương and Học (reviewer, harness,
 // infrastructure) any task. Mirrors PEOPLE[...].tasks in public/core.js (an empty list there means every task).
 const SEES_ALL = new Set(['chau', 'phuong', 'hoc']);
 const USER_DISCS = { tuan: ['C', 'S'], hung: ['M'] };
-const PUBLISHED = join(DATA, 'published');
-const STATE = join(DATA, 'state.json');
 const PORT = Number(process.env.PORT || CONFIG.port || 5181);
 const writeQueue = createWriteQueue();
-const MAX_UPLOAD = 4.5 * 1024 * 1024; // like a Vercel function body
+// A Vercel function takes at most 4,5 MB per request, and the file travels as base64 (4/3 bigger): 3 MB of file.
+const MAX_UPLOAD = 3 * 1024 * 1024;
 const RES_MAX_FILE = 1024 * 1024;
 const RES_MAX_TOTAL = 5 * 1024 * 1024;
 const RES_MAX_COUNT = 40;
@@ -42,7 +47,7 @@ const TEXT_EXT = new Set(['csv', 'json', 'md', 'txt', 'py']);
 const PUB = join(HERE, 'public');
 // Every html, css and js file directly in public/ (no subfolders, no other types).
 const STATIC = { '/': ['index.html', PUB] };
-for (const f of await readdir(PUB)) if (/^[\w-]+\.(?:html|css|js)$/.test(f)) STATIC[`/${f}`] = [f, PUB];
+for (const f of await readdir(PUB).catch(() => [])) if (/^[\w-]+\.(?:html|css|js)$/.test(f)) STATIC[`/${f}`] = [f, PUB];
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
   '.gif': 'image/gif', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8',
@@ -57,10 +62,9 @@ const OUT_TYPES = new Set(['pdf', 'xlsx', 'xls', 'csv', 'docx', 'doc', 'md', 'tx
 async function briefs() {
   if (BRIEF) return BRIEF;
   const ids = []; const g = new Set(); const names = new Set(); const tasks = []; const byId = {};
-  for (const f of (await readdir(BRIEFS)).filter((f) => f.endsWith('.md') && f !== 'README.md')) {
-    const id = f.slice(0, -3);
+  const src = await BE.briefs();
+  for (const [id, full] of src.files) {
     ids.push(id);
-    const full = await readFile(join(BRIEFS, f), 'utf8');
     const instr = full.split('## Instruction').pop();
     // The harness counts a task as "with apps" when it offers MCP servers; the brief lists them under "## MCP servers".
     const mcp = (full.split(/^## MCP servers\s*$/m)[1] || '').split(/^## /m)[0];
@@ -76,7 +80,7 @@ async function briefs() {
     for (const m of instr.matchAll(/\b([A-Z][a-z]{2,}(?: [A-Z][a-z]{2,}){1,2})\b/g)) names.add(m[1]);
   }
   for (const c of ['Use When', 'The Agent', 'Project Record', 'Final Message']) names.delete(c);
-  const tsv = await readFile(join(BRIEFS, 'INDEX.tsv'), 'utf8').catch(() => '');
+  const tsv = src.tsv;
   const DMAP = { Electrical: 'E', Mechanical: 'M', Civil: 'C', Structural: 'S' };
   for (const line of tsv.split(/\r?\n/)) {
     const [id, disc, grading] = line.split('\t');
@@ -171,7 +175,7 @@ function lessonsText(list, d) {
 }
 async function stagedSkills(state, item) {
   const map = new Map(); // name -> { text, staged }
-  for (const f of (await readdir(SKILLS)).filter((f) => f.endsWith('.md'))) map.set(f.slice(0, -3), { text: await readFile(join(SKILLS, f), 'utf8'), staged: false });
+  for (const [name, text] of await BE.skills()) map.set(name, { text, staged: false });
   for (const [name, d] of Object.entries(state.drafts)) {
     const mine = item?.type === 'note' && item.id === name;
     if (STAGED.includes(d.status) || mine) map.set(name, { text: d.text, staged: d.status !== 'trong_harness' || mine, item: mine });
@@ -272,9 +276,7 @@ async function noteCheck(name, text) {
 }
 async function listNotes(state) {
   const out = [];
-  for (const f of (await readdir(SKILLS)).filter((f) => f.endsWith('.md'))) {
-    const name = f.slice(0, -3);
-    const text = await readFile(join(SKILLS, f), 'utf8');
+  for (const [name, text] of await BE.skills()) {
     const draft = state.drafts[name];
     const cur = draft?.text ?? text;
     out.push({ name, ...noteInfo(name), ...header(cur), words: cur.split(/\s+/).filter(Boolean).length, draft: draft ? { by: draft.by, status: draft.status, at: draft.at, review: draft.review, proposals: draft.proposals } : null });
@@ -366,20 +368,20 @@ function seed() {
 const EXTRA = () => ({ tickets: [], verdicts: {}, tests: [], activity: [], harnessTodo: {}, versions: [], engChecks: {}, comments: [], proposals: [], kanban: [] });
 // The sample data is written only when there is no state file yet. A file that exists but cannot be read or parsed
 // is never replaced: the request fails with a clear message, and the team's data stays on disk to be restored.
+// Which stored version each loaded state came from: a save on the web swaps only that version (lib/backend.mjs).
+const TAGS = new WeakMap();
 async function load() {
-  let raw;
-  // A read can hit the moment a save renames the file on Windows (EPERM, EBUSY): wait a little and read again.
-  const read = async () => { for (let i = 0; ; i++) { try { return await readFile(STATE, 'utf8'); } catch (e) { if (i >= 10 || !['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) throw e; await new Promise((r) => setTimeout(r, 10 * (i + 1))); } } };
-  try { raw = await read(); } catch (e) {
-    if (e.code !== 'ENOENT') throw Object.assign(new Error(`Không đọc được state.json (${e.code}); không ghi đè gì.`), { code: 503 });
-    await mkdir(FILES, { recursive: true });
-    const s = seed(); await save(s); raw = JSON.stringify(s);
+  let got = await BE.loadState();
+  if (!got) {
+    try { await BE.saveState(JSON.stringify(seed(), null, 1), ''); } catch (e) { if (e.code !== 'CONFLICT') throw e; }
+    got = await BE.loadState();
   }
   let s;
-  try { s = JSON.parse(raw); } catch (e) {
+  try { s = JSON.parse(got.raw); } catch (e) {
     throw Object.assign(new Error(`state.json hỏng (${e.message}); không ghi đè. Khôi phục từ bản sao lưu rồi bật lại máy chủ.`), { code: 503 });
   }
   for (const [k, v] of Object.entries(EXTRA())) if (s[k] === undefined) s[k] = v;
+  TAGS.set(s, got.tag);
   return s;
 }
 function log(state, by, what, href = '') {
@@ -389,17 +391,17 @@ function log(state, by, what, href = '') {
 // Who gets a ticket by flag class (run_digest.py CLASSES), and who keeps each discipline.
 const CLASS_OWNER = { ha_tang: 'hoc', cong_cu: 'phuong', nhip: 'phuong', ket_thuc: 'phuong', code_agent: 'phuong' };
 const ownerFor = (cls, disc) => CLASS_OWNER[cls] || OWNER[disc] || 'chau';
-// Atomic save: write a temporary file next to state.json, then rename it over. A reader sees the whole old file or the
-// whole new one, never a half-written one. On Windows a rename can briefly fail while another handle is open: retry.
-let saveSeq = 0;
+// The machine: atomic file save (temporary file, then rename). The web: a save fails with CONFLICT when someone saved
+// since this state was loaded; retrying() then runs the whole step again on the fresh state.
 async function save(s) {
-  await mkdir(DATA, { recursive: true });
-  const tmp = `${STATE}.${process.pid}.${++saveSeq}.tmp`;
-  await writeFile(tmp, JSON.stringify(s, null, 1));
+  TAGS.set(s, await BE.saveState(JSON.stringify(s, null, 1), TAGS.get(s)));
+}
+async function retrying(res, fn) {
   for (let i = 0; ; i++) {
-    try { await rename(tmp, STATE); return; } catch (e) {
-      if (i >= 20 || !['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) { await rm(tmp, { force: true }).catch(() => {}); throw e; }
-      await new Promise((r) => setTimeout(r, 15 * (i + 1)));
+    try { return await fn(); } catch (e) {
+      if (e.code !== 'CONFLICT') throw e;
+      if (res.headersSent || i >= 5) throw Object.assign(e, { code: 409, message: 'Có người vừa sửa cùng lúc: tải lại trang rồi làm lại' });
+      await new Promise((r) => setTimeout(r, 40 * (i + 1) + Math.random() * 60));
     }
   }
 }
@@ -409,18 +411,16 @@ const nextId = (s, p) => `${p}${++s.seq}`;
 // Scores only: results/<task>/run-*/summary.json. Never grader/ or artifacts/.
 async function scores() {
   const out = [];
-  for (const task of await readdir(join(PROJECT, 'results')).catch(() => [])) {
-    for (const run of await readdir(join(PROJECT, 'results', task)).catch(() => [])) {
-      if (!run.startsWith('run-')) continue;
-      const s = JSON.parse(await readFile(join(PROJECT, 'results', task, run, 'summary.json'), 'utf8').catch(() => 'null'));
-      if (s) out.push({ task: s.task, run: s.run, date: s.date, score: s.score, status: s.status, harness: s.harness, model: s.model,
+  for (const s of await BE.summaries()) {
+    {
+      out.push({ task: s.task, run: s.run, date: s.date, score: s.score, status: s.status, harness: s.harness, model: s.model,
         // Same rule as tools/collect_results.py: only "measured" runs count (not quota, crash, harness error).
         judge: s.judge || '', minutes: Math.round((s.seconds || 0) / 6) / 10, valid: typeof s.measured === 'boolean' ? s.measured : String(s.status) === 'ok' });
     }
   }
   return out.sort((a, b) => String(b.date).localeCompare(String(a.date)));
 }
-const readDigest = async (f) => JSON.parse(await readFile(join(DIGESTS, f), 'utf8'));
+const readDigest = (f) => BE.digest(f);
 function openedNotes(d) {
   const opened = new Set();
   for (const it of d.timeline || []) {
@@ -488,8 +488,7 @@ function normalizeRun(d) {
 }
 async function uploadedDigests() {
   const out = [];
-  for (const f of (await readdir(UPRUNS).catch(() => [])).filter((x) => x.endsWith('.json'))) {
-    const d = JSON.parse(await readFile(join(UPRUNS, f), 'utf8').catch(() => 'null'));
+  for (const d of await BE.runs()) {
     if (d?.trace && d.upload && Array.isArray(d.timeline)) out.push(d);
   }
   return out;
@@ -504,7 +503,7 @@ const uploadScore = (d) => {
 async function runsNotes(all) {
   const out = [];
   const own = [];
-  for (const f of (await readdir(DIGESTS).catch(() => [])).filter((f) => f.endsWith('-task.json'))) own.push(await readDigest(f));
+  for (const f of (await BE.digestNames()).filter((f) => f.endsWith('-task.json'))) own.push(await readDigest(f));
   for (const d of [...own, ...await uploadedDigests()]) {
     const codes = {}; const classes = {};
     for (const fl of d.flags || []) { codes[fl.id] = (codes[fl.id] || 0) + 1; classes[fl.class] = (classes[fl.class] || 0) + 1; }
@@ -526,7 +525,7 @@ async function runsNotes(all) {
 }
 let FLAG_CATALOG = null;
 async function flagCatalog() {
-  FLAG_CATALOG ??= JSON.parse(await readFile(join(DIGESTS, 'catalog.json'), 'utf8').catch(() => '{"classes":{},"flags":{}}'));
+  FLAG_CATALOG ??= await BE.catalog();
   return FLAG_CATALOG;
 }
 
@@ -546,10 +545,7 @@ async function coverage(state, notes) {
 // ---------- publish: what the run machine would pull into skills/ and resources/ ----------
 async function publish(state, by) {
   const version = state.published.version + 1;
-  const dir = join(PUBLISHED, `v${version}`);
-  await rm(dir, { recursive: true, force: true });
-  await mkdir(join(dir, 'skills'), { recursive: true });
-  await mkdir(join(dir, 'resources'), { recursive: true });
+  await BE.clearPublished(version);
   const files = [];
   // What this version adds: the approved items. Tickets linked to them wait for a new run to be measured.
   const added = [
@@ -575,7 +571,7 @@ async function publish(state, by) {
     const list = state.lessons.map(fileEntry).filter((e) => e && e[0] === d).map((e) => e[1]);
     if (!list.length) continue;
     const text = lessonsText(list, d);
-    await writeFile(join(dir, 'skills', `lessons-${name}.md`), text);
+    await BE.putPublished(version, `skills/lessons-${name}.md`, text);
     files.push({ path: `skills/lessons-${name}.md`, words: text.split(/\s+/).filter(Boolean).length, preview: text });
   }
   for (const [name, dft] of Object.entries(state.drafts)) {
@@ -583,7 +579,7 @@ async function publish(state, by) {
     // A published note that is being edited stays in the version with its published text.
     const text = dft.status === 'trong_harness' ? dft.text : dft.live;
     if (typeof text !== 'string') continue;
-    await writeFile(join(dir, 'skills', `${name}.md`), text);
+    await BE.putPublished(version, `skills/${name}.md`, text);
     files.push({ path: `skills/${name}.md`, words: text.split(/\s+/).filter(Boolean).length });
   }
   const index = ['# Team resources', 'Use when: a task needs a lookup table, a calculation script or a template listed below.', ''];
@@ -592,16 +588,15 @@ async function publish(state, by) {
     if (f.status === 'da_duyet') f.status = 'trong_harness';
     if (f.status !== 'trong_harness') continue;
     const disc = DISC_FILE[f.disc];
-    await mkdir(join(dir, 'resources', disc), { recursive: true });
-    await writeFile(join(dir, 'resources', disc, f.name.split('/').pop()), await readFile(join(FILES, f.id)));
+    await BE.putPublished(version, `resources/${disc}/${f.name.split('/').pop()}`, (await BE.getFile(f.id)) || Buffer.alloc(0));
     index.push(`- \`/tmp/resources/${disc}/${f.name.split('/').pop()}\`: ${f.use}`);
     files.push({ path: `resources/${disc}/${f.name.split('/').pop()}`, bytes: f.size });
   }
   if (index.length > 3) {
-    await writeFile(join(dir, 'resources', 'INDEX.md'), index.join('\n') + '\n');
+    await BE.putPublished(version, 'resources/INDEX.md', index.join('\n') + '\n');
     files.push({ path: 'resources/INDEX.md', preview: index.join('\n') });
   }
-  state.published = { version, at: new Date().toISOString(), by, files, dir: `.data/published/v${version}` };
+  state.published = { version, at: new Date().toISOString(), by, files, dir: BE.publishedWhere(version) };
   state.versions.unshift({ version, at: state.published.at, by, files: files.length, items: added });
   log(state, by, `xuất bản phiên bản kiến thức ${version} (${added.length} mục mới)`, '#/thu?tab=xuat-ban');
   return state.published;
@@ -625,10 +620,9 @@ async function similar(state, text, self) {
       if (s >= 0.4) { out.push({ type: 'lesson', id: l.id, title: l.topic || l.id, snippet: body.slice(0, 220), score: s }); break; }
     }
   }
-  for (const f of (await readdir(SKILLS)).filter((f) => f.endsWith('.md'))) {
-    const name = f.slice(0, -3);
+  for (const [name, text] of await BE.skills()) {
     if (self?.type === 'note' && self.id === name) continue;
-    const parts = (await readFile(join(SKILLS, f), 'utf8')).split(/\n\s*\n|\n(?=#)/);
+    const parts = text.split(/\n\s*\n|\n(?=#)/);
     let best = null;
     for (const p of parts) { const s = overlap(q, terms(p)); if (s >= 0.4 && (!best || s > best.score)) best = { type: 'note', id: name, title: `${name}.md`, snippet: p.trim().slice(0, 220), score: s }; }
     if (best) out.push(best);
@@ -715,7 +709,7 @@ async function commentTarget(state, type, id) {
   if (type === 'file') return !!state.files.find((f) => f.id === id);
   if (type === 'proposal') return !!(state.proposals || []).find((p) => p.id === id);
   if (type === 'kanban') return !!(state.kanban || []).find((k) => k.id === id);
-  if (type === 'note') return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) && (!!state.drafts[id] || !!(await stat(join(SKILLS, `${id}.md`)).catch(() => null)));
+  if (type === 'note') return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) && (!!state.drafts[id] || (await BE.skills()).has(id));
   return false;
 }
 const str = (v, n) => String(v ?? '').slice(0, n);
@@ -728,7 +722,7 @@ async function noteHeadText(state, name) {
   const d = state.drafts[name];
   if (d && ['da_duyet', 'trong_harness'].includes(d.status)) return normalizeText(d.text);
   if (d && typeof d.live === 'string') return normalizeText(d.live);
-  const disk = await readFile(join(SKILLS, `${name}.md`), 'utf8').catch(() => '');
+  const disk = (await BE.skills()).get(name) ?? '';
   return normalizeText(disk);
 }
 function lessonHeadObj(state, id) {
@@ -808,6 +802,7 @@ async function proposalMetaAll(state) {
 
 // ---------- run machine status (Học): only when asked, read-only (tools/queue_alive.sh) ----------
 function machine() {
+  if (HOSTED) return { ok: false, alive: false, last: '', error: 'Nút này chỉ chạy khi web chạy ở máy chạy bài (có WSL). Bản trên mạng không gọi được máy đó: hỏi Học, hay mở web ở máy bằng node server.mjs.', at: new Date().toISOString() };
   const wslPath = String(PROJECT).replace(/\\/g, '/').replace(/^([A-Za-z]):/, (_, d) => `/mnt/${d.toLowerCase()}`);
   const distro = CONFIG.wslDistro || 'Ubuntu-24.04';
   return new Promise((resolve) => {
@@ -827,7 +822,7 @@ function send(res, code, body, type = 'application/json; charset=utf-8') {
 }
 async function body(req, max = 7 * 1024 * 1024) {
   const chunks = []; let n = 0;
-  for await (const c of req) { n += c.length; if (n > max) throw Object.assign(new Error('Quá cỡ: tối đa khoảng 4,5 MB mỗi lần gửi'), { code: 413 }); chunks.push(c); }
+  for await (const c of req) { n += c.length; if (n > max) throw Object.assign(new Error('Quá cỡ: tệp tối đa 3 MB mỗi lần gửi'), { code: 413 }); chunks.push(c); }
   return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
 }
 const find = (state, type, id) => (type === 'lesson' ? state.lessons.find((x) => x.id === id)
@@ -853,7 +848,7 @@ async function redIssues(state, type, id) {
   else if (type === 'lesson') issues = (await lessonCheck(state, item)).issues;
   else if (type === 'note') issues = (await noteCheck(id, item.text || '')).issues;
   else if (type === 'file') {
-    const content = TEXT_EXT.has(item.ext) ? await readFile(join(FILES, item.id), 'utf8').catch(() => '') : '';
+    const content = TEXT_EXT.has(item.ext) ? String((await BE.getFile(item.id)) || '') : '';
     issues = (await resourceCheck(state, item, content)).issues;
   }
   return issues.filter((i) => i.level === 'bad');
@@ -863,9 +858,14 @@ const FLOW = { nhap: ['dang_thu'], tra_lai: ['dang_thu', 'nhap'], dang_thu: ['ch
 const FLOW_PROPOSAL = { nhap: ['dang_thu'], tra_lai: ['dang_thu', 'nhap'], dang_thu: ['cho_duyet', 'nhap'], cho_duyet: ['da_duyet', 'tra_lai', 'nhap'], da_duyet: [], trong_harness: [] };
 const isToday = (iso) => new Date(iso).toDateString() === new Date().toDateString();
 
-createServer(async (req, res) => {
+// Which source bundle the caches (briefs, flag catalog) were built from: a new sync on the web clears them.
+let SRC_TAG = null;
+// One handler for both ways to run. On Vercel, vercel.json sends /api/<path> to api/index.mjs with the path in __path.
+export async function handle(req, res) {
   const url = new URL(req.url, 'http://x');
-  const path = decodeURIComponent(url.pathname);
+  const viaRewrite = url.searchParams.get('__path');
+  const path = viaRewrite !== null ? `/api/${viaRewrite.replace(/^\/+/, '')}` : decodeURIComponent(url.pathname);
+  url.searchParams.delete('__path');
   try {
     const km = req.method === 'GET' && path.match(/^\/kit\/([\w-]+\.png)$/);
     if (km) {
@@ -876,6 +876,23 @@ createServer(async (req, res) => {
       const [f, dir] = STATIC[path];
       return send(res, 200, await readFile(join(dir, f)), MIME[extname(f)]);
     }
+    let me = null;
+    if (path.startsWith('/api/')) {
+      if (!BE) return send(res, 503, { error: 'Web chưa nối kho dữ liệu (Upstash Redis). Châu làm theo docs/DEPLOY.md: nối Upstash ở Vercel → Storage, rồi Redeploy.', setup: true });
+      if (HOSTED) {
+        if (req.method === 'POST' && req.headers['x-requested-with'] !== 'ple') return send(res, 403, { error: 'Yêu cầu không đến từ trang của web' });
+        if (path === '/api/auth' || path === '/api/users') {
+          await authRoute({ req, res, path, body: req.method === 'POST' ? await body(req, 64 * 1024) : {}, kv: BE.kv, send });
+          return;
+        }
+        const u = await sessionUser(req, BE.kv);
+        if (!u) return send(res, 401, { error: 'Cần đăng nhập', login: true });
+        if (u.mustChange) return send(res, 403, { error: 'Đổi mật khẩu tạm trước khi dùng web', mustChange: true });
+        me = u.id;
+      }
+      const tag = await BE.sourceTag();
+      if (tag !== SRC_TAG) { SRC_TAG = tag; BRIEF = null; FLAG_CATALOG = null; }
+    }
     if (req.method === 'GET') {
       const state = await load();
       if (path === '/api/state') {
@@ -883,7 +900,7 @@ createServer(async (req, res) => {
         const all = await scores();
         const proposalMeta = await proposalMetaAll(state);
         const proposals = (state.proposals || []).map(({ baseText, afterText, appliedText, ...rest }) => rest);
-        return send(res, 200, { state: { ...state, drafts: undefined, proposals }, proposalMeta, notes, coverage: await coverage(state, notes),
+        return send(res, 200, { host: { hosted: HOSTED, me }, state: { ...state, drafts: undefined, proposals }, proposalMeta, notes, coverage: await coverage(state, notes),
           tasks: (await briefs()).tasks, runs: await runsNotes(all), scores: all, flagCatalog: await flagCatalog(),
           limits: { lesson: LESSON_BUDGET, resFile: RES_MAX_FILE, resTotal: RES_MAX_TOTAL, resCount: RES_MAX_COUNT, upload: MAX_UPLOAD, testsPerDay: 2 } });
       }
@@ -895,9 +912,9 @@ createServer(async (req, res) => {
       }
       const rm = path.match(/^\/api\/run\/([\w-]+)$/);
       if (rm) {
-        const f = (await readdir(DIGESTS).catch(() => [])).find((x) => x === `${rm[1]}.json`);
+        const f = (await BE.digestNames()).find((x) => x === `${rm[1]}.json`);
         if (!f) {
-          const d = JSON.parse(await readFile(join(UPRUNS, `${rm[1]}.json`), 'utf8').catch(() => 'null'));
+          const d = await BE.getRun(rm[1]);
           if (!d?.upload) return send(res, 404, { error: 'Không có bản tóm tắt log này' });
           return send(res, 200, { run: { ...d, opened: openedNotes(d) }, score: uploadScore(d), catalog: await flagCatalog() });
         }
@@ -908,7 +925,7 @@ createServer(async (req, res) => {
       // The package a member uploaded, as sent (Châu downloads it to check).
       const zm = path.match(/^\/api\/run-zip\/([\w-]{3,80})$/);
       if (zm) {
-        const zip = await readFile(join(UPRUNS, `${zm[1]}.zip`)).catch(() => null);
+        const zip = await BE.getRunZip(zm[1]);
         if (!zip) return send(res, 404, { error: 'Không có gói này' });
         res.writeHead(200, { 'content-type': 'application/zip', 'content-disposition': `attachment; filename="${zm[1]}.zip"`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
         return res.end(zip);
@@ -925,7 +942,7 @@ createServer(async (req, res) => {
       }
       const nm = path.match(/^\/api\/note\/([a-z0-9-]+)$/);
       if (nm) {
-        const current = await readFile(join(SKILLS, `${nm[1]}.md`), 'utf8').catch(() => '');
+        const current = (await BE.skills()).get(nm[1]) ?? '';
         const head = await noteHeadText(state, nm[1]);
         const openProposals = (state.proposals || []).filter((x) => x.targetType === 'note' && x.targetId === nm[1] && ACTIVE_PROP.includes(x.status))
           .map(({ id, by, title, status, updatedAt }) => ({ id, by, title, status, updatedAt }));
@@ -935,12 +952,16 @@ createServer(async (req, res) => {
       if (fm) {
         const f = state.files.find((x) => x.id === fm[1]);
         if (!f) return send(res, 404, { error: 'không có tệp' });
-        return send(res, 200, await readFile(join(FILES, f.id)), MIME[`.${f.ext}`] || 'application/octet-stream');
+        const buf = await BE.getFile(f.id);
+        if (!buf) return send(res, 404, { error: 'không có tệp' });
+        return send(res, 200, buf, MIME[`.${f.ext}`] || 'application/octet-stream');
       }
       return send(res, 404, { error: 'không có' });
     }
     if (req.method !== 'POST') return send(res, 404, { error: 'không có' });
     const b = await body(req);
+    // On the web the person is the one logged in, whatever the page sent.
+    if (me) b.by = me;
     // Read-only POST endpoints (no state mutation, do not block the write queue).
     if (path === '/api/check') {
       const state = await load();
@@ -948,7 +969,7 @@ createServer(async (req, res) => {
       if (b.kind === 'lesson') return send(res, 200, await lessonCheck(state, b.lesson || {}));
       if (b.kind === 'file') {
         const f = state.files.find((x) => x.id === b.id);
-        const content = f && TEXT_EXT.has(f.ext) ? await readFile(join(FILES, f.id), 'utf8') : '';
+        const content = f && TEXT_EXT.has(f.ext) ? String((await BE.getFile(f.id)) || '') : '';
         return send(res, 200, await resourceCheck(state, { ...f, ...(b.meta || {}) }, content));
       }
     }
@@ -964,7 +985,7 @@ createServer(async (req, res) => {
       return send(res, 200, { machine: await machine() });
     }
     // Every state-mutating request runs sequentially through writeQueue so concurrent edits never clobber state.json.
-    return await writeQueue(async () => {
+    return await writeQueue(() => retrying(res, async () => {
     const state = await load();
     if (path === '/api/proposal') {
       const now = new Date().toISOString();
@@ -977,7 +998,7 @@ createServer(async (req, res) => {
         if (targetType === 'note') {
           if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(targetId) || targetId.startsWith('lessons-')) return send(res, 400, { error: 'Tên note không hợp lệ' });
           const head = await noteHeadText(state, targetId);
-          isNew = !head && !(await stat(join(SKILLS, `${targetId}.md`)).catch(() => null)) && !state.drafts[targetId];
+          isNew = !head && !(await BE.skills()).has(targetId) && !state.drafts[targetId];
           baseText = head;
           baseHash = textHash(baseText);
           afterText = b.afterText !== undefined ? normalizeText(b.afterText) : baseText;
@@ -1096,19 +1117,19 @@ createServer(async (req, res) => {
     }
     if (path === '/api/file') {
       const data = Buffer.from(String(b.data || ''), 'base64');
-      if (data.length > MAX_UPLOAD) return send(res, 413, { error: 'Tệp quá 4,5 MB: dùng link ngoài' });
+      if (data.length > MAX_UPLOAD) return send(res, 413, { error: 'Tệp quá 3 MB: dùng link ngoài' });
       const name = String(b.name || '').replace(/\\/g, '/').split('/').filter((p) => p && p !== '..').join('/').slice(0, 200);
       const ext = (name.split('.').pop() || '').toLowerCase();
       if (['html', 'htm', 'svg', 'js', 'exe', 'bat', 'cmd', 'ps1', 'sh', 'zip'].includes(ext)) return send(res, 400, { error: `Không nhận tệp .${ext}` });
       const id = `f${Date.now().toString(36)}${randomBytes(2).toString('hex')}`;
-      await mkdir(FILES, { recursive: true });
-      await writeFile(join(FILES, id), data);
+      await BE.putFile(id, data);
       const m = b.meta || {};
       const row = { id, name, ext, size: data.length, disc: m.disc || 'G', topic: m.topic || '', kind: m.kind || 'ghi_chu', license: m.license || 'tu_lam',
         target: m.target || 'tham_khao', use: m.use || '', link: m.link || '', fromZip: m.fromZip || '', by: b.by, at: new Date().toISOString(), status: 'nhap' };
       state.files.unshift(row);
       log(state, b.by, `tải lên ${name}${row.fromZip ? ` (từ ${row.fromZip})` : ''}`, `#/tai-lieu?f=${id}`);
-      await save(state);
+      // A save that loses a race runs the step again with a new id: drop the bytes this attempt stored.
+      try { await save(state); } catch (e) { await BE.delFile(id).catch(() => {}); throw e; }
       return send(res, 200, { file: row });
     }
     if (path === '/api/file-meta') {
@@ -1301,7 +1322,7 @@ createServer(async (req, res) => {
       const name = String(b.name || 'goi.zip').replace(/[^\p{L}\p{N}._ -]/gu, '_').slice(0, 120);
       const buf = Buffer.from(String(b.data || ''), 'base64');
       if (!buf.length) return send(res, 400, { error: 'Chưa có tệp' });
-      if (buf.length > MAX_UPLOAD) return send(res, 413, { error: 'Gói quá 4,5 MB: bỏ ảnh hay tệp lớn trong thư mục log rồi nén lại' });
+      if (buf.length > MAX_UPLOAD) return send(res, 413, { error: 'Gói quá 3 MB: bỏ ảnh hay tệp lớn trong thư mục log rồi nén lại' });
       let entries;
       try { entries = zipEntries(buf); } catch (e) { return send(res, 422, { error: `Không đọc được tệp zip: ${e.message}` }); }
       const banned = entries.find((e) => /(^|\/)(grader|artifacts)(\/|$)/i.test(e.name));
@@ -1327,27 +1348,25 @@ createServer(async (req, res) => {
       if (summary && summary.task && summary.task !== digest.task) return send(res, 422, { error: `summary.json là của bài ${summary.task}, không phải ${digest.task}` });
       // The common format may carry the score itself when the package has no summary.json.
       if (!summary && typeof digest.score === 'number') summary = { task: digest.task, score: digest.score, status: 'ok', harness: digest.harness || '' };
-      const taken = (await readdir(DIGESTS).catch(() => [])).includes(`${trace}.json`) || (await readdir(UPRUNS).catch(() => [])).includes(`${trace}.json`);
+      const taken = (await BE.digestNames()).includes(`${trace}.json`) || (await BE.runNames()).includes(trace);
       if (taken) return send(res, 409, { error: `Lượt ${trace} đã có trên web` });
       const keep = summary ? Object.fromEntries(['score', 'status', 'measured', 'date', 'model', 'harness', 'judge', 'seconds'].filter((k) => summary[k] !== undefined).map((k) => [k, summary[k]])) : null;
       digest.upload = { by: b.by, at: new Date().toISOString(), name, bytes: buf.length, files: entries.length, summary: keep };
-      await mkdir(UPRUNS, { recursive: true });
-      await writeFile(join(UPRUNS, `${trace}.zip`), buf);
-      await writeFile(join(UPRUNS, `${trace}.json`), JSON.stringify(digest));
+      await BE.putRun(trace, buf, JSON.stringify(digest));
       log(state, b.by, `tải lên lượt chạy ${trace} (${digest.task})`, `#/luot/${trace}`);
-      await save(state);
+      // A save that loses a race runs the step again: drop this attempt's copy so the trace is free for it.
+      try { await save(state); } catch (e) { await BE.delRun(trace).catch(() => {}); throw e; }
       return send(res, 200, { trace, task: digest.task, steps: digest.timeline.length, flags: (digest.flags || []).length, score: typeof keep?.score === 'number' ? keep.score : null });
     }
     if (path === '/api/run-upload-delete') {
       const t = String(b.trace || '');
       if (!/^[\w-]{3,80}$/.test(t)) return send(res, 400, { error: 'Mã lượt không hợp lệ' });
-      const d = JSON.parse(await readFile(join(UPRUNS, `${t}.json`), 'utf8').catch(() => 'null'));
+      const d = await BE.getRun(t);
       if (!d?.upload) return send(res, 404, { error: 'Không có lượt tải lên này' });
       if (b.by !== d.upload.by && b.by !== 'chau') return send(res, 403, { error: 'Chỉ người tải lên hay Châu xóa được lượt này' });
-      await rm(join(UPRUNS, `${t}.json`), { force: true });
-      await rm(join(UPRUNS, `${t}.zip`), { force: true });
       log(state, b.by, `xóa lượt tải lên ${t} (${d.task})`, '#/luot');
       await save(state);
+      await BE.delRun(t);
       return send(res, 200, { deleted: true });
     }
     if (path === '/api/kanban-delete') {
@@ -1491,6 +1510,7 @@ createServer(async (req, res) => {
       if (!item) return send(res, 404, { error: 'Không có mục này' });
       if (b.by !== ownerOf(item) && b.by !== 'chau') return send(res, 403, { error: 'Chỉ người viết hay Châu xóa được' });
       const title = titleOf(state, b.type, b.id);
+      let dropBytes = null; // a deleted file's bytes go only after the state that forgets it is saved
       if (b.type === 'lesson' || b.type === 'note' || b.type === 'proposal') {
         if (!['nhap', 'tra_lai'].includes(item.status)) return send(res, 409, { error: 'Chỉ xóa được mục đang Nháp hay Bị trả lại: rút về nháp trước' });
       } else if (item.target === 'harness' && !['nhap', 'tra_lai'].includes(item.status)) {
@@ -1519,12 +1539,13 @@ createServer(async (req, res) => {
         delete state.drafts[b.id];
         // Also clear orphan merge markers pointing to a deleted legacy note draft.
         for (const l of state.lessons) if (l.mergeInto === b.id && !l.mergeProposal && l.status !== 'da_gop') { delete l.mergeInto; delete l.mergeAt; }
-      } else { state.files = state.files.filter((x) => x !== item); await rm(join(FILES, item.id), { force: true }); }
+      } else { state.files = state.files.filter((x) => x !== item); dropBytes = item.id; }
       state.tests = state.tests.filter((t) => !(t.type === b.type && t.item === b.id));
       state.requests = state.requests.filter((r) => !(r.type === b.type && r.item === b.id && r.status === 'cho_bat'));
       if (!reverted) for (const t of state.tickets) t.links = (t.links || []).filter((k) => !(k.type === b.type && k.id === b.id));
       log(state, b.by, reverted ? `bỏ bản sửa của ${title}, giữ bản trong harness` : `xóa ${title}`, reverted ? hrefOf(b.type, b.id) : '');
       await save(state);
+      if (dropBytes) await BE.delFile(dropBytes);
       return send(res, 200, { deleted: !reverted, reverted });
     }
     if (path === '/api/publish') {
@@ -1540,8 +1561,13 @@ createServer(async (req, res) => {
       return send(res, 200, { published: p });
     }
     return send(res, 404, { error: 'không có' });
-    });
+    }));
   } catch (e) {
     return send(res, Number.isInteger(e.code) && e.code >= 400 && e.code < 600 ? e.code : 500, { error: e.message });
   }
-}).listen(PORT, () => console.log(`workspace prototype on http://localhost:${PORT}`));
+}
+// Listen only when started as `node server.mjs`; api/index.mjs (Vercel) imports handle() instead.
+const isMain = !!process.argv[1] && import.meta.url.toLowerCase() === pathToFileURL(resolve(process.argv[1])).href.toLowerCase();
+if (isMain && !process.env.VERCEL) {
+  createServer(handle).listen(PORT, () => console.log(`workspace prototype on http://localhost:${PORT}${HOSTED ? ' (dữ liệu ở Redis, có đăng nhập)' : ''}`));
+}

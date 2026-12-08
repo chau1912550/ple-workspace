@@ -222,11 +222,11 @@ function kitPackPrompt(t) {
 1. Tạo thư mục tạm <giờ>-${t.id}-goi/ gồm:
    - ple-run.json (mẫu chung) và bao-cao-log.md (báo cáo có bảng log và biên dịch);
    - summary.json của lượt (điểm);
-   - thư mục log của lượt. Nếu cả gói vượt 4,5 MB thì bỏ ảnh và tệp lớn trong thư mục log, giữ ple-run.json, bao-cao-log.md và summary.json.
+   - thư mục log của lượt. Nếu cả gói vượt 3 MB thì bỏ ảnh và tệp lớn trong thư mục log, giữ ple-run.json, bao-cao-log.md và summary.json.
    (Nếu chạy bằng agy-harness: thêm bản tóm tắt <giờ>-task.json và .md do tools/run_digest.py tạo.)
 2. KHÔNG đưa vào: thư mục grader/, artifacts/, tests/, tệp khóa (local.env, *.env) hay tệp nào có token. Web từ chối gói có grader/ hay artifacts/.
 3. Nén trong WSL: cd vào thư mục tạm rồi chạy zip -r ../<giờ>-${t.id}.zip . (hay dùng Python zipfile). Không dùng Compress-Archive của PowerShell vì nó ghi đường dẫn bằng dấu \\.
-4. Kiểm tệp .zip không quá 4,5 MB, rồi báo tôi đường dẫn tệp.
+4. Kiểm tệp .zip không quá 3 MB, rồi báo tôi đường dẫn tệp.
 Sau đó tôi mở web đội, vào Lượt chạy → ${t.id} → bước 4, và kéo tệp .zip vào.`;
 }
 const KIT_PROMPTS = {
@@ -258,12 +258,12 @@ function runKit(taskId) {
         h`<button class="btn primary" data-act="kit-prompt" data-k="run" data-task="${t.id}">Chép prompt chạy bài</button>`)}
       ${step(2, 'Đọc log và biên dịch', 'Agent đọc log, làm báo cáo: bảng thông tin (ngày, agent, model, bài), bảng log đặt cạnh bảng biên dịch, giai đoạn, hồ sơ, đầu ra, hành vi đáng chú ý. Agent cũng tạo tệp ple-run.json theo mẫu chung để web đọc thẳng.',
         h`<button class="btn" data-act="kit-prompt" data-k="log" data-task="${t.id}">Chép prompt đọc log</button>`)}
-      ${step(3, 'Đóng gói', 'Gói ple-run.json, báo cáo, summary.json (điểm) và log thành một tệp .zip, tối đa 4,5 MB, không có grader/, artifacts/ hay tests/.',
+      ${step(3, 'Đóng gói', 'Gói ple-run.json, báo cáo, summary.json (điểm) và log thành một tệp .zip, tối đa 3 MB, không có grader/, artifacts/ hay tests/.',
         h`<button class="btn" data-act="kit-prompt" data-k="pack" data-task="${t.id}">Chép prompt đóng gói</button>`)}
       <li class="kit-step"><span class="kit-no">4</span><div class="stack" style="gap:6px"><h3>Tải lên để Châu duyệt</h3>
         <p class="small muted">Web đọc thẳng ple-run.json (hay bản tóm tắt của run_digest.py): tải lên là thấy ngay ở trang lượt chạy, đủ tab Diễn giải, Hồ sơ, Thời gian (log và biên dịch cạnh nhau). <a href="/kit/run-room.png" target="_blank" rel="noopener">Xem ảnh mẫu trang lượt chạy</a></p>
         <div class="drop" id="kit-drop" tabindex="0" role="button" aria-label="Chọn hoặc kéo thả gói .zip của lượt chạy">
-          <p><b>Kéo thả gói .zip của lượt chạy vào đây</b></p><p class="small">hoặc bấm để chọn tệp · tối đa 4,5 MB</p>
+          <p><b>Kéo thả gói .zip của lượt chạy vào đây</b></p><p class="small">hoặc bấm để chọn tệp · tối đa 3 MB</p>
           <input type="file" id="kit-pick" accept=".zip,application/zip" hidden></div>
         <p class="small" id="kit-msg" role="status"></p></div></li>
     </ol>
@@ -290,7 +290,7 @@ async function uploadRun(file) {
   const say = (m, bad = false) => { const el = document.getElementById('kit-msg'); if (el) { el.textContent = m; el.className = `small ${bad ? 'tag-bad' : 'muted'}`; } };
   if (!file) return;
   if (!/\.zip$/i.test(file.name)) return say('Chỉ nhận tệp .zip (xem bước 4).', true);
-  if (file.size > S.d.limits.upload) return say('Gói quá 4,5 MB: bỏ ảnh hay tệp lớn trong thư mục log rồi nén lại.', true);
+  if (file.size > S.d.limits.upload) return say('Gói quá 3 MB: bỏ ảnh hay tệp lớn trong thư mục log rồi nén lại.', true);
   say('Đang tải lên và kiểm gói…');
   const bytes = new Uint8Array(await file.arrayBuffer());
   let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
