@@ -833,3 +833,13 @@ web xem log ở máy là sao"; muốn một mẫu chung để web đọc kết q
   băm `c50805163eefeca7`. Đã trả `.claude/launch.json` về bản commit, tắt máy chủ 5186 và 5191, bật lại 5182 bằng mã
   mới (`/api/state` trả 29 bài; `/kit/run-room.png` trả 200).
 - Bàn giao: chưa commit, chưa push. Bước tiếp: Châu xem Bộ chạy bài; quyết có đưa web lên mạng thật không.
+
+**Ghi thêm 2026-12-08 03:52** (Châu: "Commit và push")
+- Quét trước khi push (kho công khai):
+  - so 9 chữ liên tiếp với 29 đề tóm tắt, quét cả phần hướng dẫn lẫn toàn bộ đề, trên 30 tệp và 8 commit: 0 chỗ trùng;
+  - mẫu khóa (AKIA, AIza, ghp_, hf_, sk-, khóa riêng…): không có;
+  - `.data/` và `config.json` vẫn bị bỏ qua, không tệp nào bị theo dõi.
+- [KQ] Commit `ccb2273` (8 tệp: Bộ chạy bài bản 2, mẫu chung `ple-run/1`, cột Biên dịch, báo thiếu máy chủ). Đã push
+  `b96c123..ccb2273` lên `main` của kho công khai `chau1912550/ple-workspace`; `git ls-remote` khớp `ccb2273`.
+- Bàn giao: kho GitHub đã có bản mới. Việc chờ Châu: có đưa web lên mạng thật không (hàm API, kho dữ liệu, đăng nhập);
+  chốt ngân sách chạy Hermes (khoảng 13 USD một bài, khóa API trả tiền).
