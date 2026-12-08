@@ -95,3 +95,36 @@ nội dung, ba màu trạng thái (`--ok`, `--warn`, `--bad`) chỉ dùng cho tr
   - chữ trên pastel, thấp nhất: 9,8 / 6,0;
   - chữ nút chính: 6,3 / 8,2.
 - **Màn 375px:** `scrollWidth = 375` trên 11 đường dẫn.
+
+## Chống "AI slop" và màu có nghĩa (cập nhật 2026-12-07 15:04)
+Châu thấy giao diện trông "do AI làm", nhất là các thanh viền màu ở mép trên và mép trái. Luật đầy đủ nằm ở mục "Chống
+AI slop" trong `SKILL.md` của skill.
+
+- **Không viền màu một bên ở bất kỳ đâu.** Trạng thái báo bằng chữ, bằng chấm nhỏ, hay bằng cả nền nhạt của khối. Lệnh
+  grep trong skill phải không in ra dòng nào.
+- **Câu "chạy ở máy, không ghi skills/" chỉ nói ở thanh trạng thái.** Số liệu trong khối đầu trang viết thành câu.
+- **Không ô vuông màu trang trí trước nhãn KPI. Số đếm cột Kanban để dạng chữ thường.**
+- **Ô "Xem như"** dùng `<select>` gốc với `appearance: base-select`:
+  - có ảnh đại diện, tên và vai trò; người đang xem có nền nhạt, tên đậm và dấu ✓;
+  - Firefox vẫn thấy danh sách thường, chữ "Tên. Vai trò".
+- **Nút chấm của kỹ sư:**
+
+  | Nút | Màu | Dấu |
+  |---|---|---|
+  | Đúng | `--ok` | ✓ |
+  | Sai | `--bad` | ✕ |
+  | Chưa rõ | `--warn` | ? |
+
+  Chọn rồi thì cả nút đổi sang màu đó.
+- **Nhóm cờ lỗi**, mỗi nhóm một màu (`--c-*` trong `base.css`). Chip có nền nhạt cùng màu, tiêu đề nhóm cũng cùng màu.
+
+  | Nhóm | Màu |
+  |---|---|
+  | Cần kỹ sư xem | đỏ cam |
+  | Hạ tầng | xanh dương |
+  | Công cụ và cách làm | vàng |
+  | Thời gian và nhịp | xanh ngọc |
+  | Code agent tự viết | hồng |
+  | Kết thúc | đỏ |
+
+  Tương phản chữ trên nền chip của nó: thấp nhất 4,91:1 ở nền sáng, 5,6:1 ở nền tối.

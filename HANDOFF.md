@@ -525,3 +525,215 @@ Cùng cuộc trò chuyện với phiên 4. Ghi thành phiên mới vì phiên 5 
 - Bước tiếp:
   - Châu xem và chỉnh màu khu vực hay cỡ khối đầu trang nếu muốn;
   - commit khi Châu bảo. Phần chưa commit gồm cả việc của phiên 4, 5 và 6.
+- Ghi thêm 2026-12-07 14:52: Châu bảo commit; commit `9485b8f` trên `main` (16 files changed, 2299 insertions(+), 490 deletions(-)). Gồm cả phần chưa commit của phiên 4, 5, 6 và 7. Chưa push.
+
+**Ghi thêm 2026-12-07 15:04** (Châu: giao diện "AI slop", viền màu trên và bên cạnh; ô "Xem như" dỏm; nút Đúng/Sai cần màu; nhóm cờ
+lỗi cần màu dễ nhận diện, "Cần kỹ sư xem" màu đỏ cam, chữ không lẫn với nền)
+- 14:54 · tra skill `design-taste-frontend`, phần dùng được cho web công cụ. Rà CSS tìm viền màu: 12 nhóm luật dùng
+  `border-left/top 3px` hay `inset 3px 0 0`, gồm:
+  - cột Kanban, thẻ Kanban;
+  - `.note-bad`, `.note-info`, `.prop-bar`, `.place`, `.hl`;
+  - `.tl li.flag`, `.cmt-list li.me`, `.pushed`, `.catlist`;
+  - logo `.mark`.
+- 14:56 · bỏ hết viền màu, thay bằng nền nhạt có bo góc hay chữ có màu.
+  - Thẻ Kanban "Ưu tiên cao" tô chữ màu `--bad`.
+  - Số đếm cột thành chữ thường; ô "Thêm thẻ…" trong suốt.
+  - Hàng lọc Kanban gọn trên một dòng.
+  - Bỏ ô vuông màu trước nhãn KPI.
+  - Số liệu đầu trang viết thành câu; bỏ câu "Chạy ở máy" khỏi khối đầu trang (đã có ở thanh trạng thái).
+  - Tệp: `public/base.css`, `public/ws.css`, `public/ws.js`, `public/kanban.js` (chữ mẫu ô thêm thẻ).
+- 14:58 · ghi mục "Chống AI slop" vào skill (`SKILL.md`, `references/checklist.md`, `references/components.md`); bỏ viền
+  dưới màu ở ký hiệu `.side-mark` của skill.
+- 15:00 · ô "Xem như": `<select id="as">` gốc với `appearance: base-select` (đã tra guide `rich-media-picker`,
+  `branded-select-styling`).
+  - Mỗi lựa chọn có ảnh đại diện, tên, vai trò. Người đang xem có nền nhạt, tên đậm, dấu ✓.
+  - Chữ cái ảnh đại diện lấy từ CSS, nên trình duyệt chưa hỗ trợ chỉ thấy "Châu. Điện, người duyệt".
+  - Tệp: `public/index.html`, `public/ws.css`.
+- 15:01 · nút chấm Đúng/Sai/Chưa rõ có dấu ✓ ✕ ? màu ok/bad/warn; chọn rồi thì cả nút đổi màu. Chỉ sửa CSS theo
+  `data-v`, áp cho cả trang Lượt chạy và Bàn của tôi.
+- 15:01 · nhóm cờ lỗi mỗi nhóm một màu (`--c-*`); `clsChip` trong `core.js` thêm class `cls-chip c-<nhóm>`; tiêu đề nhóm
+  trong danh sách cờ cùng màu.
+- 15:03 · ghi 3 mẫu mới vào skill: `.verdict`, `.cat-chip`, `.who-select` (trong `assets/tokens.css` và
+  `references/components.md`).
+- [KQ] 15:02 · grep viền màu trên `public/*.css`: không còn dòng nào. Đo bằng JS trên trang: không phần tử nào còn viền
+  một bên.
+- [KQ] 15:00 · `CSS.supports('appearance','base-select')` = true trên trình duyệt của app. Chọn Phương thì `#as`,
+  `localStorage['ws.as']` và thanh trạng thái đều đổi theo.
+- [KQ] 15:01 · bấm "Sai": `aria-pressed` đúng (sai=true, hai nút kia false). Web tự mở hộp "Tạo phiếu lỗi" như trước.
+- [KQ] 15:01 · tương phản chữ trên nền chip nhóm cờ lỗi:
+  - lần đo đầu: "Cần kỹ sư xem" 4,22:1 và "Thời gian và nhịp" 4,49:1 ở nền sáng, **không đạt**;
+  - làm đậm hai màu (`#a8360a`, `#08646f`) rồi đo lại: nền sáng thấp nhất 4,91:1, nền tối thấp nhất 5,60:1.
+- [KQ] 15:02 · `node --check` qua 13/13 tệp; kiểm thử 20/20; `.data/state.json` giữ mã băm `c50805163eefeca7`. Mọi
+  thao tác thử chạy trên bản sao dữ liệu ở cổng 5186. Đã tắt máy chủ đó và trả `.claude/launch.json` về bản gốc.
+- [VĐ] Ô "Xem như" kiểu mới chỉ có trên Chrome/Edge từ bản 135 (Safari từ 27). Firefox vẫn thấy danh sách của hệ điều
+  hành.
+- [QĐ] Giữ `<select>` gốc thay vì tự viết menu bằng JS. Lý do: phím bấm, trình đọc màn hình và các móc JS cũ (`#as`,
+  sự kiện `change`) vẫn chạy nguyên.
+- Bàn giao: chưa commit phần này. Mở `http://localhost:5182` và bấm Ctrl+F5 để xem.
+
+**Ghi thêm 2026-12-07 15:10** (Châu: "sao cái bảng kanban không kéo được")
+- 15:04 · tìm nguyên nhân trong `public/kanban.js`:
+  - thẻ Bài học và Đơn sửa đặt `draggable: false`; `moveCard()` gặp hai loại này chỉ hiện thông báo rồi dừng;
+  - bảng của Châu lúc đó chỉ có 3 bài học (L1, L2, L3), nên không thẻ nào kéo được;
+  - mọi thẻ vẫn có `cursor: grab`, nên người dùng tưởng kéo được.
+- 15:06 · sửa:
+  - Bài học và Đơn sửa kéo được khi chưa duyệt, và người xem là người viết hay Châu (cùng luật với máy chủ).
+  - Thả vào một cột là đi đúng bước vòng đời:
+
+    | Cột thả vào | Bước |
+    |---|---|
+    | Cần làm | Rút về nháp |
+    | Đang làm | Gửi thử |
+    | Chờ duyệt | Gửi duyệt |
+    | Hoàn thành | Châu thì mở hộp duyệt; người khác thì báo "Chỉ Châu duyệt" |
+
+  - Bước nào không được phép (theo `FLOW` của `server.mjs`) thì báo bằng lời dễ hiểu. Máy chủ vẫn chặn mọi luật, lý
+    do từ chối hiện lên màn hình.
+  - Cả cột nhận thả, kể cả tiêu đề và ô "Thêm thẻ…", không chỉ phần danh sách thẻ.
+  - Thẻ không kéo được có hình ổ khóa nhỏ và dòng giải thích khi rê chuột; chỉ thẻ kéo được mới có con trỏ bàn tay.
+  - Câu mô tả trên đầu trang Kanban nói rõ cách kéo bài học và đơn sửa.
+  - Tệp: `public/kanban.js`, `public/core.js` (móc `setFlowRunner`/`runFlow`), `public/ws.js` (gắn `flow`),
+    `public/ws.css`.
+- [KQ] 15:07 · công cụ kéo chuột của em có phát `dragstart` nhưng nhảy thẳng tới điểm cuối, nên không có `drop` (đã
+  ghi lại chuỗi sự kiện). Vì vậy em thử bằng chuỗi `dragstart` → `dragover` → `drop` → `dragend` trên bản sao dữ liệu,
+  cổng 5186:
+  - L2 (nháp) thả vào "Chờ duyệt": web báo "L2 chưa tự thử: kéo sang Đang làm trước…".
+  - L2 thả vào "Đang làm": máy chủ chặn vì "Chưa có bản tiếng Anh…". Đúng luật.
+  - L1 (chờ duyệt) thả vào "Hoàn thành", xem như Châu: mở hộp "Duyệt · Khả năng chịu tải của hãng".
+  - L3 (chờ duyệt) thả lên **tiêu đề** cột "Cần làm": "Đã rút về nháp".
+  - Thẻ việc K4 (tạo để thử): "Cần làm" → "Đang làm" → "Chờ duyệt" (thả lên tiêu đề cột) đều chuyển.
+  - Xem như Phương: L1, L2, L3 không kéo được, có lý do, ví dụ "Chỉ Tuấn (người viết) hay Châu đổi bước thẻ này";
+    K4 vẫn kéo được.
+- [KQ] 15:10 · `node --check` qua 13/13 tệp; kiểm thử 20/20; `.data/state.json` giữ mã băm `c50805163eefeca7`. Đã tắt
+  máy chủ 5186 và trả `.claude/launch.json` về bản gốc.
+- [VĐ] Chưa kéo được bằng chuột thật trong lần thử tự động (giới hạn của công cụ). Châu kéo thử trên trình duyệt sẽ xác
+  nhận lần cuối.
+- [QĐ] Kéo bài học hay đơn sửa đi qua đúng các bước có sẵn (`flow` của `ws.js`), không có đường tắt. Lý do: giữ mọi luật
+  (bằng chứng thử, chỉ Châu duyệt, xung đột) ở một chỗ.
+- Bàn giao: chưa commit. Mở `http://localhost:5182`, bấm Ctrl+F5, chọn "Xem như Châu" để kéo được cả 3 bài học.
+
+**Ghi thêm 2026-12-07 16:11** (Châu: ở trang lượt chạy muốn thấy API làm việc thế nào, đọc log thành chữ, và có prompt mô phỏng 3D để
+dán vào AI của mình. Ý thêm: một artifact có Đề, Log, Biên dịch và mô hình 3D, trong đó một chấm đi theo cách giải, có
+bong bóng "model đang nghĩ" và hành động từng bước)
+- 16:00 · đọc cấu trúc bản tóm tắt log ở `hackathon/team-web/prototype/data/*.json`:
+  - `timeline`: mỗi bước có `i, round, t, kind, what, secs, state, flags, exit`;
+  - `rounds[].tools`: số lần gọi từng công cụ `mcp_task_*`;
+  - `usage`: token vào, ra, suy nghĩ, đọc từ cache.
+
+  Log **không có chữ suy nghĩ** của model.
+- 16:02 · thêm tab **Diễn giải** vào trang một lượt chạy, mặc định mở khi chưa chọn cờ. Mã nằm trong `public/runs.js`,
+  không tạo tệp mới, để máy chủ 5182 đang chạy vẫn phục vụ được. Tab gồm:
+  - **"API làm việc thế nào":** một đoạn giải thích vòng gọi công cụ; 4 ô token (đọc vào, viết ra, suy nghĩ, đọc lại
+    từ cache, kèm tỷ lệ cache so với phần đọc vào); thanh số lần gọi theo công cụ; danh sách vòng nếu có nhiều vòng.
+  - **"Agent đã làm gì":** các giai đoạn gộp theo 3 loại việc (Học note, Đọc đề và dữ liệu, Viết và chạy script). Đoạn
+    chen 1–2 bước được nhập vào, mỗi giai đoạn tối đa 24 bước. Mỗi giai đoạn có mốc thời gian, một câu tiếng Việt, số
+    bước lỗi và cờ. Bấm vào thì mở bước đầu của giai đoạn đó trong Dòng thời gian.
+  - **Hai nút chép prompt:**
+    - "Chép prompt diễn giải": AI kể lại 4 mục (đã làm gì, API làm việc ra sao, chỗ đi vòng, ba việc nên sửa).
+    - "Chép prompt mô phỏng 3D (artifact)": một trang HTML dùng three.js, có 4 vùng Đề, Mô phỏng 3D, Log, Biên dịch.
+      Chấm sáng là model đi qua các trạm; bong bóng "Model đang nghĩ…" ghi rõ là **suy đoán**; bong bóng "Gọi công cụ
+      → đích"; tia sáng tới giá sách note. Có Phát/Dừng, từng bước, tốc độ 1×/10×/60×, và token ghi rõ là "ước tính".
+  - **Prompt chỉ có cấu trúc:** không có output, không có nội dung đề, không có tin nhắn cuối. Tài liệu của đề được thay
+    bằng "tài liệu đề #n". Đề không được web gửi xuống trình duyệt, nên prompt chừa chỗ `<<<ĐỀ … ĐỀ>>>` để người dùng tự
+    mở đề và dán vào.
+- 16:06 · sửa lỗi có từ trước: `clock()` hiện "0:60" khi số giây làm tròn lên 60; giờ làm tròn trước rồi mới chia.
+  Bỏ phần "(3,381 byte)" khỏi tên tệp trong phần diễn giải.
+- [KQ] 16:05 · số giai đoạn, trước và sau khi gộp theo loại việc:
+
+  | Lượt | Số bước | Giai đoạn (lần đầu) | Giai đoạn (bây giờ) |
+  |---|---|---|---|
+  | 222424 | 105 | 62 | 11 |
+  | 214750 | 130 | — | 11 |
+  | 204553 | 202 | — | 18 |
+
+- [KQ] 16:07 · prompt mô phỏng của lượt 222424:
+  - dài 16.406 ký tự; khối JSON đọc lại được, có 105 bước và 7 giai đoạn (đo trước khi đặt giới hạn 24 bước);
+  - không còn tên `project__` hay `Firm__`, không có `/filesystem/`, không có excerpt;
+  - có chỗ trống `<<<ĐỀ`.
+- [KQ] 16:10 · `node --check` qua 13/13 tệp; kiểm thử 20/20; console không lỗi; `.data/state.json` giữ mã băm
+  `c50805163eefeca7`. Thử trên bản sao dữ liệu, cổng 5186; đã tắt máy chủ đó và trả `.claude/launch.json` về bản gốc.
+- [VĐ] "Đăng nhập tài khoản để chạy bằng usage của người dùng" chưa làm. Lý do:
+  - Châu đã chốt "Hỏi thử" chỉ tạo prompt để chép, không gọi API;
+  - luật dự án cấm dùng API trả tiền khi Châu chưa đồng ý;
+  - đăng nhập theo người nằm trong việc "đưa lên nền thật".
+- [VĐ] Chưa dán thử prompt vào Claude hay Gemini để xem trang 3D chạy thật (cần tài khoản của người dùng).
+- [QĐ] Bong bóng "đang nghĩ" để AI suy đoán và ghi nhãn "suy đoán". Lý do: log không có suy nghĩ thật; không được bịa
+  như thật.
+- Bàn giao: chưa commit. Chờ Châu xác nhận mô tả artifact có đúng ý không.
+
+**Ghi thêm 2026-12-07 16:15** (Châu: hàng tab ở trang lượt chạy bị kẹt ra ngoài màn hình)
+- Nguyên nhân: tab "Diễn giải" thêm lúc 16:02 nâng hàng tab lên 6 tab, cột giữa chỉ rộng 578px. Luật `.tabs` cũ có
+  `overflow-x: auto` và `scrollbar-width: none`, nên tab cuối bị che mà không thấy thanh cuộn.
+- Sửa:
+  - `public/base.css`: `.tabs` tự xuống dòng (`flex-wrap: wrap`), bỏ việc ẩn phần tràn; nút tab `margin-bottom: -1px` để
+    gạch chân nằm đè lên viền dưới.
+  - `public/runs.js`: nhãn tab gọn hơn (Thời gian, Sổ tay, Tin cuối, Kỹ sư, Vòng); tên đầy đủ để ở `title`.
+- [KQ] 1440px: một hàng, đủ 6 tab trong cột 578px. 959px: hai hàng, không tab nào bị che. 375px: thử 6 trang (lượt chạy,
+  danh sách lượt, phiếu lỗi, đơn & duyệt, agent, skill), mọi tab đều thấy, tối đa 2 hàng, `scrollWidth = 375`.
+- [KQ] `node --check` qua; kiểm thử 20/20; `.data/state.json` giữ mã băm `c50805163eefeca7`. Thử trên bản sao dữ liệu,
+  cổng 5186; đã tắt máy chủ đó và trả `.claude/launch.json` về bản gốc. Chưa commit.
+
+**Ghi thêm 2026-12-07 16:41** (Châu: chạy bài ngay trên web là bất khả thi, nên Lượt chạy thành nơi phát "bộ chạy bài" theo ngành.
+Người dùng chạy bài trên máy họ bằng Antigravity Neon; web đưa các prompt (chạy bài, đọc log gồm token, vòng, bước và
+cách chấm điểm, dựng web xem log từ ảnh mẫu, đóng gói); người dùng nén thành một tệp rồi tải lên để Châu mở kiểm)
+- 16:14 · hỏi Châu 3 câu, Châu trả lời:
+  - "Sonnet của Hermes" là **Hermes Agent**. Đối chiếu `hackathon/docs/harness-compare-hermes.md`: đó là mẫu
+    `sample_submissions/hermes-opus` của bộ kit `google-research/ple`, bọc Hermes Agent của NousResearch.
+  - Gói tải lên gồm **bản tóm tắt, điểm và log thô**; web chỉ kiểm và hiện.
+  - Mỗi người **chỉ thấy bài ngành mình**; Châu thấy hết.
+- 16:20 · đọc công cụ của dự án mẹ (chỉ đọc) để prompt ghi đúng lệnh thật: `get_agy.sh`, `run_agy_lane.sh`,
+  `run_agy_local.sh`, `run_digest.py`, `docs/tasks/_briefs/INDEX.tsv` (checks 12, checks-judge 3, rubric 14),
+  `docs/rules-verified.md` mục 4 (cách chấm).
+- 16:24 · `server.mjs`:
+  - đọc zip bằng `node:zlib`, chuẩn hóa dấu `\` thành `/` (L48);
+  - `POST /api/run-upload`: từ chối gói có `grader/` hay `artifacts/`, bài không thuộc 29 bài dev, bài khác ngành, lượt
+    trùng, `summary.json` của bài khác;
+  - `POST /api/run-upload-delete`: chỉ người tải hay Châu xóa được;
+  - `GET /api/run-zip/<trace>` để tải lại gói gốc; `GET /kit/*.png` cho ảnh mẫu;
+  - `runsNotes` gộp lượt tải lên, thêm trường `tokens`, `steps`, `uploaded`.
+- 16:30 · `public/runs.js`:
+  - tab "Bài của tôi" (mặc định), lọc theo ngành;
+  - trang **Bộ chạy bài** `#/luot?bai=<bài>` gồm 5 bước, 4 prompt, ảnh mẫu, ô tải gói, danh sách lượt của bài có nút tải
+    gói và nút xóa;
+  - phần "kỳ vọng" lấy trung vị các lượt có sẵn (của bài, rồi của ngành, rồi của cả đội) cùng số liệu ple-bench công khai.
+
+  `public/ws.js`: trang Bộ chạy bài dùng đầu trang gọn và hiện tên bài trên đường dẫn. `public/ws.css`: kiểu dáng của
+  Bộ chạy bài.
+- 16:38 · chụp `public/kit/run-room.png` bằng Edge chạy ẩn (1440×1000, nền tối) trên bản sao dữ liệu, cổng 5186.
+- [KQ] 16:33 · `tests/run-upload.test.mjs` mới, 5 bài, đều qua ngay lần đầu:
+  - gói hợp lệ được lưu, có trong danh sách, có điểm, có dòng nhật ký, tải lại được;
+  - tên dùng dấu `\` và mục không nén vẫn đọc được;
+  - `grader/` và `artifacts/` bị từ chối (422), không lưu gì;
+  - Tuấn tải bài Điện bị chặn (403); Học tải được; lượt trùng bị chặn (409); gói không phải zip hay không có bản tóm
+    tắt bị chặn (422);
+  - chỉ người tải hay Châu xóa được.
+- [KQ] 16:40 · thử trên trình duyệt, bản sao dữ liệu, cổng 5186:
+  - Tuấn thấy 13 bài Xây dựng và Kết cấu; Hưng thấy 7 bài Cơ khí.
+  - 4 hộp prompt mở được, dài 838–2.466 ký tự; ảnh mẫu trả 200 `image/png`.
+  - Tải gói mẫu (892 byte) qua ô bước 5: web báo "Đã tải lên lượt 20261207-163000-task: 3 bước, 1 cờ lỗi, điểm 0.412",
+    chuyển sang trang lượt đó, có dòng "Tải lên bởi Tuấn · Tải gói (.zip)"; tab Diễn giải hiện đúng.
+  - Xóa lượt tải lên qua hộp xác nhận: danh sách còn 1 lượt.
+  - Màn 375px: `scrollWidth = 375` trên 3 trang mới. Console sạch.
+- [KQ] 16:41 · `node --check` qua 13/13 tệp; kiểm thử **25/25**; `.data/state.json` giữ mã băm `c50805163eefeca7`. Đã
+  tắt máy chủ 5186 và trả `.claude/launch.json` về bản gốc.
+- [QĐ] Phương và Học (không có ngành bài) thấy và tải được mọi bài, như Châu. Lý do: Phương lo harness, Học lo máy chạy
+  bài, cả hai làm với mọi bài; nếu giữ "chỉ ngành mình" thì họ không thấy bài nào. Châu muốn khác thì sửa `SEES_ALL`
+  trong `server.mjs` và `seesAll` trong `runs.js`.
+- [QĐ] Máy chủ tự mở gói zip, không nhận bản tóm tắt do trình duyệt đọc ra. Lý do: máy chủ tự kiểm được `grader/` và
+  `artifacts/`, và gói gốc được giữ nguyên cho Châu tải về.
+- [VĐ] Máy chủ 5182 đang chạy mã cũ của `server.mjs`. Phải bật lại (`node server.mjs`) thì mới tải gói lên và xem ảnh
+  mẫu được.
+- [VĐ] Chưa có ai chạy prompt chạy bài trên máy thật. Các lệnh trong prompt lấy từ phần chú thích đầu script; prompt
+  cũng dặn agent đọc lại chú thích trước khi chạy, vì đường dẫn trên máy khác có thể khác.
+- Bàn giao: chưa commit.
+- Ghi thêm 2026-12-07 16:43: Châu xác nhận giữ quyết định Phương và Học thấy và tải được mọi bài như Châu ("Đúng, giữ vậy"). Không sửa code.
+- Ghi thêm 2026-12-07 16:50: Châu hỏi "server đâu".
+  - Máy chủ 5182 (PID 43248, `node server.mjs`, bật 14:20 ở phiên Antigravity) vẫn chạy mã cũ: `/kit/run-room.png` trả
+    404, `/api/run-zip` trả "không có".
+  - Đã thêm cấu hình `ple-workspace` (cổng 5182, dữ liệu thật `.data/`) vào `.claude/launch.json` của thư mục này, dừng
+    PID 43248, rồi bật lại bằng cấu hình đó trong app Claude.
+  - [KQ] `/api/state` 200; `/kit/run-room.png` 200 `image/png`; `/api/run-zip/khong-co` trả "Không có gói này" (mã mới);
+    trang `#/luot?bai=lv-cable-sizing` hiện Bộ chạy bài, console sạch; `.data/state.json` giữ mã băm
+    `c50805163eefeca7` trước và sau khi bật lại.
+  - Lưu ý: máy chủ này do app Claude giữ. Tắt app hay tắt bản xem trước thì máy chủ dừng; bật lại bằng `node server.mjs`
+    trong thư mục này, hay bằng cấu hình `ple-workspace`.

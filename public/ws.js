@@ -2,7 +2,7 @@
 // Every item (lesson, note, resource) shows the same lifecycle and the next action where the member works on it.
 import { S, $, h, raw, esc, toast, api, refresh, render as paintNow, setRender, copy, st, issuesHtml, meter, who, lessonTitle, hhmm, ago, today, openDialog, later, flushLater, md, diff,
   PEOPLE, DISC, STATUS, KIND, LICENSE, TARGET, TPL, CHECKS5, TEST_KIND, VERDICT, icon, allItems, itemOf, lifecycle, runInfo, nextStep, evidenceHtml, testsOf, similarHtml,
-  actions, changes, taskOf, scoreHtml, when, commentsHtml, unreadMentions, lessonLine, lessonsUsed, canMerge, OWNER_OF, setNavPainter, hunksHtml, fieldDiffHtml } from "./core.js";
+  actions, changes, taskOf, scoreHtml, when, commentsHtml, unreadMentions, lessonLine, lessonsUsed, canMerge, OWNER_OF, setNavPainter, setFlowRunner, hunksHtml, fieldDiffHtml } from "./core.js";
 import { viewDesk } from "./desks.js";
 import { viewRuns, viewTickets, newTicketDialog } from "./runs.js";
 import { viewAgent } from "./agent.js";
@@ -582,10 +582,12 @@ const routeOf = () => {
   const [path, query] = (location.hash || '#/ban').split('?');
   const parts = path.split('/');
   const page = parts[1] || 'ban';
-  return { page, sub: parts[2] || '', query: query || '', active: page === 'do' ? 'luot' : page === 'thu' ? 'don' : (AREA[page] ? page : 'ban') };
+  const kit = page === 'luot' ? new URLSearchParams(query || '').get('bai') : '';
+  return { page, sub: parts[2] || kit || '', query: query || '', active: page === 'do' ? 'luot' : page === 'thu' ? 'don' : (AREA[page] ? page : 'ban') };
 };
 setRender(render);
 setNavPainter(() => paintNav());
+setFlowRunner((spec) => flow(spec));
 // Live numbers for the nav, the hero facts and the status bar.
 function counts() {
   const st = S.d.state;
@@ -657,7 +659,8 @@ function decorateHead() {
   const c = counts();
   const facts = (HERO_FACTS[active]?.(c) || []).map(([n, l, href]) => (href ? h`<a class="fact" href="${href}"><b>${n}</b> ${l}</a>` : h`<span class="fact"><b>${n}</b> ${l}</span>`));
   text.insertAdjacentHTML('afterbegin', h`<p class="eyebrow"><span class="no">${pageNo(active)}</span>${pg.grp}</p>`.s);
-  text.insertAdjacentHTML('beforeend', h`<div class="facts">${facts}<span class="dot-ok">Chạy ở máy, không ghi skills/</span></div>`.s);
+  // Where data is written is said once, in the status bar; the hero keeps only this page's numbers.
+  text.insertAdjacentHTML('beforeend', h`<div class="facts">${facts}</div>`.s);
   ph.insertAdjacentHTML('beforeend', h`<div class="hero-art" aria-hidden="true">${raw(icon(active))}</div>`.s);
 }
 function mapLegacyThu(query) {

@@ -30,14 +30,18 @@
     <span class="spacer"></span>
     <span class="pill-status" title="Máy chủ chạy ở máy này; chỉ ghi vào .data/">Local</span>
     <button id="theme-btn" class="icon-btn" type="button" title="Đổi nền sáng / tối" aria-label="Đổi nền sáng / tối"></button>
-    <label class="as">
+    <!-- A native select, opted into the customizable picker (appearance: base-select) where the browser has it; elsewhere
+         the OS list shows the plain text ("Châu. Điện, người duyệt"). The avatar letter comes from CSS, so it is not
+         part of that text. -->
+    <label class="as" for="as">
       <span>Xem như</span>
-      <select id="as">
-        <option value="chau">Châu · Điện, duyệt</option>
-        <option value="phuong">Phương · note chung</option>
-        <option value="hoc">Học · note chung</option>
-        <option value="tuan">Tuấn · Xây dựng, Kết cấu</option>
-        <option value="hung">Hưng · Cơ khí, Phòng cháy</option>
+      <select id="as" name="as" class="who-select">
+        <button type="button"><selectedcontent></selectedcontent></button>
+        <option value="chau"><span class="av av-chau" data-l="C" aria-hidden="true"></span><span class="who-txt"><span class="who-n">Châu<span class="sr">.</span></span> <span class="who-r">Điện, người duyệt</span></span></option>
+        <option value="phuong"><span class="av av-phuong" data-l="P" aria-hidden="true"></span><span class="who-txt"><span class="who-n">Phương<span class="sr">.</span></span> <span class="who-r">Harness, note chung</span></span></option>
+        <option value="hoc"><span class="av av-hoc" data-l="H" aria-hidden="true"></span><span class="who-txt"><span class="who-n">Học<span class="sr">.</span></span> <span class="who-r">Hạ tầng, note chung</span></span></option>
+        <option value="tuan"><span class="av av-tuan" data-l="T" aria-hidden="true"></span><span class="who-txt"><span class="who-n">Tuấn<span class="sr">.</span></span> <span class="who-r">Xây dựng, Kết cấu</span></span></option>
+        <option value="hung"><span class="av av-hung" data-l="Hư" aria-hidden="true"></span><span class="who-txt"><span class="who-n">Hưng<span class="sr">.</span></span> <span class="who-r">Cơ khí, Phòng cháy</span></span></option>
       </select>
     </label>
   </header>

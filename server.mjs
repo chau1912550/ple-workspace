@@ -8,6 +8,7 @@ import { join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { execFile } from 'node:child_process';
+import { inflateRawSync } from 'node:zlib';
 import { normalizeText, textHash, diffHunks, threeWayMerge, resolveBlocks, lessonSnapshot, lessonHash, mergeLessonFields, createWriteQueue } from './lib/merge3.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -18,6 +19,13 @@ const BRIEFS = join(PROJECT, 'docs', 'tasks', '_briefs');
 const DIGESTS = CONFIG.digests || join(PROJECT, 'team-web', 'prototype', 'data');
 const DATA = process.env.PLE_DATA_DIR || join(HERE, '.data');
 const FILES = join(DATA, 'files');
+// Run packages members upload from their own machine (Lượt chạy → Bộ chạy bài): <trace>.json (the run_digest.py digest,
+// plus who uploaded it and the score from summary.json) and <trace>.zip (the package as sent, for Châu to download).
+const UPRUNS = join(DATA, 'runs');
+// Who may upload a run of which task: engineers their own disciplines; Châu, Phương and Học (reviewer, harness,
+// infrastructure) any task. Mirrors PEOPLE[...].tasks in public/core.js (an empty list there means every task).
+const SEES_ALL = new Set(['chau', 'phuong', 'hoc']);
+const USER_DISCS = { tuan: ['C', 'S'], hung: ['M'] };
 const PUBLISHED = join(DATA, 'published');
 const STATE = join(DATA, 'state.json');
 const PORT = Number(process.env.PORT || CONFIG.port || 5181);
@@ -415,19 +423,65 @@ const matchScore = (all, task, started) => {
   const t = Date.parse(String(started).replace(' ', 'T'));
   return all.find((x) => x.task === task && Math.abs(Date.parse(String(x.date).replace(' ', 'T')) - t) < 6 * 60e3);
 };
-// One line per digest (the run_digest.py output): enough for lists, desks and the engineer queue.
+// ---------- uploaded run packages: a .zip (digest + summary.json + raw log) read with node:zlib, no library ----------
+function zipEntries(buf) {
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('không phải tệp zip');
+  const count = buf.readUInt16LE(eocd + 10); let p = buf.readUInt32LE(eocd + 16);
+  const out = [];
+  for (let k = 0; k < count; k++) {
+    if (p + 46 > buf.length || buf.readUInt32LE(p) !== 0x02014b50) throw new Error('mục lục zip hỏng');
+    const nlen = buf.readUInt16LE(p + 28); const xlen = buf.readUInt16LE(p + 30); const clen = buf.readUInt16LE(p + 32);
+    // Names made by PowerShell's Compress-Archive use backslashes (L48): normalise them.
+    const name = buf.subarray(p + 46, p + 46 + nlen).toString('utf8').replace(/\\/g, '/');
+    out.push({ name, method: buf.readUInt16LE(p + 10), csize: buf.readUInt32LE(p + 20), size: buf.readUInt32LE(p + 24), off: buf.readUInt32LE(p + 42) });
+    p += 46 + nlen + xlen + clen;
+  }
+  return out;
+}
+function zipRead(buf, e) {
+  if (e.size > 20 * 1024 * 1024) throw new Error(`${e.name} quá lớn`);
+  const start = e.off + 30 + buf.readUInt16LE(e.off + 26) + buf.readUInt16LE(e.off + 28);
+  const data = buf.subarray(start, start + e.csize);
+  if (e.method === 0) return data;
+  if (e.method === 8) return inflateRawSync(data);
+  throw new Error(`${e.name}: kiểu nén ${e.method} chưa hỗ trợ`);
+}
+async function uploadedDigests() {
+  const out = [];
+  for (const f of (await readdir(UPRUNS).catch(() => [])).filter((x) => x.endsWith('.json'))) {
+    const d = JSON.parse(await readFile(join(UPRUNS, f), 'utf8').catch(() => 'null'));
+    if (d?.trace && d.upload && Array.isArray(d.timeline)) out.push(d);
+  }
+  return out;
+}
+// An uploaded run is scored from the summary.json it carried (results/<task>/run-*/summary.json), never from grader/.
+const uploadScore = (d) => {
+  const sm = d.upload?.summary;
+  return sm && typeof sm.score === 'number' ? { score: sm.score, status: sm.status || '', harness: sm.harness || '', valid: typeof sm.measured === 'boolean' ? sm.measured : String(sm.status || 'ok') === 'ok' } : null;
+};
+// One line per digest (the run_digest.py output, and the ones members uploaded): enough for lists, desks and the
+// engineer queue.
 async function runsNotes(all) {
   const out = [];
-  for (const f of (await readdir(DIGESTS).catch(() => [])).filter((f) => f.endsWith('-task.json'))) {
-    const d = await readDigest(f);
+  const own = [];
+  for (const f of (await readdir(DIGESTS).catch(() => [])).filter((f) => f.endsWith('-task.json'))) own.push(await readDigest(f));
+  for (const d of [...own, ...await uploadedDigests()]) {
     const codes = {}; const classes = {};
     for (const fl of d.flags || []) { codes[fl.id] = (codes[fl.id] || 0) + 1; classes[fl.class] = (classes[fl.class] || 0) + 1; }
     const r = { trace: d.trace, task: d.task, started: d.started, ended: d.ended, model: d.model, effort: d.effort, minutes: d.minutes_used,
       limit: d.minutes_limit, rounds: (d.rounds || []).length, pushed: d.notes_pushed || [], opened: openedNotes(d), codes, classes,
       flags: (d.flags || []).map((fl) => ({ key: fl.key, id: fl.id, cls: fl.class, sev: fl.sev, title: fl.title, step: fl.step, round: fl.round,
         excerpt: String(fl.excerpt || '').slice(0, 400), source: fl.source || '' })) };
-    const m = matchScore(all, d.task, d.started);
-    if (m) Object.assign(r, { score: m.score, status: m.status, harness: m.harness, valid: m.valid });
+    r.tokens = d.usage?.total_tokens ?? null; r.steps = d.tool_calls ?? (d.timeline || []).length;
+    if (d.upload) {
+      r.uploaded = { by: d.upload.by, at: d.upload.at, name: d.upload.name, bytes: d.upload.bytes };
+      const sc = uploadScore(d); if (sc) Object.assign(r, sc);
+    } else {
+      const m = matchScore(all, d.task, d.started);
+      if (m) Object.assign(r, { score: m.score, status: m.status, harness: m.harness, valid: m.valid });
+    }
     out.push(r);
   }
   return out.sort((a, b) => String(b.started).localeCompare(String(a.started)));
@@ -775,6 +829,11 @@ createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const path = decodeURIComponent(url.pathname);
   try {
+    const km = req.method === 'GET' && path.match(/^\/kit\/([\w-]+\.png)$/);
+    if (km) {
+      const img = await readFile(join(PUB, 'kit', km[1])).catch(() => null);
+      return img ? send(res, 200, img, 'image/png') : send(res, 404, { error: 'không có' });
+    }
     if (req.method === 'GET' && STATIC[path]) {
       const [f, dir] = STATIC[path];
       return send(res, 200, await readFile(join(dir, f)), MIME[extname(f)]);
@@ -799,10 +858,22 @@ createServer(async (req, res) => {
       const rm = path.match(/^\/api\/run\/([\w-]+)$/);
       if (rm) {
         const f = (await readdir(DIGESTS).catch(() => [])).find((x) => x === `${rm[1]}.json`);
-        if (!f) return send(res, 404, { error: 'Không có bản tóm tắt log này' });
+        if (!f) {
+          const d = JSON.parse(await readFile(join(UPRUNS, `${rm[1]}.json`), 'utf8').catch(() => 'null'));
+          if (!d?.upload) return send(res, 404, { error: 'Không có bản tóm tắt log này' });
+          return send(res, 200, { run: { ...d, opened: openedNotes(d) }, score: uploadScore(d), catalog: await flagCatalog() });
+        }
         const d = await readDigest(f);
         const m = matchScore(await scores(), d.task, d.started);
         return send(res, 200, { run: { ...d, opened: openedNotes(d) }, score: m || null, catalog: await flagCatalog() });
+      }
+      // The package a member uploaded, as sent (Châu downloads it to check).
+      const zm = path.match(/^\/api\/run-zip\/([\w-]{3,80})$/);
+      if (zm) {
+        const zip = await readFile(join(UPRUNS, `${zm[1]}.zip`)).catch(() => null);
+        if (!zip) return send(res, 404, { error: 'Không có gói này' });
+        res.writeHead(200, { 'content-type': 'application/zip', 'content-disposition': `attachment; filename="${zm[1]}.zip"`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+        return res.end(zip);
       }
       if (path === '/api/route') {
         const q = url.searchParams;
@@ -1186,6 +1257,58 @@ createServer(async (req, res) => {
       else if (beforeOwner !== row.owner) log(state, b.by, `giao thẻ ${row.id} cho ${NAME[row.owner] || row.owner}`, `#/kanban?k=${row.id}`);
       await save(state);
       return send(res, 200, { card: row });
+    }
+    if (path === '/api/run-upload') {
+      if (!USERS.includes(b.by)) return send(res, 400, { error: 'Chọn người ở ô "Xem như" trước' });
+      const name = String(b.name || 'goi.zip').replace(/[^\p{L}\p{N}._ -]/gu, '_').slice(0, 120);
+      const buf = Buffer.from(String(b.data || ''), 'base64');
+      if (!buf.length) return send(res, 400, { error: 'Chưa có tệp' });
+      if (buf.length > MAX_UPLOAD) return send(res, 413, { error: 'Gói quá 4,5 MB: bỏ ảnh hay tệp lớn trong thư mục log rồi nén lại' });
+      let entries;
+      try { entries = zipEntries(buf); } catch (e) { return send(res, 422, { error: `Không đọc được tệp zip: ${e.message}` }); }
+      const banned = entries.find((e) => /(^|\/)(grader|artifacts)(\/|$)/i.test(e.name));
+      if (banned) return send(res, 422, { error: `Gói có ${banned.name}: không đưa thư mục grader/ hay artifacts/ lên. Bỏ ra rồi nén lại.` });
+      let digest = null; let summary = null;
+      for (const e of entries) {
+        if (e.name.endsWith('/')) continue;
+        const base = e.name.split('/').pop();
+        try {
+          if (base === 'summary.json') { summary ??= JSON.parse(zipRead(buf, e).toString('utf8')); continue; }
+          if (!digest && base.endsWith('.json')) {
+            const j = JSON.parse(zipRead(buf, e).toString('utf8'));
+            if (j && j.trace && j.task && Array.isArray(j.timeline) && Array.isArray(j.rounds)) digest = j;
+          }
+        } catch { /* not JSON or unreadable: skip this entry */ }
+      }
+      if (!digest) return send(res, 422, { error: 'Không thấy bản tóm tắt log trong gói: cần tệp .json do tools/run_digest.py tạo (có trace, task, timeline, rounds)' });
+      const trace = String(digest.trace);
+      if (!/^[\w-]{3,80}$/.test(trace)) return send(res, 422, { error: 'Mã lượt (trace) trong bản tóm tắt không hợp lệ' });
+      const task = (await briefs()).tasks.find((t) => t.id === digest.task);
+      if (!task) return send(res, 422, { error: `Bài ${digest.task} không nằm trong ${(await briefs()).tasks.length} bài dev` });
+      if (!SEES_ALL.has(b.by) && !(USER_DISCS[b.by] || []).includes(task.disc)) return send(res, 403, { error: `Bài ${task.id} không thuộc ngành của bạn` });
+      if (summary && summary.task && summary.task !== digest.task) return send(res, 422, { error: `summary.json là của bài ${summary.task}, không phải ${digest.task}` });
+      const taken = (await readdir(DIGESTS).catch(() => [])).includes(`${trace}.json`) || (await readdir(UPRUNS).catch(() => [])).includes(`${trace}.json`);
+      if (taken) return send(res, 409, { error: `Lượt ${trace} đã có trên web` });
+      const keep = summary ? Object.fromEntries(['score', 'status', 'measured', 'date', 'model', 'harness', 'judge', 'seconds'].filter((k) => summary[k] !== undefined).map((k) => [k, summary[k]])) : null;
+      digest.upload = { by: b.by, at: new Date().toISOString(), name, bytes: buf.length, files: entries.length, summary: keep };
+      await mkdir(UPRUNS, { recursive: true });
+      await writeFile(join(UPRUNS, `${trace}.zip`), buf);
+      await writeFile(join(UPRUNS, `${trace}.json`), JSON.stringify(digest));
+      log(state, b.by, `tải lên lượt chạy ${trace} (${digest.task})`, `#/luot/${trace}`);
+      await save(state);
+      return send(res, 200, { trace, task: digest.task, steps: digest.timeline.length, flags: (digest.flags || []).length, score: typeof keep?.score === 'number' ? keep.score : null });
+    }
+    if (path === '/api/run-upload-delete') {
+      const t = String(b.trace || '');
+      if (!/^[\w-]{3,80}$/.test(t)) return send(res, 400, { error: 'Mã lượt không hợp lệ' });
+      const d = JSON.parse(await readFile(join(UPRUNS, `${t}.json`), 'utf8').catch(() => 'null'));
+      if (!d?.upload) return send(res, 404, { error: 'Không có lượt tải lên này' });
+      if (b.by !== d.upload.by && b.by !== 'chau') return send(res, 403, { error: 'Chỉ người tải lên hay Châu xóa được lượt này' });
+      await rm(join(UPRUNS, `${t}.json`), { force: true });
+      await rm(join(UPRUNS, `${t}.zip`), { force: true });
+      log(state, b.by, `xóa lượt tải lên ${t} (${d.task})`, '#/luot');
+      await save(state);
+      return send(res, 200, { deleted: true });
     }
     if (path === '/api/kanban-delete') {
       state.kanban ||= [];

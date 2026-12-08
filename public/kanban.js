@@ -1,6 +1,6 @@
 // Bảng Kanban (#/kanban): team task tracker unifying custom Kanban cards (K*), Phiếu lỗi (P*), Đơn sửa (D*) & Bài học (L*).
 // Supports HTML5 drag-and-drop across columns (and across members in Swimlane view), quick-add per column, checklists & @Tên comments.
-import { S, $, h, api, toast, refresh, render, openDialog, PEOPLE, DISC, STATUS, TSTATUS,
+import { S, $, h, raw, api, toast, refresh, render, openDialog, runFlow, PEOPLE, DISC, STATUS, TSTATUS,
   who, when, ago, avatar, discDot, meter, commentsHtml, sendComment, insertMention, actions, changes, lessonTitle } from './core.js';
 import { ticketDialog } from './runs.js';
 
@@ -17,6 +17,14 @@ const SRC_LABEL = { kanban: 'Thẻ việc', ticket: 'Phiếu lỗi', proposal: '
 const mapTicketCol = (s) => ({ mo: 'todo', dang_sua: 'doing', cho_do: 'review', dong: 'done' }[s] || 'todo');
 const mapColToTicket = (c) => ({ todo: 'mo', doing: 'dang_sua', review: 'cho_do', done: 'dong' }[c]);
 const mapItemCol = (s) => (['nhap', 'tra_lai'].includes(s) ? 'todo' : s === 'dang_thu' ? 'doing' : s === 'cho_duyet' ? 'review' : 'done');
+
+// Lessons and proposals move by their lifecycle, so they drag only while not done and only for their author or Châu
+// (the same rule the server applies). A card that cannot move says why on hover.
+function lifecycleDrag(x) {
+  if (mapItemCol(x.status) === 'done') return { draggable: false, lockReason: 'Đã duyệt: không kéo lùi được. Muốn sửa thì mở và bấm "Tạo đơn sửa".' };
+  if (x.by !== S.as && S.as !== 'chau') return { draggable: false, lockReason: x.by === 'chau' ? 'Chỉ Châu (người viết) đổi bước thẻ này.' : `Chỉ ${who(x.by)} (người viết) hay Châu đổi bước thẻ này.` };
+  return { draggable: true, lockReason: '' };
+}
 
 // Build unified board cards from persisted Kanban cards + live workspace items.
 export function boardCards() {
@@ -45,7 +53,7 @@ export function boardCards() {
       col: mapItemCol(p.status), owner: p.by, disc: m.disc || 'G',
       prio: m.mergeStatus === 'conflict' ? 'cao' : 'vua',
       tag: p.targetType === 'note' ? `${p.targetId}.md` : p.targetId,
-      checks: [], updatedAt: p.updatedAt || p.at, draggable: false, badge: p.id,
+      checks: [], updatedAt: p.updatedAt || p.at, ...lifecycleDrag(p), badge: p.id,
       statusText: m.mergeStatus === 'conflict' ? `Xung đột (${m.conflicts})` : (STATUS[p.status] || p.status),
       conflict: m.mergeStatus === 'conflict', href: `#/don/${p.id}`, raw: p,
     });
@@ -56,7 +64,7 @@ export function boardCards() {
       key: `lesson:${l.id}`, src: 'lesson', id: l.id, title: lessonTitle(l), note: l.khi || '',
       col: mapItemCol(l.status), owner: l.by, disc: l.disc || 'G',
       prio: l.status === 'tra_lai' ? 'cao' : 'thap', tag: '', checks: [], updatedAt: l.updatedAt || l.at,
-      draggable: false, badge: l.id, statusText: STATUS[l.status] || l.status,
+      ...lifecycleDrag(l), badge: l.id, statusText: STATUS[l.status] || l.status,
       href: `#/bai-hoc/${l.id}`, raw: l,
     });
   }
@@ -85,7 +93,7 @@ function cardHtml(c) {
     : c.src === 'ticket'
       ? h`<button type="button" class="kb-card-title" data-act="tk-open" data-id="${c.id}">${c.title}</button>`
       : h`<a class="kb-card-title" href="${c.href}">${c.title}</a>`;
-  return h`<article class="kb-card ${cls}" data-kbkey="${c.key}" data-src="${c.src}" data-id="${c.id}" draggable="${c.draggable ? 'true' : 'false'}">
+  return h`<article class="kb-card ${cls}" data-kbkey="${c.key}" data-src="${c.src}" data-id="${c.id}" draggable="${c.draggable ? 'true' : 'false'}" ${c.lockReason ? raw(`title="${c.lockReason.replace(/"/g, '&quot;')}"`) : ''}>
     <div class="kb-card-top">
       <span class="row" style="gap:5px">${discDot(c.disc)}<span class="mono">${c.badge}</span><span>· ${SRC_LABEL[c.src]}</span></span>
       ${c.conflict ? h`<span class="tag-bad" style="font-weight:600">${c.statusText}</span>` : h`<span>${c.statusText}</span>`}
@@ -98,7 +106,7 @@ function cardHtml(c) {
       ${c.draggable ? h`<span class="kb-moves">
         ${prevCol ? h`<button type="button" class="kb-mv" data-act="kb-mv" data-src="${c.src}" data-id="${c.id}" data-col="${prevCol}" title="Chuyển sang ${KANBAN_COLS[idx - 1][1]}" aria-label="Chuyển sang ${KANBAN_COLS[idx - 1][1]}">←</button>` : ''}
         ${nextCol ? h`<button type="button" class="kb-mv" data-act="kb-mv" data-src="${c.src}" data-id="${c.id}" data-col="${nextCol}" title="Chuyển sang ${KANBAN_COLS[idx + 1][1]}" aria-label="Chuyển sang ${KANBAN_COLS[idx + 1][1]}">→</button>` : ''}
-      </span>` : h`<span class="small muted">${ago(c.updatedAt)}</span>`}
+      </span>` : h`<span class="small muted row" style="gap:5px">${c.lockReason ? raw('<svg class="ico" viewBox="0 0 24 24" style="width:13px;height:13px" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>') : ''}${ago(c.updatedAt)}</span>`}
     </div>
   </article>`;
 }
@@ -114,7 +122,7 @@ function columnsHtml(cards) {
         </div>
         <div class="kb-quick">
           <form class="kb-qform" data-col="${col}">
-            <input type="text" placeholder="+ Thêm nhanh vào ${label}…" aria-label="Thêm nhanh vào ${label}">
+            <input type="text" placeholder="Thêm thẻ…" aria-label="Thêm nhanh thẻ vào cột ${label}">
           </form>
         </div>
       </section>`;
@@ -162,7 +170,7 @@ export function viewKanban(query) {
   const activeCount = (uid) => all.filter((c) => (!uid || c.owner === uid) && c.col !== 'done').length;
   return h`<div class="ph">
     <div><h1 tabindex="-1">Bảng việc (Kanban)</h1>
-      <p>Theo dõi công việc của cả 5 thành viên theo trạng thái. Kéo thả thẻ giữa các cột (hoặc bấm ← →); đồng bộ sẵn Phiếu lỗi, Đơn sửa và Bài học.</p></div>
+      <p>Theo dõi công việc của cả 5 thành viên. Kéo thẻ giữa các cột (hoặc bấm ← →). Bài học và Đơn sửa đi theo vòng đời: kéo là gửi thử, gửi duyệt hay rút về; chỉ người viết hay Châu kéo được.</p></div>
     <button class="btn primary" data-act="kb-new">+ Thêm thẻ việc</button>
   </div>
   <div class="kb-toolbar">
@@ -222,7 +230,37 @@ async function moveCard(src, id, targetCol, targetOwner = '') {
     toast(`Đã cập nhật phiếu ${id}`);
     return refresh();
   }
-  toast('Đơn sửa & Bài học đổi cột tự động theo vòng đời duyệt (mở thẻ để thao tác)', 'ok');
+  return moveLifecycle(src, id, targetCol, targetOwner);
+}
+
+// A lesson or a proposal dropped on a column takes that column's lifecycle step. Allowed steps mirror FLOW in
+// server.mjs; the server still checks every rule (author, red checks, test evidence, conflicts, only Châu approves)
+// and a refusal is shown as its message.
+const NEXT_OK = { nhap: ['dang_thu'], tra_lai: ['dang_thu', 'nhap'], dang_thu: ['cho_duyet', 'nhap'], cho_duyet: ['nhap'] };
+const STEP_OF = { todo: 'nhap', doing: 'dang_thu', review: 'cho_duyet' };
+async function moveLifecycle(src, id, targetCol, targetOwner) {
+  const item = src === 'lesson' ? S.d.state.lessons.find((x) => x.id === id) : (S.d.state.proposals || []).find((x) => x.id === id);
+  if (!item) return;
+  const from = mapItemCol(item.status);
+  if (targetOwner && targetOwner !== item.by) toast(`${id} giữ người viết là ${who(item.by)}: chỉ đổi cột, không đổi người`);
+  if (from === targetCol) return;
+  if (targetCol === 'done') {
+    if (S.as !== 'chau') return toast('Chỉ Châu duyệt. Kéo sang "Chờ duyệt / Kiểm" để gửi Châu.', 'bad');
+    if (item.status !== 'cho_duyet') return toast(`${id} chưa gửi duyệt: kéo sang "Chờ duyệt / Kiểm" trước.`, 'bad');
+    return runFlow(`review:${src}:${id}`);
+  }
+  const step = STEP_OF[targetCol];
+  if (!(NEXT_OK[item.status] || []).includes(step)) {
+    if (item.status === 'nhap' && step === 'cho_duyet') return toast(`${id} chưa tự thử: kéo sang "Đang làm" trước, có bằng chứng thử rồi mới gửi duyệt.`, 'bad');
+    if (item.status === 'cho_duyet' && step === 'dang_thu') return toast(`${id} đang chờ duyệt: muốn sửa thì kéo về "Cần làm" để rút lại.`, 'bad');
+    return toast(`${id} không chuyển thẳng từ "${STATUS[item.status] || item.status}" sang "${STATUS[step] || step}".`, 'bad');
+  }
+  if (step === 'cho_duyet') return runFlow(`send:${src}:${id}`);
+  if (step === 'nhap') return runFlow(`back:${src}:${id}`);
+  if (src === 'proposal') return runFlow(`test:proposal:${id}`);
+  await api('/api/status', { type: 'lesson', id, status: 'dang_thu' });
+  toast(`Đã chuyển ${id} sang Tự thử: thêm bằng chứng thử rồi kéo sang "Chờ duyệt / Kiểm"`);
+  return refresh();
 }
 
 // ---------- Create / Detail dialogs ----------
@@ -404,9 +442,11 @@ document.addEventListener('dragend', () => {
   for (const el of document.querySelectorAll('.kb-card.dragging')) el.classList.remove('dragging');
   for (const el of document.querySelectorAll('.kb-drop-over')) el.classList.remove('kb-drop-over');
 });
+// The whole column takes a drop (header and quick-add too), not only the card list, so a slightly short drop still lands.
+const zoneOf = (t) => t.closest?.('[data-drop-col]') || t.closest?.('.kb-col')?.querySelector('[data-drop-col]');
 document.addEventListener('dragover', (e) => {
   if (!dragging) return;
-  const zone = e.target.closest?.('[data-drop-col]');
+  const zone = zoneOf(e.target);
   if (!zone) return;
   e.preventDefault();
   e.dataTransfer.dropEffect = 'move';
@@ -420,7 +460,7 @@ document.addEventListener('dragleave', (e) => {
 });
 document.addEventListener('drop', (e) => {
   if (!dragging) return;
-  const zone = e.target.closest?.('[data-drop-col]');
+  const zone = zoneOf(e.target);
   if (!zone) return;
   e.preventDefault();
   const col = zone.dataset.dropCol;

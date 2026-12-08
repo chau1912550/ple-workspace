@@ -82,6 +82,10 @@ export async function api(path, body) {
 let painter = () => {};
 let navPainter = () => {};
 export const setNavPainter = (fn) => { navPainter = fn; };
+// Lifecycle steps (gửi thử, gửi duyệt, rút về, duyệt) live in ws.js; the Kanban board runs them through this hook.
+let flowRunner = async () => {};
+export const setFlowRunner = (fn) => { flowRunner = fn; };
+export const runFlow = (spec) => flowRunner(spec);
 export const paintNav = () => navPainter();
 export const setRender = (fn) => { painter = fn; };
 export const render = () => painter();
@@ -212,7 +216,7 @@ export function runInfo(task) {
 }
 export const flagMeta = (code) => S.d.flagCatalog.flags[code] || { title: code, means: '', do: '', class: '', sev: 'info' };
 export const clsName = (cls) => S.d.flagCatalog.classes[cls]?.name || cls;
-export const clsChip = (cls, n) => h`<span class="chip"><span class="cls ${cls}"></span>${clsName(cls)}${n !== undefined ? ` · ${n}` : ''}</span>`;
+export const clsChip = (cls, n) => h`<span class="chip cls-chip c-${cls}"><span class="cls ${cls}"></span>${clsName(cls)}${n !== undefined ? ` · ${n}` : ''}</span>`;
 export const verdictOf = (trace, key) => S.d.state.verdicts[`${trace}:${key}`];
 export const ticketOfFlag = (trace, key) => S.d.state.tickets.find((t) => t.trace === trace && t.key === key);
 

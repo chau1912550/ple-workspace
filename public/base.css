@@ -44,8 +44,10 @@
   /* Aliases for the names the views already use. */
   --bg: var(--paper); --text: var(--ink); --muted: var(--ink-3); --line: var(--edge); --line-strong: var(--edge-strong);
   --brass: var(--warn); --brass-soft: var(--warn-soft);
-  --c-ha_tang: light-dark(#5f6b80, #9aa6bb); --c-cong_cu: light-dark(#9a6400, #e3b35a); --c-code_agent: light-dark(#6a655c, #a09b91);
-  --c-ky_su: var(--accent); --c-nhip: light-dark(#0f7d86, #6cc7cf); --c-ket_thuc: var(--bad);
+  /* Flag classes: one recognisable colour each ("Cần kỹ sư xem" is red-orange). Deep shade in light mode, bright shade in
+     dark mode, so the words stay readable on their own tint (measured in HANDOFF). */
+  --c-ky_su: light-dark(#a8360a, #ff9a62); --c-ha_tang: light-dark(#2f56c7, #9fb3ff); --c-cong_cu: light-dark(#875800, #eec25c);
+  --c-nhip: light-dark(#08646f, #6fd0d8); --c-code_agent: light-dark(#a8306a, #f39cc4); --c-ket_thuc: light-dark(#b91c1c, #ff7f7f);
   --d-E: light-dark(#b07a00, #e6c15c); --d-M: light-dark(#0f7d86, #6cc7cf); --d-F: light-dark(#c42b1c, #ff8073);
   --d-C: light-dark(#13784a, #62d49b); --d-S: light-dark(#3d5fa8, #93a6ff); --d-G: light-dark(#7d786f, #a09b91);
 
@@ -95,7 +97,6 @@ code, pre, .mono { font-family: var(--mono); font-size: 12.5px; }
 .mark {
   display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; flex: none;
   background: var(--ink); color: var(--paper); font: 800 10.5px/1 var(--font); letter-spacing: .03em;
-  box-shadow: inset 0 -3px 0 var(--area);
 }
 .side-nav { flex: 1; min-height: 0; overflow: auto; display: grid; align-content: start; gap: 2px; margin: var(--s1) -4px 0; padding: 0 4px; scrollbar-width: thin; }
 .side .grp { margin: var(--s4) var(--s2) var(--s1); font-size: 12px; font-weight: 600; color: var(--ink-3); }
@@ -175,11 +176,11 @@ main:focus { outline: none; }
   background: var(--ink); color: var(--paper); font-size: 11.5px; font-weight: 800; font-variant-numeric: tabular-nums;
 }
 .ph.hero .facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin-top: 2px; font-size: 13px; font-weight: 650; color: var(--ink-2); }
-.facts .fact { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: var(--r-sm); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sm); text-decoration: none; font-variant-numeric: tabular-nums; }
-.facts a.fact:hover { box-shadow: var(--shadow-md); }
-.facts .fact b { font-weight: 800; }
-.facts .dot-ok { display: inline-flex; align-items: center; gap: 8px; }
-.facts .dot-ok::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+/* Facts read as a sentence: bold number, plain words, a middle dot between. No pills, no shadows. */
+.facts .fact { color: var(--ink-2); font-weight: 500; text-decoration: none; font-variant-numeric: tabular-nums; }
+.facts .fact + .fact::before { content: "·"; margin-right: var(--s3); color: var(--ink-3); }
+.facts a.fact:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.facts .fact b { color: var(--ink); font-weight: 800; }
 .hero-art { position: absolute; right: -28px; top: 50%; translate: 0 -50%; width: 250px; height: 250px; color: var(--ink); opacity: .075; pointer-events: none; z-index: 0; }
 .hero-art .ico { width: 100%; height: 100%; stroke-width: 1.1; }
 
@@ -272,10 +273,11 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .fitem .ft { font-size: 14px; font-weight: 600; }
 .fitem .fm { grid-column: 2; font-size: 12px; color: var(--ink-3); }
 .fitem.rated .ft::after { content: " ✓"; color: var(--ok); }
-.tabs { display: flex; gap: var(--s1); border-bottom: 1px solid var(--edge); padding: 0 var(--s3); overflow-x: auto; scrollbar-width: none; }
+/* Tabs wrap to a second row when the pane is narrow: a hidden-scrollbar overflow left the last tabs off-screen. */
+.tabs { display: flex; flex-wrap: wrap; gap: 0 var(--s1); border-bottom: 1px solid var(--edge); padding: 0 var(--s3); }
 .tabs button {
   font: inherit; font-weight: 600; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--ink-3);
-  padding: 11px 10px; cursor: pointer; white-space: nowrap; transition: color var(--dur) var(--ease), border-color var(--dur-slow) var(--ease);
+  padding: 11px 9px; margin-bottom: -1px; cursor: pointer; white-space: nowrap; transition: color var(--dur) var(--ease), border-color var(--dur-slow) var(--ease);
 }
 .tabs button:hover { color: var(--ink); }
 .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
@@ -289,9 +291,9 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .doc .src { margin-top: var(--s4); padding-top: var(--s3); border-top: 1px solid var(--edge); font-size: 12px; color: var(--ink-3); font-weight: 600; }
 .hl {
   display: block; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer;
-  background: var(--warn-soft); border: 0; border-left: 3px solid var(--warn); border-radius: 4px; padding: 4px 8px;
+  background: var(--warn-soft); border: 0; border-radius: 6px; padding: 4px 8px;
 }
-.hl.ky_su { background: var(--accent-soft); border-left-color: var(--accent); }
+.hl.ky_su { background: color-mix(in oklab, var(--c-ky_su) 16%, transparent); }
 .tl { list-style: none; margin: 0; padding: 0; font-size: 13px; }
 .tl li { border-bottom: 1px solid var(--edge); }
 .tl .rnd { padding: 10px 4px 6px; font-weight: 600; color: var(--ink-3); font-size: 12px; border-bottom: 1px solid var(--edge); background: var(--surface-2); }
@@ -303,8 +305,9 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .tl .w { font-family: var(--mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tl .s, .tl .at { color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .tl .s { text-align: right; }
-.tl li.flag { box-shadow: inset 3px 0 0 var(--warn); }
-.tl li.flag.bad { box-shadow: inset 3px 0 0 var(--bad); }
+/* A flagged step is tinted, never striped. */
+.tl li.flag { background: var(--warn-soft); }
+.tl li.flag.bad { background: var(--bad-soft); }
 .tl li.sel { background: var(--accent-soft); }
 .tl pre { margin: 0 0 8px 116px; white-space: pre-wrap; word-break: break-word; background: var(--surface-2); padding: 8px; border-radius: var(--r-sm); max-height: 260px; overflow: auto; }
 .kind { font-size: 12px; color: var(--ink-3); }

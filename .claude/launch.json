@@ -2,10 +2,25 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "ple-workspace",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "D:/Local/Projects/Active/ple-workspace/server.mjs"
+      ],
+      "env": {
+        "PORT": "5182"
+      },
+      "port": 5182
+    },
+    {
       "name": "ple-workspace-test",
       "runtimeExecutable": "node",
-      "runtimeArgs": ["D:/Local/Projects/Active/ple-workspace/server.mjs"],
-      "env": { "PORT": "5183" },
+      "runtimeArgs": [
+        "D:/Local/Projects/Active/ple-workspace/server.mjs"
+      ],
+      "env": {
+        "PORT": "5183"
+      },
       "port": 5183
     }
   ]

@@ -51,6 +51,11 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
     chấm cờ D1, D2), `tests` (bằng chứng thử), `activity`, `harnessTodo`, `versions`, `engChecks` (đối chiếu kỹ sư theo
     lượt), `comments` (trao đổi, `@Tên` nhắc người);
   - `files/`: tệp tải lên;
+  - `runs/`: gói lượt chạy thành viên tải lên ở Lượt chạy → Bộ chạy bài.
+    - Mỗi lượt có `<trace>.json` (bản tóm tắt của `run_digest.py`, kèm người tải và điểm lấy từ `summary.json`) và
+      `<trace>.zip` (gói gốc, tải lại được ở `/api/run-zip/<trace>`).
+    - Máy chủ tự mở zip bằng `node:zlib`; từ chối gói có `grader/` hay `artifacts/`.
+    - Kỹ sư chỉ tải được bài ngành mình; Châu, Phương, Học tải được mọi bài. Chỉ người tải hay Châu xóa được.
   - `published/v<N>/`: bản xuất bản.
 
   **Không bao giờ ghi vào `hackathon/skills/`.** Đưa kiến thức đã duyệt vào harness thật là việc của script
@@ -67,7 +72,16 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   - `core.js`: trạng thái, hàm dùng chung, vòng đời mục, thang thử, bằng chứng thử;
   - `ws.js`: khung trang, điều hướng, trang Tài liệu, Bài học, Skill, Thử và duyệt;
   - `desks.js`: Bàn của tôi theo vai (Châu duyệt, Phương harness, Học máy chạy bài, Tuấn và Hưng kỹ sư ngành);
-  - `runs.js`: Lượt chạy (Phòng xem lượt chạy) và Phiếu lỗi;
+  - `runs.js`: Lượt chạy và Phiếu lỗi.
+    - Tab "Bài của tôi": kỹ sư chỉ thấy bài ngành mình; Châu, Phương, Học thấy hết.
+    - **Bộ chạy bài** (`#/luot?bai=<bài>`), 5 bước:
+      1. prompt chạy bài cho Hermes Agent hay AI agent trên máy người dùng;
+      2. prompt đọc log;
+      3. ảnh mẫu `public/kit/run-room.png` (phục vụ qua đường dẫn `/kit/*.png`) và prompt dựng web xem log ở máy;
+      4. prompt đóng gói;
+      5. ô tải gói `.zip` lên.
+    - Tab **Diễn giải** trong một lượt: API làm việc thế nào, log gộp thành giai đoạn, prompt diễn giải và prompt
+      artifact 3D.
   - `agent.js`: Agent thấy gì (ghép prompt một bài, ma trận 29 bài kèm khung thử luật định tuyến, danh mục note);
   - `compare.js`: So sánh phiên bản (hai mốc harness trên 29 bài, bài tụt lên đầu);
   - `proposals.js`: Đơn sửa (`#/don`): sửa note hay bài học qua đơn riêng, Trước ↔ Sau, gộp ba chiều, xử lý xung đột
@@ -142,7 +156,7 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   - chữ hiển thị tiếng Việt, tên trong code tiếng Anh.
 - **Kiểm sau khi sửa:**
   1. `node --check server.mjs` và `node --check` từng tệp `public/*.js`, `lib/*.mjs`.
-  2. `node --test tests/merge3.test.mjs tests/proposals.test.mjs tests/regressions.test.mjs` (Node 22 không nhận tên
+  2. `node --test tests/merge3.test.mjs tests/proposals.test.mjs tests/regressions.test.mjs tests/kanban.test.mjs tests/run-upload.test.mjs` (Node 22 không nhận tên
      thư mục `tests/`; phải liệt kê tệp). Kiểm thử chạy máy chủ trên thư mục dữ liệu tạm (`PLE_DATA_DIR`).
   3. Mở trang, chạy thử cả vòng (cờ lỗi → phiếu → bài học → gửi thử → Agent thấy gì → gửi duyệt → duyệt → xuất bản →
      phiếu chờ đo) và nhìn console.
