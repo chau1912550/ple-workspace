@@ -14,6 +14,9 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   (Châu chọn). Mã nằm ở kho **công khai** https://github.com/chau1912550/ple-workspace (push lần đầu 2026-12-08, Châu
   chọn công khai). Vì kho công khai: không commit `.data/`, `config.json`, khóa, hay nội dung đề; trước mỗi lần push
   quét lại như ghi ở HANDOFF ngày 2026-12-08.
+- Đưa `public/` lên nơi chỉ phục vụ tệp tĩnh (Vercel không có hàm) thì `/api/*` trả 404: trang báo "Trang này cần máy
+  chủ của web…" (`refresh()` trong `ws.js`). Bản trên mạng thật cần các hàm API, kho dữ liệu, đăng nhập, và đề tóm tắt
+  không được nằm ở nơi công khai.
 
 ## Bối cảnh: dự án mẹ
 - **Dự án mẹ:** `D:\Local\Projects\Active\hackathon` (đường dẫn trong `config.json`).
@@ -41,7 +44,13 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
 - Máy chủ đọc danh sách tệp trong `public/` **lúc bật**: thêm tệp JS hay CSS mới thì phải bật lại máy chủ.
 - **Máy chủ đọc từ dự án mẹ, chỉ đọc:**
   - `skills/*.md`;
-  - `docs/tasks/_briefs/`: đề tóm tắt, **chỉ dùng ở máy chủ** để kiểm rò rỉ, không bao giờ gửi xuống trình duyệt;
+  - `docs/tasks/_briefs/`: đề tóm tắt, **chỉ dùng ở máy chủ** để kiểm rò rỉ, không bao giờ gửi chữ hay tên tài liệu
+    của đề xuống trình duyệt. Ngoại lệ (Châu đồng ý 2026-12-08), mỗi bài chỉ gửi:
+    - `inputs`: số tài liệu đầu vào;
+    - `outTypes`: đuôi tệp đầu ra được nhắc;
+    - `outFrom`: lấy từ mục mô tả đầu ra hay từ phần hướng dẫn.
+
+    Bài kiểm thử ở `tests/run-upload.test.mjs` khóa luật này: chỉ đúng các trường đó, chỉ đuôi tệp.
   - `results/*/run-*/summary.json`: chỉ đọc điểm;
   - `team-web/prototype/data/*.json`: bản tóm tắt log do `hackathon/tools/run_digest.py` tạo (dòng thời gian, cờ lỗi,
     sổ tay agent, note đã đẩy và đã mở), và `catalog.json` (15 mã cờ, 6 lớp);
@@ -56,6 +65,9 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   - `runs/`: gói lượt chạy thành viên tải lên ở Lượt chạy → Bộ chạy bài.
     - Mỗi lượt có `<trace>.json` (bản tóm tắt của `run_digest.py`, kèm người tải và điểm lấy từ `summary.json`) và
       `<trace>.zip` (gói gốc, tải lại được ở `/api/run-zip/<trace>`).
+    - Gói từ harness khác (Hermes…) mang tệp **mẫu chung** `ple-run.json` (`format: "ple-run/1"`, mẫu ở `RUN_SCHEMA`
+      trong `runs.js`). Máy chủ đọc thẳng qua `normalizeRun` (giới hạn độ dài, cờ lạ về lớp `cong_cu`); không có
+      `summary.json` thì lấy điểm từ chính tệp này.
     - Máy chủ tự mở zip bằng `node:zlib`; từ chối gói có `grader/` hay `artifacts/`.
     - Kỹ sư chỉ tải được bài ngành mình; Châu, Phương, Học tải được mọi bài. Chỉ người tải hay Châu xóa được.
   - `published/v<N>/`: bản xuất bản.
@@ -75,15 +87,31 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   - `ws.js`: khung trang, điều hướng, trang Tài liệu, Bài học, Skill, Thử và duyệt;
   - `desks.js`: Bàn của tôi theo vai (Châu duyệt, Phương harness, Học máy chạy bài, Tuấn và Hưng kỹ sư ngành);
   - `runs.js`: Lượt chạy và Phiếu lỗi.
-    - Tab "Bài của tôi": kỹ sư chỉ thấy bài ngành mình; Châu, Phương, Học thấy hết.
-    - **Bộ chạy bài** (`#/luot?bai=<bài>`), 5 bước:
-      1. prompt chạy bài cho Hermes Agent hay AI agent trên máy người dùng;
-      2. prompt đọc log;
-      3. ảnh mẫu `public/kit/run-room.png` (phục vụ qua đường dẫn `/kit/*.png`) và prompt dựng web xem log ở máy;
-      4. prompt đóng gói;
-      5. ô tải gói `.zip` lên.
+    - Tab "Bài của tôi": bảng phân công ở đầu (Châu: Điện; Tuấn: Xây dựng và Kết cấu; Hưng: Cơ khí; Phương, Học xem
+      mọi bài), rồi bài xếp theo ngành kèm người phụ trách. Kỹ sư chỉ thấy bài ngành mình; Châu, Phương, Học thấy hết.
+    - **Bộ chạy bài** (`#/luot?bai=<bài>`): thẻ **Bảng công khai** (Neon trên Hermes là harness đội dùng, so với agy;
+      số lấy từ `hackathon/docs/harness-compare-hermes.md`, khoảng 13 USD một bài), rồi 4 bước:
+      1. prompt lấy đề (bộ dữ liệu Hugging Face, chỉ `environment/`) thành thư mục 29 bài chia theo ngành, rồi chạy
+         bằng Hermes; agent phải báo chi phí và chờ người dùng đồng ý;
+      2. prompt đọc log và biên dịch: `bao-cao-log.md` (bảng thông tin: ngày, agent, model, bài…; bảng log có cột
+         "Biên dịch: agent làm gì" ngay bên cạnh) và `ple-run.json` theo mẫu chung;
+      3. prompt đóng gói (zip trong WSL, không dùng PowerShell, xem L48);
+      4. ô tải gói `.zip` lên để Châu duyệt, kèm liên kết ảnh mẫu `public/kit/run-room.png` (đường dẫn `/kit/*.png`).
+
+      Prompt "dựng web xem log ở máy" đã bỏ (2026-12-08): mẫu chung thay nó, web đọc thẳng gói tải lên.
+    - Tab **Thời gian** trong một lượt có cột **Biên dịch**: lấy `vi` và `think` trong `ple-run.json`; lượt không có
+      thì `autoVi()` tự viết câu tiếng Việt theo loại bước.
     - Tab **Diễn giải** trong một lượt: API làm việc thế nào, log gộp thành giai đoạn, prompt diễn giải và prompt
       artifact 3D.
+    - Tab **Hồ sơ** trong một lượt:
+      - tài liệu đề agent đã đọc (`X/N`, lấy từ log; tên ở thư mục đề và tên bản trích chữ của cùng tài liệu gộp làm
+        một);
+      - tiêu chuẩn agent dùng (dò mã ACI, ASCE, IBC, NEC, NFPA… trong sổ tay, tin nhắn cuối, các bước);
+      - đầu ra: loại tệp đề yêu cầu, đánh ✓ hay ✗ theo tin nhắn cuối; có bản vẽ hay không; ảnh agent dựng; tệp agent
+        viết.
+
+      Log không ghi tên tệp mà script Python của agent đọc, nên số "đã đọc" có thể thấp hơn thực tế; trang ghi rõ
+      điều này.
   - `agent.js`: Agent thấy gì (ghép prompt một bài, ma trận 29 bài kèm khung thử luật định tuyến, danh mục note);
   - `compare.js`: So sánh phiên bản (hai mốc harness trên 29 bài, bài tụt lên đầu);
   - `proposals.js`: Đơn sửa (`#/don`): sửa note hay bài học qua đơn riêng, Trước ↔ Sau, gộp ba chiều, xử lý xung đột

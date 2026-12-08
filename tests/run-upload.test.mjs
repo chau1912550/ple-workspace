@@ -125,3 +125,48 @@ test('only the uploader or Châu deletes an uploaded run', async () => {
     assert.equal((await req('/api/run/20261207-170000-task')).status, 404);
   } finally { await stop(); }
 });
+
+test('tasks carry only two facts from the brief: the input count and the deliverable file types', async () => {
+  const { req, stop } = await boot();
+  try {
+    const st = (await req('/api/state')).json;
+    assert.ok(st.tasks.length >= 29);
+    const allowed = ['id', 'disc', 'grading', 'hasApps', 'inputs', 'outTypes', 'outFrom'];
+    const TYPES = new Set(['pdf', 'xlsx', 'xls', 'csv', 'docx', 'doc', 'md', 'txt', 'json', 'png', 'jpg', 'jpeg', 'svg', 'dxf', 'dwg', 'ifc', 'zip', 'py', 'html', 'pptx']);
+    for (const t of st.tasks) {
+      assert.deepEqual(Object.keys(t).filter((k) => !allowed.includes(k)), [], `${t.id} sends only the allowed fields`);
+      assert.equal(typeof t.inputs, 'number');
+      assert.ok(t.outTypes.every((e) => TYPES.has(e)), `${t.id} sends file types only`);
+      assert.ok(['deliverable', 'instruction', ''].includes(t.outFrom));
+    }
+    const roof = st.tasks.find((t) => t.id === 'roof-deck-design');
+    assert.ok(roof.inputs > 0 && roof.outTypes.includes('dxf'), 'roof-deck-design: a dossier and a DXF deliverable');
+  } finally { await stop(); }
+});
+
+test('the common run format (ple-run/1) from any harness is read straight away', async () => {
+  const { req, stop } = await boot();
+  try {
+    const run = { format: 'ple-run/1', trace: '20261208-091500-roof-deck-design', task: 'roof-deck-design', date: '2026-12-08', started: '2026-12-08 09:15:00',
+      agent: 'Hermes Agent 0.22.2', harness: 'hermes-opus', model: 'gemini-4-neon', effort: 'high', minutes_used: 58.5, ended: 'answered', cost_usd: 12.4, score: 0.512,
+      usage: { total_tokens: 900000 },
+      timeline: [{ i: 1, t: 5, kind: 'đọc', tool: 'read_file', what: '/filesystem/project__criteria__A.pdf', secs: 1.2, vi: 'Agent mở tài liệu đề A' },
+        { i: 2, t: 9, kind: 'lệnh', tool: 'terminal', what: 'python3 calc.py', secs: 3, exit: 1, vi: 'Agent chạy script tính', think: 'Kiểm tải trọng' },
+        { i: 3, t: 20, kind: 'chụp màn hình', tool: 'browser', what: 'sheet S-101', secs: 2, vi: 'Agent chụp màn hình bản vẽ' }],
+      flags: [{ id: 'X1', class: 'khong-co', title: 'Lệnh lỗi', step: 2 }] };
+    const up = await req('/api/run-upload', { name: 'r.zip', data: makeZip({ 'goi/ple-run.json': JSON.stringify(run), 'goi/bao-cao-log.md': '# Báo cáo' }) }, 'tuan');
+    assert.equal(up.status, 200, JSON.stringify(up.json));
+    assert.equal(up.json.score, 0.512, 'score taken from the format when there is no summary.json');
+    const one = (await req('/api/run/20261208-091500-roof-deck-design')).json;
+    const r = one.run;
+    assert.equal(r.rounds.length, 1, 'a round is made up when the package has none');
+    assert.deepEqual(r.notes_pushed, []); assert.deepEqual(r.notebook, {});
+    assert.equal(r.timeline[1].state, 'ERROR', 'exit 1 is an error');
+    assert.equal(r.timeline[1].vi, 'Agent chạy script tính'); assert.equal(r.timeline[1].think, 'Kiểm tải trọng');
+    assert.deepEqual(r.timeline[0].flags, []);
+    assert.equal(r.flags[0].class, 'cong_cu', 'unknown flag class falls back to a known one'); assert.ok(r.flags[0].key);
+    assert.equal(r.agent, 'Hermes Agent 0.22.2'); assert.equal(r.cost_usd, 12.4);
+    const listed = (await req('/api/state')).json.runs.find((x) => x.trace === '20261208-091500-roof-deck-design');
+    assert.equal(listed.score, 0.512); assert.equal(listed.rounds, 1);
+  } finally { await stop(); }
+});

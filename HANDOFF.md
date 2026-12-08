@@ -753,3 +753,83 @@ cách chấm điểm, dựng web xem log từ ảnh mẫu, đóng gói); ngườ
   cho chia sẻ công khai cho mọi người, không chia sẻ riêng giữa các đội (`rules-verified.md` mục 5).
 - Ghi thêm vào `CLAUDE.md` dòng Trạng thái (đã có kho công khai, luật trước mỗi lần push), rồi commit và push hai tệp
   sổ này.
+
+**Ghi thêm 2026-12-08 03:29** (Châu chuyển yêu cầu của một thành viên: trình sửa skill; trace (model làm gì, mở tệp nào, đọc skill
+nào, cờ lỗi); model đọc gì trong đề (tên tệp, hồ sơ gồm tài liệu gì, tiêu chuẩn nào); đầu ra có đòi bản vẽ không. Rồi
+"Làm đi")
+- Đối chiếu với code:
+  - trình sửa skill: **đã có** (Skill → Tạo đơn sửa, + Note mới);
+  - trace: **đã có** (Lượt chạy: Thời gian, Kiến thức agent dùng, Cờ lỗi, Diễn giải);
+  - hồ sơ, tiêu chuẩn, đầu ra: **mới có một phần**.
+- [QĐ] Châu đồng ý ("Làm đi") cho máy chủ gửi xuống trình duyệt 3 trường suy ra từ đề tóm tắt: số tài liệu đầu vào,
+  đuôi tệp đầu ra, nguồn của đuôi tệp. Không gửi tên tài liệu, không gửi chữ nào của đề. Đã ghi ngoại lệ vào
+  `CLAUDE.md`.
+- 03:22 · đếm trên 29 đề tóm tắt, chỉ in số và đuôi tệp:
+  - 15 bài có loại tệp trong mục mô tả đầu ra;
+  - 14 bài phải lấy từ phần hướng dẫn, nên ghi chú "có thể gồm tệp đầu vào";
+  - từ khóa "drawing/sheet" dễ báo nhầm, nên bỏ; bản vẽ xác định theo đuôi DXF, DWG, IFC, SVG.
+- 03:26 · `server.mjs` `briefs()`: thêm `inputs`, `outTypes`, `outFrom` cho mỗi bài. `public/runs.js`:
+  - tab **Hồ sơ**: tài liệu đã đọc, tiêu chuẩn, đầu ra;
+  - Bộ chạy bài có thêm dòng "Hồ sơ: N tài liệu" và "Đầu ra: …, có bản vẽ hay mô hình";
+  - prompt đọc log thêm mục 5 về hồ sơ và đầu ra.
+
+  `public/ws.css`: chip ✓ / ✗ và bảng tài liệu.
+- Sửa khi thử:
+  - lần đọc hàng loạt và script Python không ghi tên tệp: thêm câu báo "có thể đã đọc nhiều hơn";
+  - tên tài liệu dài làm bảng ép cột: rút gọn tên (bỏ `project__`, `__` thành ` / `), cột số không xuống dòng;
+  - cùng một tài liệu đọc qua `/filesystem/…` và qua bản trích `/tmp/work/txt/….pdf.txt` từng hiện 2 dòng: gộp lại.
+- [KQ] Thử trên bản sao dữ liệu (cổng 5186):
+
+  | Lượt | Tài liệu đã đọc | Tiêu chuẩn | Đầu ra đề yêu cầu |
+  |---|---|---|---|
+  | `roof-deck-design` | 10/30 | ASCE 7-22, ASCE 7-16, IBC | DXF, MD, XLSX, ZIP đều ✗ (hết hạn mức, không có tin nhắn cuối) |
+  | `fire-test-validation-memo` | 19/50 | ASTM E119, ASCE 7-22 | đề không ghi rõ |
+  | `lv-cable-sizing` | 5/31, kèm câu báo 39 lần chạy script Python | NFPA 70, IBC, NEC | CSV, DXF, MD, XLSX, ZIP đều ✓ |
+
+  Không còn dòng trùng; 375px `scrollWidth = 375`; console sạch.
+- [KQ] Kiểm thử **26/26** (thêm bài "chỉ gửi số và đuôi tệp từ đề"); `node --check` qua; `.data/state.json` giữ mã
+  băm `c50805163eefeca7`.
+- Đã bật lại máy chủ 5182: `/api/state` trả `roof-deck-design` với `inputs` 30, `outTypes` dxf, md, xlsx, zip,
+  `outFrom` deliverable.
+- Bàn giao: chưa commit, chưa push.
+
+**Ghi thêm 2026-12-08 03:50** (Châu: bản đưa lên Vercel báo "không tải được, lỗi 404" và logo khác; Lượt chạy chưa cho
+thấy ai phải làm bài nào; "bản công khai" phải ghi rõ là Neon trên Hermes và đội sẽ chạy Hermes; prompt chạy bài phải
+lấy đề thành thư mục 29 bài theo ngành; prompt đọc log phải có bảng thông tin và bảng log kèm cột biên dịch; hỏi "dựng
+web xem log ở máy là sao"; muốn một mẫu chung để web đọc kết quả ngay, "khả thi không?")
+- 03:39 · tìm nguyên nhân lỗi 404:
+  - kho GitHub không có lượt deploy nào; `team-web` không có liên kết dự án Vercel; máy không cài Vercel CLI;
+  - nơi phục vụ tệp tĩnh chỉ có `public/`, không có `server.mjs`, nên mọi `/api/*` trả 404 và trang báo lỗi;
+  - logo khác thì chưa xem được vì bản trên Vercel không nằm trong tầm tay ở máy này.
+- 03:45 · sửa 5 tệp (`server.mjs`, `public/runs.js`, `public/ws.js`, `public/base.css`, `public/ws.css`) và thêm 1 bài
+  kiểm thử:
+  - `ws.js`: gặp 404 hay mất kết nối thì báo "Trang này cần máy chủ của web…" thay cho "Không tải được";
+  - Lượt chạy → Bài của tôi: bảng phân công ở đầu, bài xếp theo ngành kèm người phụ trách và số bài đã có lượt;
+  - Bộ chạy bài: thẻ **Bảng công khai** (hàng Hermes đánh dấu "đội dùng", hàng agy để so), rồi 4 bước (bỏ prompt dựng
+    web xem log ở máy);
+  - prompt chạy bài: lấy đề từ bộ dữ liệu Hugging Face (chỉ `environment/`) vào `~/ple-de/<ngành>/<bài>/` kèm
+    `INDEX.md`, chạy bằng `sample_submissions/hermes-opus`, phải báo khoảng 13 USD một bài và chờ người dùng đồng ý;
+  - prompt đọc log: tạo `bao-cao-log.md` 10 mục (bảng thông tin; bảng log có cột "Biên dịch: agent làm gì" và "Ý
+    định"; giai đoạn; API; hồ sơ; đầu ra; hành vi; cách chấm; kỳ vọng; 3 chỗ nên sửa) và `ple-run.json`;
+  - mẫu chung `ple-run/1`: máy chủ đọc thẳng (`normalizeRun`), lấy điểm từ tệp khi không có `summary.json`;
+  - tab Thời gian: cột Biên dịch (`vi`, `think`, hay `autoVi()` tự viết).
+- [QĐ] Thay prompt "dựng web xem log ở máy" bằng mẫu chung `ple-run.json`. Lý do: mỗi người dựng một web riêng thì Châu
+  không xem chung được; mẫu chung cho web của đội đọc ngay khi tải gói lên.
+- [VĐ] "Web đọc kết quả ngay sau khi chạy" mà không cần tải gói lên thì chưa làm được: máy thành viên không gọi được web
+  đang chạy ở máy Châu. Muốn vậy phải đưa web lên mạng thật (hàm API, kho dữ liệu, đăng nhập), Châu chưa quyết.
+- [KQ] Thử trên bản sao dữ liệu (cổng 5186), xem như Châu:
+
+  | Kiểm | Kết quả |
+  |---|---|
+  | Nhóm theo ngành | Điện · Châu · 9 bài · 1 đã có lượt; Cơ khí · Hưng · 7; Xây dựng · Tuấn · 9 · 0; Kết cấu · Tuấn · 4 · 1 |
+  | Bảng công khai | Hermes 0,599 / Kết cấu 0,350 / 61 phút / 13,01 USD / ẩn 0,525; agy 0,591 / 0,350 / 44 / 8,84 / 0,507 |
+  | Độ dài prompt | chạy bài 3.818 ký tự, đọc log 4.917, đóng gói 962 |
+  | Tải gói Hermes mẫu (`ple-run.json`, 5 bước) | "5 bước, 1 cờ lỗi, điểm 0.512"; đầu trang hiện Agent Hermes Agent 0.22.2, Chi phí 12,40 USD |
+  | Cột Biên dịch | lượt Hermes mẫu: 5/5 bước có câu và ý định; lượt agy `20261206-222424-task`: 105/105 bước có câu tự viết |
+  | Máy chủ chỉ phục vụ tệp tĩnh (cổng 5191) | trang báo "Trang này cần máy chủ của web…" |
+
+  375px: `scrollWidth = 375` ở danh sách, Bộ chạy bài, Thời gian. Console sạch.
+- [KQ] Kiểm thử **27/27** (thêm bài "mẫu chung ple-run/1 đọc được ngay"); `node --check` qua; `.data/state.json` giữ mã
+  băm `c50805163eefeca7`. Đã trả `.claude/launch.json` về bản commit, tắt máy chủ 5186 và 5191, bật lại 5182 bằng mã
+  mới (`/api/state` trả 29 bài; `/kit/run-room.png` trả 200).
+- Bàn giao: chưa commit, chưa push. Bước tiếp: Châu xem Bộ chạy bài; quyết có đưa web lên mạng thật không.

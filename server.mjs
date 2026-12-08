@@ -53,6 +53,7 @@ const WORD = /[A-Za-z0-9][A-Za-z0-9'.-]*/g;
 const words = (t) => (String(t).match(WORD) || []).map((w) => w.toLowerCase());
 const grams = (ws, n = 9) => { const s = new Set(); for (let i = 0; i + n <= ws.length; i++) s.add(ws.slice(i, i + n).join(' ')); return s; };
 let BRIEF = null;
+const OUT_TYPES = new Set(['pdf', 'xlsx', 'xls', 'csv', 'docx', 'doc', 'md', 'txt', 'json', 'png', 'jpg', 'jpeg', 'svg', 'dxf', 'dwg', 'ifc', 'zip', 'py', 'html', 'pptx']);
 async function briefs() {
   if (BRIEF) return BRIEF;
   const ids = []; const g = new Set(); const names = new Set(); const tasks = []; const byId = {};
@@ -63,7 +64,14 @@ async function briefs() {
     const instr = full.split('## Instruction').pop();
     // The harness counts a task as "with apps" when it offers MCP servers; the brief lists them under "## MCP servers".
     const mcp = (full.split(/^## MCP servers\s*$/m)[1] || '').split(/^## /m)[0];
-    byId[id] = { instr, hasApps: /^- \S/m.test(mcp) };
+    // Two facts from the brief go to the browser (Châu agreed 2026-12-08): how many input documents the dossier has, and
+    // which file types the deliverable names. Numbers and extensions only: never a document name or any brief text.
+    const sections = full.split(/^## /m);
+    const inputs = ((sections.find((s) => s.startsWith('Input files')) || '').match(/^- /gm) || []).length;
+    const fromOut = sections.filter((s) => /^(Deliverable|What to deliver|Where to put your answer)/.test(s)).join('\n');
+    const typesIn = (t) => [...new Set((t.match(/\.([a-z0-9]{2,4})\b/gi) || []).map((x) => x.slice(1).toLowerCase()).filter((x) => OUT_TYPES.has(x)))].sort();
+    const outTypes = typesIn(fromOut).length ? typesIn(fromOut) : typesIn(instr);
+    byId[id] = { instr, hasApps: /^- \S/m.test(mcp), inputs, outTypes, outFrom: typesIn(fromOut).length ? 'deliverable' : outTypes.length ? 'instruction' : '' };
     for (const x of grams(words(instr))) g.add(x);
     for (const m of instr.matchAll(/\b([A-Z][a-z]{2,}(?: [A-Z][a-z]{2,}){1,2})\b/g)) names.add(m[1]);
   }
@@ -72,7 +80,10 @@ async function briefs() {
   const DMAP = { Electrical: 'E', Mechanical: 'M', Civil: 'C', Structural: 'S' };
   for (const line of tsv.split(/\r?\n/)) {
     const [id, disc, grading] = line.split('\t');
-    if (id && ids.includes(id)) tasks.push({ id, disc: DMAP[(disc || '').split(' ')[0]] || '?', grading, hasApps: byId[id].hasApps });
+    if (id && ids.includes(id)) {
+      const x = byId[id];
+      tasks.push({ id, disc: DMAP[(disc || '').split(' ')[0]] || '?', grading, hasApps: x.hasApps, inputs: x.inputs, outTypes: x.outTypes, outFrom: x.outFrom });
+    }
   }
   BRIEF = { ids, grams: g, names, tasks, byId };
   return BRIEF;
@@ -447,6 +458,33 @@ function zipRead(buf, e) {
   if (e.method === 0) return data;
   if (e.method === 8) return inflateRawSync(data);
   throw new Error(`${e.name}: kiểu nén ${e.method} chưa hỗ trợ`);
+}
+// The common run format ("ple-run/1", made by the member's agent from any harness's log): fill what the run pages need
+// and cap free text, so a package from Hermes reads like a run_digest.py digest.
+const FLAG_CLASSES = ['ky_su', 'ha_tang', 'cong_cu', 'code_agent', 'nhip', 'ket_thuc'];
+function normalizeRun(d) {
+  const str = (v, n) => String(v ?? '').slice(0, n);
+  d.timeline = d.timeline.slice(0, 5000).map((x, k) => ({
+    i: Number.isFinite(x?.i) ? x.i : k + 1, round: Number.isFinite(x?.round) ? x.round : 0, t: Number(x?.t) || 0,
+    kind: str(x?.kind || 'khác', 24), what: str(x?.what, 400), secs: Number(x?.secs) || 0,
+    state: x?.state === 'ERROR' || (x?.exit != null && Number(x.exit) !== 0) ? 'ERROR' : 'DONE', flags: Array.isArray(x?.flags) ? x.flags.map((f) => str(f, 12)) : [],
+    ...(x?.exit != null ? { exit: Number(x.exit) } : {}), ...(x?.out ? { out: str(x.out, 4000) } : {}),
+    ...(x?.tool ? { tool: str(x.tool, 60) } : {}), ...(x?.vi ? { vi: str(x.vi, 400) } : {}), ...(x?.think ? { think: str(x.think, 400) } : {}),
+  }));
+  d.rounds = Array.isArray(d.rounds) && d.rounds.length ? d.rounds
+    : [{ n: 0, why: null, status: d.ended === 'answered' ? 'SUCCESS' : 'ERROR', secs: Math.round((Number(d.minutes_used) || 0) * 60), tools: {} }];
+  d.flags = (Array.isArray(d.flags) ? d.flags : []).slice(0, 200).map((f, k) => ({ ...f, key: str(f?.key || `u${k + 1}`, 12), id: str(f?.id || 'U', 12),
+    class: FLAG_CLASSES.includes(f?.class) ? f.class : 'cong_cu', sev: ['bad', 'warn', 'info'].includes(f?.sev) ? f.sev : 'warn', title: str(f?.title || 'Cờ do agent đánh', 160) }));
+  d.notes_pushed = Array.isArray(d.notes_pushed) ? d.notes_pushed.map((n) => str(n, 80)) : [];
+  d.notebook = d.notebook && typeof d.notebook === 'object' && !Array.isArray(d.notebook) ? d.notebook : {};
+  d.usage = d.usage && typeof d.usage === 'object' ? d.usage : {};
+  d.images = Array.isArray(d.images) ? d.images : [];
+  d.tool_calls ??= d.timeline.length;
+  d.minutes_limit ??= 360;
+  d.model = str(d.model || '?', 80); d.effort = str(d.effort || '', 20);
+  d.started = str(d.started || d.date || '', 30); d.ended = str(d.ended || '', 20);
+  if (d.final_message) d.final_message = str(d.final_message, 40000);
+  return d;
 }
 async function uploadedDigests() {
   const out = [];
@@ -1276,7 +1314,7 @@ createServer(async (req, res) => {
           if (base === 'summary.json') { summary ??= JSON.parse(zipRead(buf, e).toString('utf8')); continue; }
           if (!digest && base.endsWith('.json')) {
             const j = JSON.parse(zipRead(buf, e).toString('utf8'));
-            if (j && j.trace && j.task && Array.isArray(j.timeline) && Array.isArray(j.rounds)) digest = j;
+            if (j && j.trace && j.task && Array.isArray(j.timeline) && (Array.isArray(j.rounds) || j.format === 'ple-run/1')) digest = normalizeRun(j);
           }
         } catch { /* not JSON or unreadable: skip this entry */ }
       }
@@ -1287,6 +1325,8 @@ createServer(async (req, res) => {
       if (!task) return send(res, 422, { error: `Bài ${digest.task} không nằm trong ${(await briefs()).tasks.length} bài dev` });
       if (!SEES_ALL.has(b.by) && !(USER_DISCS[b.by] || []).includes(task.disc)) return send(res, 403, { error: `Bài ${task.id} không thuộc ngành của bạn` });
       if (summary && summary.task && summary.task !== digest.task) return send(res, 422, { error: `summary.json là của bài ${summary.task}, không phải ${digest.task}` });
+      // The common format may carry the score itself when the package has no summary.json.
+      if (!summary && typeof digest.score === 'number') summary = { task: digest.task, score: digest.score, status: 'ok', harness: digest.harness || '' };
       const taken = (await readdir(DIGESTS).catch(() => [])).includes(`${trace}.json`) || (await readdir(UPRUNS).catch(() => [])).includes(`${trace}.json`);
       if (taken) return send(res, 409, { error: `Lượt ${trace} đã có trên web` });
       const keep = summary ? Object.fromEntries(['score', 'status', 'measured', 'date', 'model', 'harness', 'judge', 'seconds'].filter((k) => summary[k] !== undefined).map((k) => [k, summary[k]])) : null;

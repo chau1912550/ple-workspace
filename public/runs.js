@@ -1,6 +1,6 @@
 // Lượt chạy (run room: what the agent did, which notes it used, its flags) and Phiếu lỗi (each flag gets one fixer).
 // Data: run_digest.py digests and results summaries through server.mjs. Never grader output.
-import { S, $, h, raw, api, toast, refresh, render, openDialog, copy, DISC, PEOPLE, OWNER_OF, TSTATUS, JUDGE, who, when, ago, scoreHtml, taskOf, myTaskDiscs,
+import { S, $, h, raw, api, toast, refresh, render, openDialog, copy, avatar, DISC, PEOPLE, OWNER_OF, TSTATUS, JUDGE, who, when, ago, scoreHtml, taskOf, myTaskDiscs,
   flagMeta, clsName, clsChip, verdictOf, ticketOfFlag, actions, changes, md, itemOf, st, later, commentsHtml, sendComment, insertMention, allItems } from './core.js';
 import { viewCompare } from './compare.js';
 
@@ -35,8 +35,12 @@ export function viewRuns(trace, query) {
     <a role="tab" href="#/luot?tab=so-sanh" aria-selected="${tab === 'so-sanh'}">So sánh phiên bản</a>
   </div>`;
   if (tab === 'bai') {
-    return h`<div class="ph"><div><h1 tabindex="-1">Lượt chạy</h1><p>${seesAll() ? 'Mọi bài dev.' : `Các bài ngành ${myTaskDiscs().map((d) => DISC[d]).join(', ')} của bạn.`} Mở một bài để lấy Bộ chạy bài: chạy bài trên máy của bạn, đọc log, rồi tải gói lượt chạy lên đây.</p></div></div>
-    ${tabs}${tasks.length ? h`<div class="kit-grid">${tasks.map(taskCard)}</div>` : h`<p class="empty">Bạn chưa phụ trách ngành nào. Hỏi Châu để được giao bài.</p>`}`;
+    const groups = [...new Set(tasks.map((t) => t.disc))];
+    return h`<div class="ph"><div><h1 tabindex="-1">Lượt chạy</h1><p>${seesAll() ? 'Mọi bài dev, chia theo ngành và người phụ trách.' : `Bạn phụ trách ${tasks.length} bài ngành ${myTaskDiscs().map((d) => DISC[d]).join(', ')}.`} Mở một bài để lấy Bộ chạy bài: chạy trên máy của bạn bằng Hermes, đọc log, rồi tải gói lên đây.</p></div></div>
+    ${tabs}${assignment()}
+    ${tasks.length ? groups.map((d) => { const list = tasks.filter((t) => t.disc === d); const ran = list.filter((t) => S.d.runs.some((r) => r.task === t.id)).length;
+      return h`<h2 class="sec-h">${DISC[d]} · ${who(OWNER_OF[d])} · ${list.length} bài · ${ran} đã có lượt</h2><div class="kit-grid">${list.map(taskCard)}</div>`; })
+      : h`<p class="empty">Bạn chưa phụ trách ngành nào. Hỏi Châu để được giao bài.</p>`}`;
   }
   if (tab === 'so-sanh') {
     return h`<div class="ph"><div><h1 tabindex="-1">Lượt chạy</h1><p>Đối chiếu điểm giữa hai mốc trên cả ${S.d.tasks.length} bài dev để biết bản sửa giúp tăng hay tụt điểm.</p></div>
@@ -81,13 +85,25 @@ const GRADING = {
   rubric: { short: 'giám khảo theo tiêu chí', text: 'một model giám khảo chấm bài nộp theo bảng tiêu chí của đề' },
 };
 const gradingOf = (t) => GRADING[t?.grading] || { short: t?.grading || '?', text: `kiểu chấm "${t?.grading || '?'}"` };
+// Who does which tasks: one owner per discipline (OWNER_OF); Phương and Học support every task (harness, run machine).
+function assignment() {
+  const rows = ['chau', 'tuan', 'hung'].map((u) => {
+    const ds = ['E', 'M', 'C', 'S'].filter((d) => OWNER_OF[d] === u);
+    const list = S.d.tasks.filter((t) => ds.includes(t.disc));
+    return { u, ds, n: list.length, ran: list.filter((t) => S.d.runs.some((r) => r.task === t.id)).length };
+  });
+  return h`<section class="card assign"><h2>Phân công · ${S.d.tasks.length} bài dev</h2>
+    <div class="assign-rows">${rows.map((x) => h`<div class="assign-row ${x.u === S.as ? 'me' : ''}">${avatar(x.u, 'lg')}<span><b>${who(x.u)}</b><span class="small muted"> · ${x.ds.map((d) => DISC[d]).join(', ')}</span></span><span class="num"><b>${x.n}</b> bài · ${x.ran} đã có lượt · ${x.n - x.ran} chưa chạy</span></div>`)}
+      <div class="assign-row ${['phuong', 'hoc'].includes(S.as) ? 'me' : ''}">${avatar('phuong', 'lg')}${avatar('hoc', 'lg')}<span><b>Phương, Học</b><span class="small muted"> · harness, máy chạy bài</span></span><span class="small">xem và tải lượt chạy của mọi bài</span></div></div></section>`;
+}
 function taskCard(t) {
   const runs = S.d.runs.filter((r) => r.task === t.id);
   const last = runs[0];
-  return h`<a class="kit-card" href="#/luot?bai=${t.id}">
+  const owner = OWNER_OF[t.disc];
+  return h`<a class="kit-card ${owner === S.as ? 'mine' : ''}" href="#/luot?bai=${t.id}">
     <div class="row" style="justify-content:space-between;gap:8px"><span class="mono kit-id">${t.id}</span>${last ? scoreHtml(last.score, last.valid !== false) : ''}</div>
-    <span class="small muted">${DISC[t.disc] || t.disc} · chấm ${gradingOf(t).short}${t.hasApps ? ' · có app' : ''}</span>
-    <span class="small">${runs.length ? `${runs.length} lượt · gần nhất ${when(last.started)}` : 'Chưa có lượt nào'}</span>
+    <span class="small muted">${DISC[t.disc] || t.disc} · chấm ${gradingOf(t).short}${(t.outTypes || []).some((e) => DRAWING.has(e)) ? ' · có bản vẽ' : ''}${t.hasApps ? ' · có app' : ''}</span>
+    <span class="row small" style="gap:6px">${avatar(owner)}${owner === S.as ? h`<b>Việc của bạn</b>` : who(owner)}<span class="muted">· ${runs.length ? `${runs.length} lượt, gần nhất ${when(last.started)}` : 'chưa chạy'}</span></span>
     <span class="kit-go">Mở bộ chạy bài →</span></a>`;
 }
 // What to expect, from runs that exist: this task first, else the discipline, else the whole team (medians).
@@ -102,76 +118,121 @@ function expectFor(t) {
 const minText = (m) => String(m ?? '?').replace('.', ',');
 const expectFrom = (e) => (e.n === 1 ? `theo 1 lượt ${e.label}` : `trung vị ${e.n} lượt ${e.label}`);
 const expectLine = (e) => (e.n ? `token khoảng ${fmtN(e.tokens)}, bước khoảng ${fmtN(e.steps)}, vòng khoảng ${e.rounds}, phút khoảng ${minText(e.minutes)} (${expectFrom(e)})` : 'chưa có lượt nào của đội để so');
-// Public reference (docs/harness-compare-hermes.md, ple-bench.com leaderboard checked 2026-12-07).
-const BENCH = 'Bảng ple-bench công khai (kiểm 07/12/2026): Neon trên harness agy mẫu trung bình 44 phút và 8,84 USD mỗi bài dev, điểm 0,591; trên hermes 61 phút, 13,01 USD, điểm 0,599.';
+// Public leaderboard ple-bench.com, Gemini 4 Neon on two generic harnesses (docs/harness-compare-hermes.md of the parent
+// project, checked 2026-12-07; 29 dev tasks, mean of 3 runs, judge Claude Opus 5.5). The team runs Hermes (Châu, 2026-12-08).
+const BENCH = {
+  hermes: { name: 'Hermes (mẫu hermes-opus)', dev: 0.599, min: 61, usd: 13.01, hid: 0.525, disc: { S: 0.350, C: 0.626, E: 0.703, M: 0.573 } },
+  agy: { name: 'agy (mẫu của Google)', dev: 0.591, min: 44, usd: 8.84, hid: 0.507, disc: { S: 0.350, C: 0.642, E: 0.679, M: 0.550 } },
+};
+const dec = (n, d = 3) => (typeof n === 'number' ? n.toFixed(d).replace('.', ',') : '—');
+const benchText = (t) => `Bảng ple-bench công khai (kiểm 07/12/2026, 29 bài dev, trung bình 3 lượt, giám khảo Claude Opus 5.5): Gemini 4 Neon trên Hermes đạt ${dec(BENCH.hermes.dev)} (ngành ${DISC[t.disc]} ${dec(BENCH.hermes.disc[t.disc])}), ${BENCH.hermes.min} phút và ${dec(BENCH.hermes.usd, 2)} USD mỗi bài; trên agy mẫu ${dec(BENCH.agy.dev)}, ${BENCH.agy.min} phút, ${dec(BENCH.agy.usd, 2)} USD.`;
+function benchCard(t) {
+  return h`<section class="card kit-bench"><h2>Đội chạy bài bằng Hermes và Gemini 4 Neon</h2>
+    <p>Theo bảng công khai ple-bench (29 bài dev, trung bình 3 lượt, giám khảo Claude Opus 5.5, kiểm 07/12/2026), Neon trên Hermes có điểm cao nhất, với chi phí ở mức hợp lý.</p>
+    <div style="overflow-x:auto"><table class="tbl"><tr><th>Harness, model Gemini 4 Neon</th><th class="num">Điểm dev</th><th class="num">Ngành ${DISC[t.disc]}</th><th class="num">Phút mỗi bài</th><th class="num">USD mỗi bài</th><th class="num">Điểm bộ ẩn</th></tr>
+      ${['hermes', 'agy'].map((k) => { const b = BENCH[k]; return h`<tr class="${k === 'hermes' ? 'pick' : ''}"><td>${k === 'hermes' ? h`<b>${b.name}</b> · đội dùng` : b.name}</td><td class="num">${dec(b.dev)}</td><td class="num">${dec(b.disc[t.disc])}</td><td class="num">${b.min}</td><td class="num">${dec(b.usd, 2)}</td><td class="num">${dec(b.hid)}</td></tr>`; })}</table></div>
+    <p class="small muted">Hermes gọi model qua khóa API trả tiền (Gemini hay Vertex), không chạy trên gói Antigravity: mỗi lượt một bài dev khoảng 13 USD. Neon trên Hermes dùng mức suy luận high (Gemini không nhận mức max).</p>
+  </section>`;
+}
+const FOLDER = { E: 'dien', M: 'co-khi', C: 'xay-dung', S: 'ket-cau' };
+const taskIndex = () => ['E', 'M', 'C', 'S'].map((d) => `   - ${DISC[d]} (thư mục ${FOLDER[d]}/, ${who(OWNER_OF[d])} phụ trách): ${S.d.tasks.filter((x) => x.disc === d).map((x) => x.id).join(', ')}`).join('\n');
 function kitRunPrompt(t) {
-  return `Bạn là AI agent chạy trên máy Windows của tôi, chạy được lệnh trong WSL (Ubuntu), ví dụ Hermes Agent. Hãy giúp tôi chạy bài dev "${t.id}" (ngành ${DISC[t.disc]}, chấm ${gradingOf(t).short}) của cuộc thi PLE bằng Antigravity CLI (agy) với model gemini-4-neon-xhigh, rồi tạo bản tóm tắt log.
+  return `Bạn là AI agent chạy trên máy Windows của tôi, chạy được lệnh trong WSL (Ubuntu); ví dụ Hermes Agent hay Claude Code. Mục tiêu:
+(1) lấy bộ đề PLE về thành một thư mục 29 bài chia theo ngành;
+(2) chạy bài "${t.id}" (ngành ${DISC[t.disc]}, chấm ${gradingOf(t).short}) bằng harness Hermes (mẫu sample_submissions/hermes-opus của bộ kit google-research/ple) với model Gemini 4 Neon, mức suy luận high.
 
 Cách làm:
 - Làm từng bước. Trước mỗi bước nói ngắn bằng tiếng Việt sẽ làm gì; sau mỗi bước báo kết quả.
-- Trước khi chạy một script, đọc phần chú thích đầu tệp để chắc cách dùng; đường dẫn trên máy tôi có thể khác ví dụ.
-- Dừng lại hỏi tôi khi: cần đăng nhập, cần khóa hay token (tôi tự dán; không in khóa ra màn hình), một lệnh lỗi, hay sắp xóa hoặc ghi đè thứ gì.
-- Không đọc thư mục grader/ hay artifacts/. Không đưa đề hay dữ liệu cuộc thi lên mạng hay vào repo công khai.
+- Trước khi chạy một script, đọc README hay phần chú thích đầu tệp; đường dẫn trên máy tôi có thể khác ví dụ.
+- Dừng lại hỏi tôi khi: cần đăng nhập, cần khóa hay token (tôi tự dán; không in khóa ra màn hình), một lệnh lỗi, sắp xóa hay ghi đè thứ gì, và TRƯỚC KHI CHẠY BÀI (tốn tiền API).
+- Không tải thư mục tests/ của bài; không đọc grader/ hay artifacts/. Không đưa đề hay dữ liệu cuộc thi lên mạng hay vào repo công khai.
 
-Bước 1. Mã và đề
-- Repo của đội: thư mục hackathon (hỏi Châu quyền truy cập nếu chưa có). Trong WSL, ổ D: là /mnt/d.
-- Bộ kit chính thức google-research/ple nằm ở /root/ple trong WSL; docs/rules-verified.md của repo đội ghi bản đang dùng. Đề 29 bài dev tải theo bộ kit (dataset trên Hugging Face, cần HF_TOKEN của tôi).
-- Kiểm bài ${t.id} có trong danh sách bài dev của kit.
+Bước 1. Lấy bộ đề về, chia theo ngành
+- Đề 29 bài dev nằm trên Hugging Face, dataset google/physical-engineerings-last-exam. Cần HF_TOKEN của tôi; dataset có cổng nên tôi phải chấp nhận điều khoản trên trang dataset trước.
+- Tải task_cards.parquet, và với mỗi bài chỉ tải thư mục tasks/<bài>/environment/ (tài liệu đầu vào). KHÔNG tải tests/ (phần chấm).
+- Xếp vào ~/ple-de/<ngành>/<bài>/: tệp de.md (đề của bài, lấy từ task_cards) và thư mục environment/. Ngành theo cột discipline: Electrical → dien, Mechanical → co-khi, Civil → xay-dung, Structural → ket-cau.
+- Tạo ~/ple-de/INDEX.md: bảng 29 bài (bài, ngành, người phụ trách, kiểu chấm, số tài liệu đầu vào). Đối chiếu với danh sách của đội:
+${taskIndex()}
+- Repo hackathon của đội có sẵn tools/fetch_cards.sh làm việc tương tự (đọc chú thích đầu tệp).
 
-Bước 2. Cài Antigravity CLI trong WSL
-- Chạy tools/get_agy.sh của repo đội với quyền root: tải agy bản chính thức, kiểm sha512, giải nén vào /opt/agy-cli/<phiên bản>/agy.
-- Đăng nhập một lần: chạy agy không tham số và để tôi tự đăng nhập. Các script chạy bài tìm agy ở /opt/agy-host/agy; nếu agy nằm chỗ khác thì đặt biến AGY_BIN trỏ tới nó.
+Bước 2. Cài bộ kit và Hermes
+- Bộ kit: git clone https://github.com/google-research/ple ~/ple (nếu chưa có), rồi cài theo README của kit (uv, Docker để dựng container bài).
+- Đọc README của ~/ple/sample_submissions/hermes-opus. Đặt model Gemini 4 Neon, mức suy luận high (Gemini không nhận mức max), và khóa API Gemini hay Vertex trong ~/ple/local.env (tôi tự dán khóa).
+- Chi phí: theo bảng công khai ple-bench, Neon trên Hermes tốn khoảng 13 USD và 61 phút cho một bài dev. Báo tôi con số này, và chờ tôi đồng ý rồi mới chạy.
 
-Bước 3. Chép harness và chạy bài
-- Mặc định dùng agy-harness của đội: chạy tools/sync_agy.sh "ghi chú" check để chép vào /root/agy-harness. Nếu tôi dùng harness riêng (ví dụ bản viết lại từ mẫu sample_submissions/hermes-opus của kit) thì hỏi tôi đường dẫn và cách chạy của nó.
-- Chạy: bash tools/run_agy_local.sh ${t.id} gemini-4-neon-xhigh (một bài một lúc; giới hạn 359 phút). Xem tiến độ bằng tools/progress_agy.sh.
-- Khi xong: báo điểm (summary.json của lượt) và thư mục log của lượt (/root/ple/traces/<giờ>-task/).
+Bước 3. Chạy bài
+- cd ~/ple && uv run python eval/run.py sample_submissions/hermes-opus --env-file local.env --tasks ${t.id}
+- Một bài một lúc; giới hạn 6 giờ. Ghi lại: giờ bắt đầu và kết thúc, thư mục kết quả của lượt, tệp log hay transcript của agent, summary.json (điểm), chi phí thật nếu xem được.
 
-Bước 4. Tạo bản tóm tắt log
-- python3 tools/run_digest.py /root/ple/traces/<giờ>-task --out <giờ>-task.json --md <giờ>-task.md
-- run_digest.py đọc log của agy-harness; harness khác cần cách xuất log riêng (hỏi tôi).
-
-Kết thúc: tóm tắt cho tôi thời gian chạy, số vòng, số bước, token, điểm, và ba cờ lỗi đáng chú ý nhất. Kỳ vọng để so: ${expectLine(expectFor(t))}.`;
+Kết thúc: báo tôi thời gian chạy, số bước, token, chi phí, điểm, và đường dẫn thư mục log; rồi chuyển sang prompt "Đọc log và biên dịch".
+(Nếu tôi chọn agy-harness của đội thay vì Hermes: chạy miễn phí trên gói Antigravity bằng tools/run_agy_local.sh ${t.id} gemini-4-neon-xhigh; log nằm ở /root/ple/traces/<giờ>-task/.)`;
 }
+// The common run format ("mẫu chung") the web reads straight from an uploaded package: the run_digest.py digest fields,
+// plus a Vietnamese translation of each step (vi), the stated intent when the log has it (think), agent, harness, cost.
+const RUN_SCHEMA = `{
+  "format": "ple-run/1",
+  "trace": "<YYYYMMDD-HHMMSS>-<bài>",
+  "task": "<bài>", "date": "YYYY-MM-DD", "started": "YYYY-MM-DD HH:MM:SS",
+  "agent": "<tên agent, ví dụ Hermes Agent 0.22.2>", "harness": "<ví dụ hermes-opus>",
+  "model": "<ví dụ gemini-4-neon>", "effort": "<high hay xhigh>",
+  "minutes_limit": 360, "minutes_used": <số phút>, "ended": "answered | quota | no_answer | stalled",
+  "usage": { "input_tokens": 0, "output_tokens": 0, "thinking_tokens": 0, "cache_read_tokens": 0, "total_tokens": 0 },
+  "cost_usd": <số hay null>, "score": <điểm trong summary.json hay null>,
+  "rounds": [ { "n": 0, "why": null, "status": "SUCCESS | ERROR", "secs": 0, "tools": { "<tên công cụ>": <số lần gọi> } } ],
+  "notes_pushed": [], "images": [ { "path": "img/<tên>.png", "bytes": 0 } ],
+  "timeline": [ { "i": 1, "round": 0, "t": <giây từ lúc bắt đầu>, "kind": "lệnh | đọc | ghi | sửa | xem ảnh | chụp màn hình | tìm | việc con | khác",
+    "tool": "<tên công cụ trong log>", "what": "<đích: đường dẫn tệp hay lệnh, ngắn>", "secs": <giây>, "state": "DONE | ERROR", "exit": <mã thoát nếu là lệnh>,
+    "vi": "<biên dịch: agent làm gì, một câu tiếng Việt>", "think": "<ý định, chỉ khi log có chữ suy nghĩ của model>" } ],
+  "flags": [ { "id": "<mã ngắn>", "class": "ky_su | ha_tang | cong_cu | code_agent | nhip | ket_thuc", "sev": "bad | warn | info", "title": "<tên lỗi>", "round": 0, "step": <i của bước> } ],
+  "notebook": { "<tên tệp ghi chú của agent>": "<nội dung>" },
+  "final_message": "<tin nhắn cuối của agent>"
+}`;
 function kitLogPrompt(t) {
   const g = gradingOf(t);
-  return `Tôi gửi kèm bản tóm tắt log (<giờ>-task.md, do tools/run_digest.py tạo) của một lượt chạy bài dev "${t.id}" (ngành ${DISC[t.disc]}) bằng model gemini-4-neon-xhigh trên Antigravity. Hãy giải thích cho người không chuyên lập trình, bằng tiếng Việt, câu ngắn, theo đúng 5 mục:
-1. Neon đã làm gì: kể theo giai đoạn (học note, đọc đề và dữ liệu, viết và chạy script), có mốc thời gian phút:giây.
-2. API làm việc thế nào: mỗi bước là một lần model gọi một công cụ (chạy lệnh, đọc tệp, ghi tệp, sửa tệp); harness chạy công cụ trong container rồi gửi kết quả lại; lặp tới khi model trả lời xong hay hết giờ. Giải thích các con số token đọc vào, viết ra, suy nghĩ, đọc lại từ cache.
-3. So với kỳ vọng: ${expectLine(expectFor(t))}. ${BENCH} Lượt này nhiều hay ít hơn, vì sao.
-4. Điểm được chấm thế nào: bài này chấm kiểu ${t.grading}: ${g.text}. Theo luật đã kiểm của cuộc thi: script chấm phần định lượng, CAD/IFC và ràng buộc; Claude Opus 5.5 làm giám khảo phần mở; bài thiết kế tính s = 0,4·p + 0,6·G·O' (p: tỉ lệ ràng buộc đạt; G = 0 nếu vi phạm ràng buộc cứng; O' so với phương án thường). Chỉ giải thích cách chấm, không đoán đáp án.
-5. Cờ lỗi đáng chú ý, và ba việc đội nên sửa (note kỹ năng, bài học hay harness) để lượt sau tốt hơn.
-Chỉ dùng số có trong tệp; điều gì không có thì nói là không có.`;
-}
-function kitViewerPrompt(t) {
-  return `Tôi gửi kèm ảnh chụp "trang lượt chạy" của web đội (ảnh mẫu). Hãy dựng một web xem log chạy ở máy tôi, không đưa lên mạng: một thư mục gồm index.html, app.js, style.css; mở bằng python -m http.server. Web đọc các bản tóm tắt log *.json (do tools/run_digest.py tạo) trong thư mục runs/ bên cạnh, hay chọn tệp bằng nút "Mở bản tóm tắt".
+  const outs = (t.outTypes || []).map(typeName).join(', ');
+  return `Bạn là AI agent trên máy tôi. Thư mục log của một lượt chạy bài dev "${t.id}" (ngành ${DISC[t.disc]}) nằm ở: <đường dẫn thư mục log>. Hãy đọc log thật kỹ và làm 2 tệp, viết tiếng Việt, câu ngắn, để người không chuyên lập trình thấy rõ agent đã làm gì ở từng bước. Bố cục khớp với trang Lượt chạy của web đội (tab Diễn giải, Hồ sơ, Thời gian).
 
-Giao diện giống ảnh:
-- Đầu trang: tên bài (ví dụ ${t.id}), ngành, lúc bắt đầu, model, phút đã dùng / giới hạn, số vòng, số bước, token, kết thúc, điểm (nếu có summary.json cạnh tệp).
-- Ba cột. Trái: Cờ lỗi theo nhóm, mỗi nhóm một màu (Cần kỹ sư xem đỏ cam, Hạ tầng xanh dương, Công cụ và cách làm vàng, Thời gian và nhịp xanh ngọc, Code agent tự viết hồng, Kết thúc đỏ). Giữa: các tab Diễn giải · Thời gian · Sổ tay · Tin cuối · Vòng. Phải: Kiến thức agent dùng (note đẩy sẵn, note agent tự mở).
-- Tab Diễn giải: đoạn "API làm việc thế nào" (token đọc vào, viết ra, suy nghĩ, đọc lại từ cache; số lần gọi theo công cụ), rồi các giai đoạn gộp theo 3 loại việc: Học note (đọc /tmp/skills/), Đọc đề và dữ liệu (đọc tệp, lệnh xem như sed/cat/ls), Viết và chạy script (ghi, sửa, chạy python).
-- Tab Thời gian: mỗi bước một dòng (phút:giây, loại, đích, số giây); bước có cờ tô nền nhạt; bấm để xem output nếu có.
-- Nền tối ấm, chữ tiếng Việt, không dùng màu tím, không kẻ viền màu một bên. Không gọi mạng ngoài.
+TỆP 1: bao-cao-log.md
+1. Bảng thông tin, một dòng:
+   | Ngày chạy | Agent (harness) | Model (mức suy luận) | Bài | Ngành | Bắt đầu | Thời gian chạy | Số vòng | Số bước | Token | Chi phí | Kết thúc | Điểm |
+2. Bảng log và biên dịch: mỗi lần agent gọi công cụ là một dòng, theo thứ tự thời gian; cột log gốc đặt cạnh cột biên dịch.
+   | # | Phút:giây | Vòng | Công cụ (log gốc) | Đích (tệp hay lệnh) | Giây | Kết quả | Biên dịch: agent làm gì | Ý định |
+   - Biên dịch bằng lời thường, ví dụ: "agent mở tệp đề X", "agent đọc note kỹ năng Y", "agent chạy script Z để trích bảng", "agent xem ảnh bản vẽ", "agent chụp màn hình", "agent sửa tệp kết quả", "agent giao việc cho agent con".
+   - Ý định: chỉ ghi khi log có chữ suy nghĩ hay lời giải thích của model; không có thì để trống. Không bịa.
+   - Lệnh có mã thoát khác 0 ghi "Lỗi" ở cột Kết quả.
+3. Giai đoạn: gộp các bước liền nhau thành 3 loại việc (Học note, Đọc đề và dữ liệu, Viết và chạy script); mỗi giai đoạn một dòng, có mốc thời gian.
+4. API làm việc thế nào: mỗi bước là một lần model gọi một công cụ; harness chạy công cụ trong container rồi gửi kết quả lại, lặp tới khi model trả lời xong hay hết giờ. Bảng số lần gọi theo công cụ; giải thích token đọc vào, viết ra, suy nghĩ, đọc lại từ cache.
+5. Hồ sơ: bài này có ${t.inputs || '?'} tài liệu đầu vào. Bảng tài liệu agent đã mở (tên, số lần, lần đầu); những nhóm tài liệu bị bỏ sót; tiêu chuẩn agent dùng (ACI, ASCE, IBC, NEC, NFPA, IEEE, ASTM, TCVN…) và số lần nhắc.
+6. Đầu ra: đề nhắc các loại tệp ${outs || '(đề không ghi rõ)'}${(t.outTypes || []).some((e) => DRAWING.has(e)) ? ', trong đó có bản vẽ hay mô hình' : ''}. Bảng: loại tệp, agent đã xuất chưa (tên tệp), có ảnh hay bản vẽ nào.
+7. Hành vi đáng chú ý: việc lặp lại, đọc lại một tài liệu nhiều lần, lệnh lỗi và agent có tự sửa không, lệnh chạy lâu, chỗ đi vòng, chỗ đưa số liệu mà không có nguồn.
+8. Điểm được chấm thế nào: bài chấm kiểu ${t.grading}: ${g.text}. Theo luật đã kiểm của cuộc thi: script chấm phần định lượng, CAD/IFC và ràng buộc; Claude Opus 5.5 làm giám khảo phần mở. Chỉ giải thích cách chấm, không đoán đáp án.
+9. So với kỳ vọng: ${expectLine(expectFor(t))}. ${benchText(t)}
+10. Ba việc đội nên sửa (note kỹ năng, bài học hay harness) để lượt sau tốt hơn.
 
-Định dạng bản tóm tắt (v1): trace, task, started, model, effort, minutes_limit, minutes_used, ended, notes_pushed[], rounds[] (n, why, status, secs, tools{tên công cụ: số lần}, usage), usage (input_tokens, output_tokens, thinking_tokens, cache_read_tokens, total_tokens), tool_calls, flags[] (id, class, sev, title, round, step, excerpt), timeline[] (i, round, t tính bằng giây, kind lệnh|đọc|ghi|sửa, what, secs, state, flags[], exit, out nếu có), notebook{tên tệp: nội dung}, final_message.
-Trả về đủ mã từng tệp.`;
+TỆP 2: ple-run.json (mẫu chung, web đội đọc thẳng tệp này)
+- Đúng định dạng dưới đây, JSON hợp lệ, UTF-8. Mỗi bước trong "timeline" là một dòng của bảng log ở trên, kèm "vi" là câu biên dịch.
+- "trace" đặt theo giờ bắt đầu và tên bài, ví dụ 20261208-091500-${t.id}.
+- Chỉ dùng số có trong log; không có thì để null hay bỏ trống. Không chép đề hay đáp án vào tệp.
+${RUN_SCHEMA}
+
+Xong thì báo tôi đường dẫn hai tệp, rồi chuyển sang prompt "Đóng gói".`;
 }
 function kitPackPrompt(t) {
   return `Hãy gói lượt chạy bài ${t.id} để tôi tải lên web của đội:
-1. Tạo thư mục tạm <giờ>-task-goi/ gồm:
-   - <giờ>-task.json và <giờ>-task.md (bản tóm tắt do tools/run_digest.py tạo);
+1. Tạo thư mục tạm <giờ>-${t.id}-goi/ gồm:
+   - ple-run.json (mẫu chung) và bao-cao-log.md (báo cáo có bảng log và biên dịch);
    - summary.json của lượt (điểm);
-   - thư mục log của lượt (/root/ple/traces/<giờ>-task/). Nếu cả gói vượt 4,5 MB thì bỏ ảnh và tệp lớn trong thư mục log, giữ bản tóm tắt và summary.json.
-2. KHÔNG đưa vào: thư mục grader/, artifacts/, tệp khóa (local.env, *.env) hay tệp nào có token. Web sẽ từ chối gói có grader/ hay artifacts/.
-3. Nén trong WSL: cd vào thư mục tạm rồi chạy zip -r ../<giờ>-task.zip . (hay dùng Python zipfile). Không dùng Compress-Archive của PowerShell vì nó ghi đường dẫn bằng dấu \.
+   - thư mục log của lượt. Nếu cả gói vượt 4,5 MB thì bỏ ảnh và tệp lớn trong thư mục log, giữ ple-run.json, bao-cao-log.md và summary.json.
+   (Nếu chạy bằng agy-harness: thêm bản tóm tắt <giờ>-task.json và .md do tools/run_digest.py tạo.)
+2. KHÔNG đưa vào: thư mục grader/, artifacts/, tests/, tệp khóa (local.env, *.env) hay tệp nào có token. Web từ chối gói có grader/ hay artifacts/.
+3. Nén trong WSL: cd vào thư mục tạm rồi chạy zip -r ../<giờ>-${t.id}.zip . (hay dùng Python zipfile). Không dùng Compress-Archive của PowerShell vì nó ghi đường dẫn bằng dấu \\.
 4. Kiểm tệp .zip không quá 4,5 MB, rồi báo tôi đường dẫn tệp.
-Sau đó tôi mở web, vào Lượt chạy → ${t.id} → bước 5, và kéo tệp .zip vào.`;
+Sau đó tôi mở web đội, vào Lượt chạy → ${t.id} → bước 4, và kéo tệp .zip vào.`;
 }
 const KIT_PROMPTS = {
-  run: ['Prompt chạy bài', 'Dán vào Hermes Agent hay AI agent chạy được lệnh trên máy bạn. Agent làm từng bước và dừng lại khi cần bạn đăng nhập hay dán khóa.', kitRunPrompt],
-  log: ['Prompt đọc log', 'Dán vào AI của bạn, kèm tệp <giờ>-task.md (bản tóm tắt log). AI giải thích Neon đã làm gì, token, vòng, bước và cách bài được chấm điểm.', kitLogPrompt],
-  view: ['Prompt dựng web xem log', 'Dán vào AI agent viết code của bạn, kèm ảnh mẫu tải ở nút "Tải ảnh mẫu". Agent dựng một web chạy ở máy bạn để đọc các bản tóm tắt log.', kitViewerPrompt],
-  pack: ['Prompt đóng gói', 'Dán vào AI agent trên máy bạn sau khi chạy xong. Agent gói bản tóm tắt, điểm và log thành một tệp .zip để tải lên bước 5.', kitPackPrompt],
+  run: ['Prompt lấy đề và chạy bài', 'Dán vào Hermes Agent hay AI agent chạy được lệnh trên máy bạn. Agent kéo bộ đề về thành thư mục 29 bài chia theo ngành, cài bộ kit và Hermes, báo chi phí rồi chạy bài. Agent dừng lại khi cần bạn đăng nhập, dán khóa hay đồng ý chi phí.', kitRunPrompt],
+  log: ['Prompt đọc log và biên dịch', 'Dán vào AI agent trên máy bạn sau khi chạy xong. Agent đọc log, làm báo cáo (bảng thông tin, bảng log cạnh bảng biên dịch, giai đoạn, hồ sơ, đầu ra, hành vi) và tệp ple-run.json theo mẫu chung để web đọc thẳng.', kitLogPrompt],
+  pack: ['Prompt đóng gói', 'Dán vào AI agent trên máy bạn. Agent gói ple-run.json, báo cáo, điểm và log thành một tệp .zip để tải lên ở bước 4.', kitPackPrompt],
 };
 function runKit(taskId) {
   const t = taskOf(taskId);
@@ -179,25 +240,28 @@ function runKit(taskId) {
   if (!mineTask(t.id)) return h`<div class="ph"><div><h1 tabindex="-1">${t.id}</h1><p>Bài ngành ${DISC[t.disc]} không thuộc ngành của bạn.</p></div><a class="btn" href="#/luot">Về bài của tôi</a></div>`;
   const runs = S.d.runs.filter((r) => r.task === t.id);
   const e = expectFor(t);
+  const owner = OWNER_OF[t.disc];
   const step = (n, title, text, acts) => h`<li class="kit-step"><span class="kit-no">${n}</span><div class="stack" style="gap:6px"><h3>${title}</h3><p class="small muted">${text}</p><div class="row">${acts}</div></div></li>`;
-  return h`<div class="ph"><div><h1 tabindex="-1" class="mono">${t.id}</h1><p>Bộ chạy bài: chạy bài này trên máy của bạn theo 5 bước, rồi tải gói lượt chạy lên đây để đội cùng xem.</p></div><a class="btn" href="#/luot">← Bài của tôi</a></div>
+  return h`<div class="ph"><div><h1 tabindex="-1" class="mono">${t.id}</h1><p>Bộ chạy bài: ${owner === S.as ? 'bạn' : who(owner)} phụ trách bài này. Chạy trên máy của bạn theo 4 bước; tải gói lên là web đọc ngay.</p></div><a class="btn" href="#/luot">← Bài của tôi</a></div>
   <div class="kit">
+    ${benchCard(t)}
     <section class="card kit-facts">
       <dl class="kv"><dt>Ngành</dt><dd>${DISC[t.disc]}</dd>
+        <dt>Phụ trách</dt><dd class="row" style="gap:6px">${avatar(owner)}${who(owner)}</dd>
         <dt>Cách chấm</dt><dd><b>${t.grading}</b>: ${gradingOf(t).text}.</dd>
-        <dt>Kỳ vọng</dt><dd>${e.n ? h`${fmtN(e.tokens)} token · ${fmtN(e.steps)} bước · ${e.rounds} vòng · ${minText(e.minutes)} phút <span class="small muted">(${expectFrom(e)})</span>` : 'Đội chưa có lượt nào để so.'}</dd>
-        <dt>Bảng công khai</dt><dd class="small">${BENCH}</dd></dl>
+        <dt>Hồ sơ</dt><dd>${t.inputs ? `${t.inputs} tài liệu đầu vào` : 'Đề không liệt kê tài liệu đầu vào'}</dd>
+        <dt>Đầu ra</dt><dd>${(t.outTypes || []).length ? h`${t.outTypes.map(typeName).join(', ')}${t.outTypes.some((x) => DRAWING.has(x)) ? h` · <b>có bản vẽ hay mô hình</b>` : ''}${t.outFrom === 'instruction' ? h` <span class="small muted">(từ phần hướng dẫn)</span>` : ''}` : 'Đề không ghi rõ loại tệp'}</dd>
+        <dt>Lượt của đội</dt><dd>${e.n ? h`${fmtN(e.tokens)} token · ${fmtN(e.steps)} bước · ${e.rounds} vòng · ${minText(e.minutes)} phút <span class="small muted">(${expectFrom(e)})</span>` : 'Đội chưa có lượt nào để so.'}</dd></dl>
     </section>
     <ol class="kit-steps">
-      ${step(1, 'Lấy đề, cài Antigravity, chạy bài', 'Dán prompt vào Hermes Agent hay AI agent chạy được lệnh trên máy bạn. Agent lấy đề theo bộ kit, cài agy, chạy bài bằng gemini-4-neon-xhigh rồi tạo bản tóm tắt log.',
+      ${step(1, 'Lấy đề và chạy bài bằng Hermes', 'Agent trên máy bạn kéo bộ đề về thành thư mục 29 bài chia theo ngành, cài bộ kit và Hermes, báo chi phí (khoảng 13 USD một bài), rồi chạy bài bằng Gemini 4 Neon khi bạn đồng ý.',
         h`<button class="btn primary" data-act="kit-prompt" data-k="run" data-task="${t.id}">Chép prompt chạy bài</button>`)}
-      ${step(2, 'Đọc log', 'Dán prompt cùng tệp bản tóm tắt (.md) vào AI của bạn: AI kể lại Neon đã làm gì, token, vòng, bước, và bài được chấm điểm thế nào.',
+      ${step(2, 'Đọc log và biên dịch', 'Agent đọc log, làm báo cáo: bảng thông tin (ngày, agent, model, bài), bảng log đặt cạnh bảng biên dịch, giai đoạn, hồ sơ, đầu ra, hành vi đáng chú ý. Agent cũng tạo tệp ple-run.json theo mẫu chung để web đọc thẳng.',
         h`<button class="btn" data-act="kit-prompt" data-k="log" data-task="${t.id}">Chép prompt đọc log</button>`)}
-      ${step(3, 'Dựng web xem log ở máy', 'Web này nặng nên chỉ chạy ở máy. Tải ảnh mẫu trang lượt chạy, rồi dán prompt cùng ảnh vào AI agent viết code của bạn để dựng một bản xem log riêng.',
-        h`<a class="btn" href="/kit/run-room.png" download="mau-trang-luot-chay.png">Tải ảnh mẫu</a><button class="btn" data-act="kit-prompt" data-k="view" data-task="${t.id}">Chép prompt dựng web</button>`)}
-      ${step(4, 'Đóng gói', 'Gói bản tóm tắt, điểm (summary.json) và log thành một tệp .zip, tối đa 4,5 MB, không có grader/ hay artifacts/.',
+      ${step(3, 'Đóng gói', 'Gói ple-run.json, báo cáo, summary.json (điểm) và log thành một tệp .zip, tối đa 4,5 MB, không có grader/, artifacts/ hay tests/.',
         h`<button class="btn" data-act="kit-prompt" data-k="pack" data-task="${t.id}">Chép prompt đóng gói</button>`)}
-      <li class="kit-step"><span class="kit-no">5</span><div class="stack" style="gap:6px"><h3>Tải gói lên</h3>
+      <li class="kit-step"><span class="kit-no">4</span><div class="stack" style="gap:6px"><h3>Tải lên để Châu duyệt</h3>
+        <p class="small muted">Web đọc thẳng ple-run.json (hay bản tóm tắt của run_digest.py): tải lên là thấy ngay ở trang lượt chạy, đủ tab Diễn giải, Hồ sơ, Thời gian (log và biên dịch cạnh nhau). <a href="/kit/run-room.png" target="_blank" rel="noopener">Xem ảnh mẫu trang lượt chạy</a></p>
         <div class="drop" id="kit-drop" tabindex="0" role="button" aria-label="Chọn hoặc kéo thả gói .zip của lượt chạy">
           <p><b>Kéo thả gói .zip của lượt chạy vào đây</b></p><p class="small">hoặc bấm để chọn tệp · tối đa 4,5 MB</p>
           <input type="file" id="kit-pick" accept=".zip,application/zip" hidden></div>
@@ -205,7 +269,7 @@ function runKit(taskId) {
     </ol>
     <section class="stack"><h2>Lượt đã có của bài này · ${runs.length}</h2>
       ${runs.length ? h`<div class="runs">${runs.map((r) => h`<div class="kit-run">${runCard(r)}${r.uploaded ? h`<div class="row small muted" style="padding:4px 4px 0">Tải lên bởi ${who(r.uploaded.by)} · ${when(r.uploaded.at)} · <a href="/api/run-zip/${r.trace}" download>Tải gói (.zip)</a>${r.uploaded.by === S.as || S.as === 'chau' ? h` · <button class="quiet-act danger" data-act="run-up-del" data-trace="${r.trace}">Xóa lượt tải lên</button>` : ''}</div>` : ''}</div>`)}</div>`
-        : h`<p class="empty">Chưa có lượt nào. Làm theo 5 bước trên rồi tải gói lên ở bước 5.</p>`}
+        : h`<p class="empty">Chưa có lượt nào. Làm theo 4 bước trên rồi tải gói lên ở bước 4.</p>`}
     </section>
   </div>`;
 }
@@ -274,6 +338,7 @@ function runDetail(trace, query) {
     <div class="facts"><span>Bắt đầu <b>${when(r.started)}</b></span><span>Model <b>${r.model}</b> (${r.effort})</span><span>Phút <b>${r.minutes_used}</b>/${r.minutes_limit}</span>
       <span>Vòng <b>${r.rounds.length}</b></span><span>Bước <b>${fmtN(r.tool_calls)}</b></span><span>Token <b>${fmtN(r.usage?.total_tokens)}</b></span><span>Kết thúc <b>${ENDED[r.ended] || r.ended}</b></span>
       <span>Điểm ${scoreHtml(c.score?.score, c.score?.valid !== false)}</span>
+      ${r.agent || r.harness ? h`<span>Agent <b>${r.agent || r.harness}</b></span>` : ''}${typeof r.cost_usd === 'number' ? h`<span>Chi phí <b>${dec(r.cost_usd, 2)} USD</b></span>` : ''}
       ${r.upload ? h`<span>Tải lên bởi <b>${who(r.upload.by)}</b> · ${when(r.upload.at)} · <a href="/api/run-zip/${r.trace}" download>Tải gói (.zip)</a></span>` : ''}</div></div>
     <a class="btn" href="#/agent?task=${r.task}">Agent thấy gì ở bài này</a></div>
   <div class="panes ${wide ? 'wide-mid' : ''}">
@@ -284,11 +349,11 @@ function runDetail(trace, query) {
         : h`<p class="detail small muted">Lượt này không có cờ lỗi.</p>`}
       <p class="detail small muted">✓ = đã chấm hoặc đã có phiếu.</p></aside>
     <section class="pane">${flag ? flagPanel(r, flag) : ''}
-      <div class="tabs" role="tablist">${[['dg', 'Diễn giải', ''], ['tl', `Thời gian · ${r.timeline.length}`, `Dòng thời gian · ${r.timeline.length} bước`], ['nb', `Sổ tay · ${Object.keys(r.notebook || {}).length}`, 'Sổ tay agent'], ['fm', 'Tin cuối', 'Tin nhắn cuối của agent'], ['dc', `Kỹ sư · ${S.d.state.engChecks[trace]?.rows.length || 0}`, 'Đối chiếu kỹ sư'], ['rd', `Vòng · ${r.rounds.length}`, '']]
+      <div class="tabs" role="tablist">${[['dg', 'Diễn giải', ''], ['hs', 'Hồ sơ', 'Tài liệu đề đã đọc, tiêu chuẩn đã dùng, đầu ra'], ['tl', `Thời gian · ${r.timeline.length}`, `Dòng thời gian · ${r.timeline.length} bước`], ['nb', `Sổ tay · ${Object.keys(r.notebook || {}).length}`, 'Sổ tay agent'], ['fm', 'Tin cuối', 'Tin nhắn cuối của agent'], ['dc', `Kỹ sư · ${S.d.state.engChecks[trace]?.rows.length || 0}`, 'Đối chiếu kỹ sư'], ['rd', `Vòng · ${r.rounds.length}`, '']]
         .map(([k, l, full]) => h`<button role="tab" data-act="run-tab" data-tab="${k}" aria-selected="${v.tab === k}" ${full ? raw(`title="${full}"`) : ''}>${l}</button>`)}</div>
       <div class="tabbody">${wide ? h`<div class="row" style="justify-content:flex-end;margin-bottom:8px"><button class="quiet-act" data-act="run-wide">Hiện 2 cột bên (cờ lỗi & note)</button></div>`
         : v.tab === 'dc' ? h`<div class="row" style="justify-content:flex-end;margin-bottom:8px"><button class="quiet-act" data-act="run-wide">Mở rộng bảng</button></div>` : ''}
-        ${v.tab === 'nb' ? notebook(r) : v.tab === 'dc' ? engCheck(r) : v.tab === 'fm' ? h`<div class="doc">${raw(md(r.final_message || 'Không có tin nhắn cuối.'))}</div>` : v.tab === 'rd' ? rounds(r) : v.tab === 'dg' ? story(r) : timeline(r, flag)}</div></section>
+        ${v.tab === 'nb' ? notebook(r) : v.tab === 'dc' ? engCheck(r) : v.tab === 'fm' ? h`<div class="doc">${raw(md(r.final_message || 'Không có tin nhắn cuối.'))}</div>` : v.tab === 'rd' ? rounds(r) : v.tab === 'dg' ? story(r) : v.tab === 'hs' ? dossier(r) : timeline(r, flag)}</div></section>
     <aside class="pane sticky"><div class="pane-h"><h3>Kiến thức agent dùng</h3></div><div class="detail">
       <div class="stack" style="gap:4px"><span class="small"><b>Đẩy sẵn vào prompt · ${r.notes_pushed.length}</b></span><div class="row">${r.notes_pushed.map((n) => h`<a class="chip" href="#/skill/${n}">${n}</a>`)}</div></div>
       <div class="stack" style="gap:4px"><span class="small"><b>Agent tự mở thêm · ${r.opened.length}</b></span>${r.opened.length ? h`<div class="row">${r.opened.map((n) => h`<a class="chip" href="#/skill/${n}">${n}</a>`)}</div>` : h`<p class="small muted">Không mở note nào trong danh mục.</p>`}</div>
@@ -327,13 +392,22 @@ function timeline(r, flag) {
     const bad = x.flags.some((c) => flagMeta(c).sev === 'bad') || x.state === 'ERROR';
     const sel = flag && flag.step === x.i;
     rows.push(h`<li class="${x.flags.length ? `flag ${bad ? 'bad' : ''}` : ''} ${sel ? 'sel' : ''}"><button data-act="run-step" data-i="${x.i}" aria-expanded="${v.open === x.i || sel}">
-      <span class="at">${clock(x.t)}</span><span class="kind">${x.kind}</span><span class="w" title="${x.what}">${x.what}${x.flags.length ? h` <span class="chip mono">${x.flags.join(' ')}</span>` : ''}</span><span class="s">${x.secs}s</span></button>
+      <span class="at">${clock(x.t)}</span><span class="kind">${x.kind}</span><span class="w" title="${x.what}">${x.what}${x.flags.length ? h` <span class="chip mono">${x.flags.join(' ')}</span>` : ''}</span><span class="vi">${x.vi || autoVi(x)}${x.think ? h`<em class="think">Ý định: ${x.think}</em>` : ''}</span><span class="s">${x.secs}s</span></button>
       ${(v.open === x.i || sel) && (x.out || x.exit != null) ? h`<pre>${x.exit != null ? `exit ${x.exit}\n` : ''}${x.out || ''}</pre>` : ''}</li>`);
   }
   return h`<div class="row" style="margin-bottom:12px"><select data-chg="run-round" aria-label="Lọc theo vòng"><option value="">Mọi vòng</option>${rounds.map((x) => h`<option value="${x}" ${v.round === String(x) ? 'selected' : ''}>Vòng ${x}</option>`)}</select>
     <select data-chg="run-kind" aria-label="Lọc theo loại bước"><option value="">Mọi loại bước</option>${kinds.map((k) => h`<option value="${k}" ${v.kind === k ? 'selected' : ''}>${k}</option>`)}</select>
     <label class="row small"><input type="checkbox" data-chg="run-flagged" ${v.flagged ? 'checked' : ''}> Chỉ bước có cờ</label><span class="small muted">${list.length} bước · bấm một bước để xem output</span></div>
-    <ul class="tl">${rows}</ul>`;
+    <ul class="tl"><li class="tl-head" aria-hidden="true"><span>Giờ</span><span>Loại</span><span>Log gốc</span><span>Biên dịch${r.timeline.some((x) => x.vi) ? '' : ' (tự động)'}</span><span>Giây</span></li>${rows}</ul>`;
+}
+// A plain-language line for a step when the package has none (digests of run_digest.py): what the agent did.
+function autoVi(x) {
+  if (!['lệnh', 'đọc', 'ghi', 'sửa'].includes(x.kind)) return `${x.kind}: ${cut(x.what, 60)}`;
+  const c = stepCat(x);
+  const n = c === 'note' ? baseName(x.what).replace(/\.md$/, '') : c === 'cmd' ? cmdName(x.what) : baseName(x.what);
+  const said = c === 'note' ? `Đọc note kỹ năng ${n}` : c === 'doc' ? (isTaskDoc(x.what) ? `Đọc tài liệu đề ${n}` : `Đọc tệp ${n}`)
+    : c === 'write' ? `Ghi tệp ${n}` : c === 'edit' ? `Sửa tệp ${n}` : /^python/.test(n) ? `Chạy script ${n.replace(/^python\s*/, '')}` : `Chạy lệnh ${n}`;
+  return stepFailed(x) ? `${said} (lỗi)` : said;
 }
 // ---------- Diễn giải: the run told in sentences (no AI), how the API worked, and prompts for the reader's own AI ----------
 // Phases group consecutive steps of the same sort. In the page, names are shown as they are; in the prompts that leave
@@ -539,6 +613,105 @@ function showPrompt(title, how, text, note = '') {
     <textarea class="p" readonly rows="14" aria-label="Nội dung prompt">${text}</textarea>`,
   h`<button class="btn primary" data-copy-prompt>Chép prompt</button>`);
   dlg.querySelector('[data-copy-prompt]').onclick = () => copy(text);
+}
+// ---------- Hồ sơ: which task documents the agent read, which standards it used, what it produced ----------
+// Built from the log only, plus two facts the server derives from the brief (input count, deliverable file types).
+const DOC_EXT = /\.(pdf|docx?|xlsx?|csv|txt|md|json|dxf|dwg|ifc|png|jpe?g|svg|zip|html?|xml|pptx?)$/i;
+// A task document: anything under /filesystem/, or the text the agent extracted from one (/tmp/work/txt/<doc>.pdf.txt).
+// Agent-made summaries in /tmp/work/txt (ifc_summary.txt) are not documents of the dossier.
+function docKey(p) {
+  const w = String(p).replace(/\s+\([^)]*\)\s*$/, '');
+  if (/\/filesystem\//.test(w)) return baseName(w);
+  const m = w.match(/\/tmp\/work\/txt\/(.+?\.(?:pdf|docx?|xlsx?|dxf|dwg|ifc|csv|pptx?))\.txt$/i);
+  return m ? baseName(m[1]) : null;
+}
+function docsRead(r) {
+  const map = new Map();
+  // One document can appear as /filesystem/…/project__criteria__X.pdf and as its extracted text /tmp/work/txt/X.pdf.txt:
+  // both count for X.pdf (the last "__" part); the row keeps the longer name, which has the folder.
+  const add = (name, x, how) => {
+    if (!name || name.includes('*')) return;
+    const key = name.split('__').pop();
+    const e = map.get(key) || { name, n: 0, first: x.t, i: x.i, how: new Set() };
+    if (name.length > e.name.length) e.name = name;
+    e.n++; e.how.add(how); map.set(key, e);
+  };
+  for (const x of r.timeline) {
+    if (x.kind === 'đọc') { add(docKey(x.what), x, 'đọc tệp'); continue; }
+    if (x.kind === 'lệnh') for (const m of String(x.what).matchAll(/(?:\/filesystem\/|\/tmp\/work\/txt\/)[^\s'"`;|&)]+/g)) { const k = docKey(m[0]); if (k && DOC_EXT.test(k)) add(k, x, 'qua lệnh'); }
+  }
+  return [...map.values()].sort((a, b) => a.first - b.first);
+}
+const STD_RE = /\b(ACI\s?\d{3}(?:\.\d)?(?:-\d{2})?|ASCE(?:\/SEI)?\s?\d{1,2}(?:-\d{2})?|AISC\s?\d{3}(?:-\d{2})?|AISI\s?S\d{3}|IBC(?:\s?20\d\d)?|IEEE\s?(?:Std\s?)?\d{2,5}(?:\.\d+)?|IEC\s?\d{4,5}(?:-\d+)*|NEC(?:\s?20\d\d)?|NFPA\s?\d{1,4}[A-Z]?|ASHRAE\s?\d{1,3}(?:\.\d)?|ASTM\s?[A-G]\d{1,4}|AASHTO(?:\s?LRFD)?|UL\s?\d{2,4}[A-Z]?|TIA-?\d{3,4}|SMACNA|ISO\s?\d{3,5}(?:-\d+)?|EN\s?199\d(?:-\d)?|Eurocode\s?\d|TCVN\s?\d{3,5}(?::\d{4})?|QCVN\s?\d{1,3}(?::\d{4})?|IMC(?:\s?20\d\d)?|IPC(?:\s?20\d\d)?|IECC(?:\s?20\d\d)?|USACE\s?EM\s?[\d-]+)\b/g;
+function standardsUsed(r) {
+  const src = [['sổ tay', Object.values(r.notebook || {}).join('\n')], ['tin nhắn cuối', r.final_message || ''], ['các bước', r.timeline.map((x) => x.what).join('\n')]];
+  const out = new Map();
+  for (const [where, text] of src) {
+    for (const m of String(text).matchAll(STD_RE)) {
+      const code = m[1].replace(/\s+/g, ' ').toUpperCase();
+      const e = out.get(code) || { code, n: 0, where: new Set() };
+      e.n++; e.where.add(where); out.set(code, e);
+    }
+  }
+  return [...out.values()].sort((a, b) => b.n - a.n);
+}
+const OUT_LABEL = { dxf: 'bản vẽ', dwg: 'bản vẽ', ifc: 'mô hình', svg: 'hình vẽ', png: 'hình', jpg: 'hình', jpeg: 'hình', pdf: 'tài liệu PDF',
+  xlsx: 'bảng tính', xls: 'bảng tính', csv: 'bảng số liệu', docx: 'văn bản', doc: 'văn bản', md: 'ghi chú', txt: 'văn bản thô', json: 'dữ liệu',
+  zip: 'gói nộp', py: 'script', html: 'trang web', pptx: 'trình chiếu' };
+const DRAWING = new Set(['dxf', 'dwg', 'ifc', 'svg']);
+const typeName = (e) => `${e.toUpperCase()}${OUT_LABEL[e] ? ` (${OUT_LABEL[e]})` : ''}`;
+function namedFiles(text) {
+  const s = new Map();
+  for (const m of String(text).matchAll(/[\w.-]+\.(xlsx|xls|dxf|dwg|ifc|pdf|docx|csv|zip|svg|png|jpe?g|md|json|py|pptx)\b/gi)) s.set(m[0], m[1].toLowerCase());
+  return s;
+}
+// Dossier file names are long and flattened ("project__criteria__UFC_3-520-01_…pdf"): drop the leading "project",
+// show folders as "criteria / …", drop the extension (it has its own column). The full name stays in the row title.
+const docLabel = (n) => cut(String(n).replace(/\.[a-z0-9]+$/i, '').replace(/^project__/, '').split('__').join(' / '), 80);
+function dossier(r) {
+  const t = taskOf(r.task) || {};
+  const docs = docsRead(r);
+  const statement = docs.filter((d) => d.name === 'task.md');
+  const inputs = docs.filter((d) => d.name !== 'task.md');
+  const stds = standardsUsed(r);
+  const finalNames = namedFiles(r.final_message || '');
+  const finalTypes = new Set(finalNames.values());
+  const written = new Map();
+  for (const x of r.timeline) if (x.kind === 'ghi' || x.kind === 'sửa') { const n = baseName(x.what); written.set(n, (written.get(n) || 0) + 1); }
+  const want = t.outTypes || [];
+  const wantDrawing = want.filter((e) => DRAWING.has(e));
+  // Reads the log cannot name: commands over many task files at once (/filesystem/.../*.pdf), and Python scripts that
+  // walk the dossier themselves. The count above only has reads that name the file, so it can be low.
+  const bulk = r.timeline.filter((x) => x.kind === 'lệnh' && /(?:\/filesystem\/|\/tmp\/work\/txt\/)[^\s'"]*\*/.test(x.what)).length;
+  const scripts = r.timeline.filter((x) => x.kind === 'lệnh' && /^python/.test(cmdName(x.what))).length;
+  return h`<div class="story">
+    <section class="api-card">
+      <h3>Hồ sơ đề: agent đã đọc gì</h3>
+      <p>${typeof t.inputs === 'number' && t.inputs ? h`Đọc <b>${inputs.length}/${t.inputs}</b> tài liệu của hồ sơ` : h`Đọc <b>${inputs.length}</b> tài liệu của hồ sơ`}${statement.length ? h`; mở đề bài (task.md) lúc ${clock(statement[0].first)}` : ''}. ${bulk || scripts ? h` Agent còn ${bulk ? `${bulk} lệnh đọc hàng loạt (dùng dấu *)${scripts ? ' và ' : ''}` : ''}${scripts ? `${scripts} lần chạy script Python` : ''}: những lần đó log không ghi tên tệp, nên thực tế agent có thể đã đọc nhiều tài liệu hơn.` : ''} <span class="small muted">Tên tài liệu lấy từ log; số tài liệu của hồ sơ máy chủ đếm từ đề, không gửi tên.</span></p>
+      ${inputs.length ? h`<div style="overflow-x:auto"><table class="tbl docs"><tr><th>Tài liệu</th><th>Loại</th><th class="num">Lần đọc</th><th class="num">Lần đầu</th><th>Cách đọc</th></tr>
+        ${inputs.map((d) => h`<tr class="click" tabindex="0" data-act="run-goto" data-i="${d.i}" title="${d.name}"><td class="mono small">${docLabel(d.name)}</td><td class="small">${(d.name.match(/\.([a-z0-9]+)$/i) || [, ''])[1].toUpperCase()}</td><td class="num">${d.n}</td><td class="num">${clock(d.first)}</td><td class="small muted">${[...d.how].join(', ')}</td></tr>`)}</table></div>`
+        : h`<p class="empty">Log không ghi lần đọc tài liệu đề nào.</p>`}
+    </section>
+    <section class="api-card">
+      <h3>Tiêu chuẩn agent dùng</h3>
+      ${stds.length ? h`<div class="row">${stds.map((s) => h`<span class="chip" title="Nhắc ở: ${[...s.where].join(', ')}"><b>${s.code}</b> · ${s.n}</span>`)}</div>` : h`<p class="muted">Không thấy mã tiêu chuẩn nào.</p>`}
+      <p class="small muted">Tìm theo mã (ACI, ASCE, AISC, IBC, NEC, NFPA, IEEE, IEC, ASTM, ASHRAE, TCVN…) trong sổ tay, tin nhắn cuối và các bước. Tiêu chuẩn chỉ nằm trong tài liệu agent đọc mà không nhắc lại thì không thấy ở đây.</p>
+    </section>
+    <section class="api-card">
+      <h3>Đầu ra</h3>
+      ${want.length ? h`<p>Đề yêu cầu: ${want.map((e) => h`<span class="chip ${finalTypes.has(e) ? 'out-ok' : 'out-miss'}">${finalTypes.has(e) ? '✓' : '✗'} ${typeName(e)}</span> `)}</p>
+        <p class="small muted">${t.outFrom === 'instruction' ? 'Loại tệp lấy từ phần hướng dẫn của đề (có thể gồm cả tệp đầu vào). ' : 'Loại tệp lấy từ phần mô tả đầu ra của đề. '}✓ là có tệp loại đó trong tin nhắn cuối của agent; ✗ là chưa thấy.</p>
+        <p>${wantDrawing.length ? h`<b>Có</b> yêu cầu bản vẽ hay mô hình: ${wantDrawing.map((e) => e.toUpperCase()).join(', ')}.` : 'Đề không nhắc tệp bản vẽ (DXF, DWG, IFC, SVG).'}</p>`
+        : h`<p class="muted">Đề không ghi rõ loại tệp đầu ra.</p>`}
+      <h4 style="margin-top:6px">Ảnh agent dựng · ${(r.images || []).length}</h4>
+      ${(r.images || []).length ? h`<ul class="act">${r.images.map((im) => h`<li><span class="mono small">${im.path}</span><span class="small muted">${Math.round((im.bytes || 0) / 1024)} KB</span></li>`)}</ul>` : h`<p class="small muted">Không có ảnh.</p>`}
+      <h4 style="margin-top:6px">Tệp nhắc trong tin nhắn cuối · ${finalNames.size}</h4>
+      ${finalNames.size ? h`<div class="row">${[...finalNames.keys()].slice(0, 40).map((n) => h`<span class="chip mono">${cut(n, 48)}</span>`)}</div>` : h`<p class="small muted">${r.final_message ? 'Tin nhắn cuối không nhắc tên tệp nào.' : `Lượt này không có tin nhắn cuối (kết thúc: ${ENDED[r.ended] || r.ended}).`}</p>`}
+      <h4 style="margin-top:6px">Tệp agent tự viết (script, ghi chú) · ${written.size}</h4>
+      ${written.size ? h`<div class="row">${[...written.entries()].map(([n, k]) => h`<span class="chip mono">${cut(n, 40)}${k > 1 ? ` ×${k}` : ''}</span>`)}</div>` : h`<p class="small muted">Không có.</p>`}
+      ${typeof r.work_files === 'number' ? h`<p class="small muted">Thư mục làm việc của agent có ${r.work_files} tệp khi kết thúc.</p>` : ''}
+    </section>
+  </div>`;
 }
 function notebook(r) {
   const nb = Object.entries(r.notebook || {});

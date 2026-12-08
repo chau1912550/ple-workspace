@@ -885,7 +885,15 @@ document.addEventListener('keydown', (e) => {
 $('#as').addEventListener('change', (e) => { S.as = e.target.value; localStorage.setItem('ws.as', S.as); S.lesson = null; S.route = ''; render(); });
 window.addEventListener('hashchange', () => { flushLater(); render(); window.scrollTo(0, 0); });
 window.addEventListener('beforeunload', () => { flushLater(); });
-refresh().catch((e) => { $('#main').innerHTML = h`<p class="empty">Không tải được: ${e.message}</p>`.s; });
+refresh().catch((e) => {
+  // A static host (the public repo deployed on Vercel) serves the page but has no server.mjs behind /api: say so.
+  const noServer = /404|Failed to fetch|NetworkError|Unexpected token/.test(e.message);
+  $('#main').innerHTML = noServer
+    ? h`<section class="card stack" style="max-width:720px"><h1 tabindex="-1">Trang này cần máy chủ của web</h1>
+      <p>Bản đang mở chỉ có phần giao diện (ví dụ bản đưa lên Vercel). Máy chủ <span class="mono">server.mjs</span> chưa chạy ở đây nên chưa có dữ liệu, và trang báo lỗi 404.</p>
+      <p>Hiện web chạy ở máy: mở thư mục ple-workspace, chạy <span class="mono">node server.mjs</span>, rồi vào <span class="mono">http://localhost:5182</span>. Đưa lên mạng thật cần thêm máy chủ trên Vercel, nơi lưu dữ liệu và đăng nhập.</p></section>`.s
+    : h`<p class="empty">Không tải được: ${e.message}</p>`.s;
+});
 
 // ---------- #6 Gộp bài học vào note: when lessons-<ngành>.md nears 1.000 words, move proven lessons into a note ----------
 // The lessons go into a draft of the chosen note (normal lifecycle: thử, duyệt, xuất bản). When that note is published,
