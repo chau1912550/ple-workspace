@@ -904,3 +904,10 @@ web xem log ở máy là sao"; muốn một mẫu chung để web đọc kết q
 - [KQ] Bản `1749710` dựng sau tin nhắn của Châu báo `envNames: []`. Upstash chưa được nối vào dự án `ple-workspace`
   cho Production: nếu đã nối thì bản dựng mới phải thấy biến.
 - Bàn giao: Châu làm bước 1 (nối Upstash, chọn Production) và bước 2 (Redeploy), rồi bước 3 (`tools/sync-vercel.mjs`).
+
+**Ghi thêm 2026-12-08 05:00** (Châu nối connector Vercel; dán trang Storage: nhóm đã có kho Upstash `upstash-kv-citrine-bucket`
+và 2 kho Blob)
+- Connector Vercel: dự án `ple-workspace` (`prj_7GDu6e5lAhb4m13Mk6uvuKpzhtev`, nhóm `team_sG3veaSd9sZAcFnLQuYGHdqe`) chưa
+  cài integration nào. Connector không có lệnh cài integration Marketplace. Lệnh tạo kho Blob có trả token nên không dùng.
+- [QĐ] Đổi tiền tố khóa Redis từ `ple:` thành `plews:`. Lý do: `team-web` dùng `ple:` (có `ple:runs` kiểu hash, web này
+  dùng `ple:runs` kiểu set). Dùng chung một kho thì sẽ hỏng dữ liệu của nhau. Kiểm thử 32/32.

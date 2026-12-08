@@ -25,7 +25,7 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
     - giá trị lớn chia khúc ≤ 512 KB base64, có khóa "đầu" trỏ tới các khúc;
     - `state` ghi kiểu so-rồi-đổi (Lua `EVAL`); hai lần ghi đụng nhau thì lần sau chạy lại cả bước (`retrying()`).
   - Dữ liệu dự án mẹ (note, đề, điểm, bản tóm tắt log, `catalog.json`) do `tools/sync-vercel.mjs` đẩy lên thành một gói
-    `ple:src`. Chạy trên máy Châu; không vào kho GitHub.
+    `plews:src`. Chạy trên máy Châu; không vào kho GitHub.
   - **Đăng nhập** (`lib/auth.mjs`):
     - mật khẩu scrypt; cookie `ple_s` HttpOnly, ký HMAC, khóa ký nằm trong Redis;
     - sai 5 lần thì khóa 15 phút; mật khẩu tạm phải đổi ở lần đầu;

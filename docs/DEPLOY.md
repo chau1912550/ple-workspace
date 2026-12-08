@@ -21,6 +21,8 @@ Kho GitHub công khai chỉ có mã. Note, đề và log không vào GitHub; ch�
 
    Vercel tự thêm biến `KV_REST_API_URL` và `KV_REST_API_TOKEN` (hay `UPSTASH_REDIS_REST_URL` và
    `UPSTASH_REDIS_REST_TOKEN`); web nhận cả hai kiểu tên.
+   Dùng lại kho có sẵn (như `upstash-kv-citrine-bucket`) cũng được: mọi khóa của web này bắt đầu bằng `plews:`, không
+   đụng tới khóa của web khác trong cùng kho (web cũ `team-web` dùng `ple:`). Hai web dùng chung hạn mức miễn phí của kho.
 2. **Redeploy.** Vercel → tab **Deployments** → bản mới nhất → **Redeploy**. Biến môi trường mới chỉ có hiệu lực ở lần
    deploy sau khi thêm.
 3. **Đẩy dữ liệu và tạo tài khoản**, trên máy có thư mục `hackathon`. Lấy hai giá trị ở Storage → kho Upstash →
@@ -58,5 +60,5 @@ Kho GitHub công khai chỉ có mã. Note, đề và log không vào GitHub; ch�
   lớn thêm một phần ba.
 - Gói miễn phí của Upstash có hạn mức về dung lượng và số lệnh mỗi tháng. Xem trang Upstash của kho nếu web báo lỗi kho
   dữ liệu.
-- Trên web, bản xuất bản nằm trong Redis (`ple:pub:v<N>:…`). Script `pull_knowledge_web.py` (chưa viết) sẽ phải đọc từ
+- Trên web, bản xuất bản nằm trong Redis (`plews:pub:v<N>:…`). Script `pull_knowledge_web.py` (chưa viết) sẽ phải đọc từ
   đó, không đọc từ `.data/published/` như bản ở máy.

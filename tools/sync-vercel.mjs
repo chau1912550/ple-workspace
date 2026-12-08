@@ -37,11 +37,11 @@ for (const name of await local.digestNames()) if (name !== 'catalog.json') diges
 const bundle = { at: new Date().toISOString(), skills: Object.fromEntries(await local.skills()), briefs: Object.fromEntries(files), tsv,
   summaries, digests, catalog: await local.catalog() };
 const raw = Buffer.from(JSON.stringify(bundle), 'utf8');
-await web.putBig('ple:src', raw);
+await web.putBig('plews:src', raw);
 console.log(`Đã đẩy dữ liệu dự án lên web: ${Object.keys(bundle.skills).length} note, ${files.length} đề, ${summaries.length} điểm, ${Object.keys(digests).length} bản tóm tắt log (${Math.round(raw.length / 1024)} KB).`);
 
 // 2. Accounts: make the missing ones; --reset <name> gives one person a new temporary password.
-const users = (await web.kv.get('ple:users')) || {};
+const users = (await web.kv.get('plews:users')) || {};
 const temps = [];
 for (const id of USERS) {
   if (users[id]) continue;
@@ -54,17 +54,17 @@ if (ri >= 0) {
   if (!USERS.includes(id)) { console.error(`--reset cần một tên: ${USERS.join(', ')}`); process.exit(1); }
   const { temp, rec } = await newAccount();
   users[id] = { ...rec, tv: (users[id]?.tv || 0) + 1 }; temps.push([id, temp]);
-  await web.kv.del(`ple:fail:${id}`);
+  await web.kv.del(`plews:fail:${id}`);
 }
 if (temps.length) {
-  await web.kv.set('ple:users', users);
+  await web.kv.set('plews:users', users);
   console.log('\nMật khẩu tạm (chỉ hiện lần này; mỗi người đăng nhập rồi đổi sang mật khẩu của mình):');
   for (const [id, temp] of temps) console.log(`  ${NAME[id].padEnd(7)} ${id.padEnd(7)} ${temp}`);
 } else console.log('Tài khoản: đủ 5 người, không đổi gì.');
 
 // 3. Once: the team's data from this machine (.data/) when the web has none yet.
 if (flag('--import-state')) {
-  const there = await web.redis.cmd('GET', 'ple:state');
+  const there = await web.redis.cmd('GET', 'plews:state');
   const st = await local.loadState();
   if (there) console.log('\nBỏ qua --import-state: web đã có dữ liệu của đội, không ghi đè.');
   else if (!st) console.log('\nBỏ qua --import-state: máy này chưa có .data/state.json.');
