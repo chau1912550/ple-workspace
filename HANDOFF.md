@@ -911,3 +911,6 @@ và 2 kho Blob)
   cài integration nào. Connector không có lệnh cài integration Marketplace. Lệnh tạo kho Blob có trả token nên không dùng.
 - [QĐ] Đổi tiền tố khóa Redis từ `ple:` thành `plews:`. Lý do: `team-web` dùng `ple:` (có `ple:runs` kiểu hash, web này
   dùng `ple:runs` kiểu set). Dùng chung một kho thì sẽ hỏng dữ liệu của nhau. Kiểm thử 32/32.
+- 2026-12-08 05:03 · Châu nối kho `upstash-kv-citrine-bucket` vào `ple-workspace`. Connector cho thấy 5 biến loại sensitive
+  (`KV_REST_API_URL`, `KV_REST_API_TOKEN`, `KV_REST_API_READ_ONLY_TOKEN`, `KV_URL`, `REDIS_URL`) cho Production và Preview.
+  Bản deploy `e2fe54c` dựng trước lúc nối, nên commit này đẩy lên để Vercel deploy lại với các biến đó.
