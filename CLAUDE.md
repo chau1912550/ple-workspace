@@ -13,7 +13,8 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
 - **Trạng thái:** bản mẫu chạy ở máy, chưa đưa lên mạng. Tách ra từ `hackathon/team-web/ws-proto` ngày 2026-12-07
   (Châu chọn). Mã nằm ở kho **công khai** https://github.com/chau1912550/ple-workspace (push lần đầu 2026-12-08, Châu
   chọn công khai). Vì kho công khai: không commit `.data/`, `config.json`, khóa, hay nội dung đề; trước mỗi lần push
-  quét lại như ghi ở HANDOFF ngày 2026-12-08.
+  chạy `node tools/leak-scan.mjs`, lệnh phải in "sạch". Script so 9 chữ liên tiếp với đề trên mọi tệp và mọi commit, dò mẫu
+  key hay token, và dò tệp riêng lỡ vào git.
 - **Bản trực tuyến** (từ 2026-12-08, Châu: "Lên Vercel thật"): https://ple-workspace.vercel.app, Vercel kéo nhánh `main`
   của kho GitHub. Cách nối và việc Châu làm một lần: `docs/DEPLOY.md`.
   - Cùng mã với bản ở máy. `api/index.mjs` gọi `handle()` của `server.mjs`; `vercel.json` chuyển `/api/<đường>` tới
@@ -226,7 +227,9 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
 1. Châu chốt 3 câu ở mục 6: ngân sách chữ và cỡ tệp, số lượt chạy thử mỗi ngày, người giữ note theo ngành.
 2. **Đưa lên nền thật:** đã làm ngày 2026-12-08 (hàm Vercel, Upstash Redis, đăng nhập theo người). Còn lại: Châu nối
    Upstash và chạy `tools/sync-vercel.mjs` (`docs/DEPLOY.md`); script kéo bản xuất bản về phải đọc từ Redis.
-3. **Phương sửa harness 4 chỗ** (mục 4):
+3. **Harness nền là Hermes** (Châu chốt 2026-12-08): mẫu `hermes-opus` của bộ kit, ghép tool và skill của đội, nâng cấp
+   qua V1→V4. Chạy bằng API nên tốn tiền: theo bảng công khai, khoảng $13 mỗi bài dev. Bốn chỗ sửa ở mục 4 vốn viết cho
+   `agy-harness`, nay Phương làm trên Hermes:
    - đẩy `lessons-<ngành>`;
    - chép `resources/` vào container;
    - biến môi trường cho bản đang thử;

@@ -935,3 +935,93 @@ và 2 kho Blob)
 - [KQ] 05:10 · Chạy `--accounts-only --reset phuong,hoc,tuan,hung` trên kho thật: 4 mật khẩu tạm mới, đưa Châu trong
   chat (không ghi vào sổ hay tệp nào). Mật khẩu cũ của 4 người hết hiệu lực; lần đăng nhập đầu phải đổi. Mật khẩu của
   Châu không đổi. Claude không đăng nhập thử trên web thật.
+
+**Ghi thêm 2026-12-08 06:19** (Châu: đội dùng harness Hermes, ghép tool và skill của đội, nâng cấp V1→V4 rồi chạy thử; hỏi
+Antigravity khác API trên Google Cloud thế nào, Google có cho API miễn phí không)
+- [QĐ] Châu chốt dùng harness Hermes (mẫu `hermes-opus` của bộ kit) làm nền, ghép tool và skill của đội, nâng cấp qua
+  các bản V1–V4.
+- [KQ] Giá Gemini API, đọc 2026-12-08 06:19 ở https://aistudio.google.com/docs/pricing:
+
+  | Model | Gói miễn phí | Giá mỗi 1 triệu token (vào / ra) |
+  |---|---|---|
+  | Gemini 4 Neon | không có | $3 / $15 |
+  | Gemini 4 Carbon | không có | $4 / $20 |
+  | Gemini 4 Hydrogen | có (dữ liệu dùng để cải thiện sản phẩm) | $1,5 / $7,5 |
+  | Gemini 3.8 Flash | có (dữ liệu dùng để cải thiện sản phẩm) | $0,75 / $3,75 tới 31/12/2026; từ 01/01/2027 là $1,5 / $7,5 |
+
+  Argon ngừng: từ 15/12/2026 yêu cầu gửi tới Argon chuyển sang Carbon, tính giá Carbon.
+- [KQ] Dùng thử Google Cloud, đọc ở https://docs.cloud.google.com/free/docs/free-cloud-features:
+  - 300 USD trong 90 ngày;
+  - tài khoản đăng ký hay nâng cấp từ 16/11/2026 **không** dùng được khoản này cho Gemini platform (tên cũ Vertex AI),
+    cho Gemini API trong AI Studio, hay cho model đối tác bán dạng API.
+- Nhắc lại từ `hackathon/docs/harness-compare-hermes.md` và `rules-verified.md`:
+  - agy chạy miễn phí trên gói Antigravity; Hermes cần API key, khoảng $13,01 mỗi bài dev (khoảng $377 cho 29 bài);
+  - khi chấm, Google cấp key miễn phí cho đúng model đội khai báo.
+
+### Bàn giao cuối phiên 7 · 2026-12-08 06:29 (Claude)
+
+Phiên 7 kéo từ 2026-12-07 14:21 tới giờ. Mọi việc đã ghi ở các mục "Ghi thêm" phía trên; mục này gom lại trạng thái và
+việc còn lại để phiên sau làm tiếp.
+
+#### Trạng thái
+- **Bản trực tuyến** https://ple-workspace.vercel.app đã chạy với kho thật. Cách dựng: `docs/DEPLOY.md`.
+  - Vercel: dự án `ple-workspace` (`prj_7GDu6e5lAhb4m13Mk6uvuKpzhtev`), nhóm "chau1912550's projects"
+    (`team_sG3veaSd9sZAcFnLQuYGHdqe`). Push lên `main` là Vercel tự deploy.
+  - Kho: Upstash `upstash-kv-citrine-bucket`, gói Free, dùng chung với web khác. Mọi khóa của web này bắt đầu `plews:`.
+  - Châu đã chạy `tools/sync-vercel.mjs --import-state`: dữ liệu dự án mẹ đã lên, 5 tài khoản đã có (`/api/auth` trả
+    `setupNeeded: false`).
+  - Đã cấp mật khẩu tạm mới cho Phương, Học, Tuấn, Hưng; đưa Châu trong chat, không ghi ở đâu.
+  - Mật khẩu của Châu thì chỉ Châu biết.
+  - **Chưa kiểm** phần cần đăng nhập (49 note, 29 bài, các lượt chạy): Claude không đăng nhập trên web thật.
+- **Bản ở máy** chạy như cũ: `node server.mjs`, cấu hình `ple-workspace`, cổng 5182; không đăng nhập; ghi vào `.data/`.
+- **Mã:** commit cuối của phiên ở `main` (bàn giao này nằm trong commit đó). Kiểm thử 32/32 (6 tệp, có
+  `tests/hosted.test.mjs`).
+- **Mới thêm cho phiên sau:** `tools/leak-scan.mjs`, quét trước mỗi lần push. Script trước đây nằm ở thư mục nháp, có
+  thể bị xóa.
+
+#### Việc chờ Châu
+1. Lấy mật khẩu của mình rồi đăng nhập, xác nhận web có 49 note và 29 bài:
+   `node --env-file=.env.vercel tools/sync-vercel.mjs --accounts-only --reset chau`.
+   Claude chạy lệnh này thì bị chặn, vì Châu chưa nói rõ "cấp lại mật khẩu của Châu".
+2. Gửi riêng mật khẩu tạm cho 4 thành viên. Mỗi người đăng nhập lần đầu sẽ phải đổi.
+3. Đổi token của kho Upstash, vì token đã bị dán vào chat. Đổi xong: chép khối biến mới vào `.env.vercel`, rồi deploy lại
+   (push, hay Redeploy).
+4. Quyết bước 1 của Bộ chạy bài. Prompt hiện hướng dẫn chạy Hermes bằng khóa API trả tiền. Theo kế hoạch họp, tuần này
+   mỗi người tự giải bằng Antigravity (`agy`), Chủ nhật 13/12 mới chạy Hermes bằng API. Đề xuất: đổi bước 1 sang `agy`
+   cho tuần này (chưa làm, chờ Châu).
+5. Thông báo họp đã viết trong chat, không lưu vào repo: repo công khai, trong thông báo có số tiền của đội.
+
+#### Quyết định trong phiên (chi tiết ở các mục trên)
+- [QĐ] Web lên Vercel: cùng mã với bản ở máy; dữ liệu ở Upstash Redis; mỗi người đăng nhập; giới hạn tải lên 3 MB.
+- [QĐ] Theo Châu, đề là công khai, nên đề được để trong Redis. Note và đề vẫn không vào GitHub, vì note là kiến thức
+  của đội.
+- [QĐ] Harness nền là Hermes, ghép tool và skill của đội, nâng cấp V1→V4.
+  - Chi phí: theo bảng công khai, khoảng $13 mỗi bài dev, khoảng $377 cho 29 bài.
+  - Gemini 4 Neon không có gói API miễn phí.
+  - Từ 16/11/2026, khoản 300 USD dùng thử của Google Cloud không trả được tiền Gemini.
+
+#### Bước tiếp theo đề xuất
+1. Xác nhận bản trực tuyến đủ dữ liệu (việc chờ 1); nếu thiếu, xem log hàm bằng connector Vercel.
+2. Đổi bước 1 của Bộ chạy bài sang `agy` cho tuần này, nếu Châu đồng ý (việc chờ 4).
+3. Phương dựng Hermes V1 (Hermes gốc cộng skill của đội). Đo trên vài bài mỗi ngành trước, rồi mới chạy đủ 29 bài.
+4. Viết `pull_knowledge_web.py`. Bản xuất bản trên web nằm trong Redis: danh sách tệp ở `plews:pub:v<N>`, nội dung ở
+   `plews:pub:v<N>:<đường dẫn>`, không ở `.data/published/`.
+
+#### Cách mở phiên sau
+1. Đọc mục này và `CLAUDE.md` (đã có phần bản trực tuyến, `lib/backend.mjs`, `lib/auth.mjs`, đăng nhập).
+2. Thử bản trực tuyến ngay ở máy: chạy `server.mjs` với `KV_REST_API_URL` trỏ vào một Upstash giả. Mẫu Upstash giả có
+   trong `tests/hosted.test.mjs`.
+3. Sau khi sửa:
+   - `node --check` từng tệp;
+   - `node --test tests/merge3.test.mjs tests/proposals.test.mjs tests/regressions.test.mjs tests/kanban.test.mjs
+     tests/run-upload.test.mjs tests/hosted.test.mjs`.
+4. Trước khi push: `node tools/leak-scan.mjs` phải in "sạch". Commit bằng danh tính của commit trước (lệnh ở
+   `CLAUDE.md`).
+5. Xem Vercel bằng connector Vercel đã nối trong app.
+   - Đọc được: dự án, các lần deploy, log, tên biến môi trường.
+   - Không làm được: cài integration, đọc token.
+6. Note hay log ở `hackathon` đổi thì đồng bộ lại: `node --env-file=.env.vercel tools/sync-vercel.mjs`.
+
+#### Lưu ý
+- `.env.vercel` chứa token của kho, nằm ở máy Châu, git bỏ qua. Claude không đọc, không in tệp này.
+- Nút "Kiểm máy chạy bài" chỉ chạy được ở máy. Hạn mức Upstash Free dùng chung với web cũ.

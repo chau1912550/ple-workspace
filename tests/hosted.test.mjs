@@ -239,10 +239,10 @@ test('the person is the account, parallel saves all land, files and runs go thro
 
 test('a store connected with a custom prefix is found; the read-only token is never used', async () => {
   const { redisEnv } = await import('../lib/backend.mjs');
-  assert.deepEqual(redisEnv({ STORAGE_REST_API_URL: 'https://x.upstash.io', STORAGE_REST_API_TOKEN: 't', STORAGE_REST_API_READ_ONLY_TOKEN: 'ro' }), { url: 'https://x.upstash.io', token: 't' });
-  assert.deepEqual(redisEnv({ KV_REST_API_URL: 'https://k.upstash.io', KV_REST_API_TOKEN: 'k' }), { url: 'https://k.upstash.io', token: 'k' });
-  assert.equal(redisEnv({ KV_REST_API_URL: 'https://k.upstash.io', KV_REST_API_READ_ONLY_TOKEN: 'ro' }), null);
-  assert.equal(redisEnv({ REDIS_URL: 'rediss://default:p@x.upstash.io:6379' }), null);
+  assert.deepEqual(redisEnv({ STORAGE_REST_API_URL: 'https://store-x.example', STORAGE_REST_API_TOKEN: 't', STORAGE_REST_API_READ_ONLY_TOKEN: 'ro' }), { url: 'https://store-x.example', token: 't' });
+  assert.deepEqual(redisEnv({ KV_REST_API_URL: 'https://store-k.example', KV_REST_API_TOKEN: 'k' }), { url: 'https://store-k.example', token: 'k' });
+  assert.equal(redisEnv({ KV_REST_API_URL: 'https://store-k.example', KV_REST_API_READ_ONLY_TOKEN: 'ro' }), null);
+  assert.equal(redisEnv({ REDIS_URL: 'rediss://default:p@store-x.example:6379' }), null);
 });
 
 test('the Vercel entry imports the handler without listening, and answers 503 with what to connect', async () => {
