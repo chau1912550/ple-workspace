@@ -914,3 +914,19 @@ và 2 kho Blob)
 - 2026-12-08 05:03 · Châu nối kho `upstash-kv-citrine-bucket` vào `ple-workspace`. Connector cho thấy 5 biến loại sensitive
   (`KV_REST_API_URL`, `KV_REST_API_TOKEN`, `KV_REST_API_READ_ONLY_TOKEN`, `KV_URL`, `REDIS_URL`) cho Production và Preview.
   Bản deploy `e2fe54c` dựng trước lúc nối, nên commit này đẩy lên để Vercel deploy lại với các biến đó.
+- [KQ] 05:04 · Vercel deploy `1fab216` xong. Trên https://ple-workspace.vercel.app:
+  - `/api/auth` trả 200 `{hosted: true, setupNeeded: true}`;
+  - `/api/state` trả 401;
+  - thử đăng nhập trả 503 "Web chưa có tài khoản";
+  - trang hiện màn Đăng nhập; mỗi lần gọi 58–162 ms.
+
+  Web đã đọc được kho Upstash thật.
+- Bàn giao: Châu chạy `tools/sync-vercel.mjs --import-state` trên máy (lấy URL và token ở Storage → kho → Quickstart),
+  gửi 5 mật khẩu tạm cho từng người, rồi đăng nhập thử. Dòng sổ này chưa commit.
+- [VĐ] 05:06 · Châu dán nguyên khối biến của kho, có token, vào chat. Claude không dùng, không chép lại, không ghi
+  vào tệp nào (luật "không đọc, in hay dán key hay token"). Khuyên Châu tự chạy lệnh đồng bộ bằng
+  `node --env-file=.env.vercel …` (`.env.vercel` khớp `.env.*` trong `.gitignore`), và đổi token của kho sau khi web
+  chạy, vì token đã nằm trong lịch sử chat.
+- [KQ] 05:07 · Châu báo đã chạy lệnh đồng bộ. `/api/auth` trên Vercel nay trả `setupNeeded: false`: kho thật đã có
+  tài khoản. Claude chưa kiểm được gói dữ liệu (note, đề, log) vì việc đó cần đăng nhập; Châu đăng nhập rồi xem Skill có
+  49 note và Agent thấy gì có 29 bài.
