@@ -50,7 +50,8 @@ Kho GitHub công khai chỉ có mã. Note, đề và log không vào GitHub; ch�
   `node tools/sync-vercel.mjs`. Lệnh này không động vào tài khoản hay dữ liệu của đội.
 - **Thành viên quên mật khẩu hay bị khóa** (sai 5 lần thì khóa 15 phút):
   - Cách 1: Châu bấm nút tên mình ở góc phải trên → **Cấp mật khẩu tạm cho thành viên**.
-  - Cách 2: chạy `node tools/sync-vercel.mjs --reset <tên>` (tên: `phuong`, `hoc`, `tuan`, `hung`).
+  - Cách 2: chạy `node --env-file=.env.vercel tools/sync-vercel.mjs --accounts-only --reset <tên>`. Nhiều tên thì cách
+    nhau bằng dấu phẩy (`phuong,hoc,tuan,hung`); dùng được cả cho `chau`.
 - **Sửa mã:** push lên nhánh `main` là Vercel tự deploy. Trước khi push, quét lại như ghi ở `HANDOFF.md`, vì kho là
   công khai.
 
