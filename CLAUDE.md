@@ -10,8 +10,10 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
 - Mọi thứ đi chung một đường: **Viết → Tự thử → Châu duyệt → Xuất bản vào harness**.
 - Đặc tả chốt: `docs/WORKSPACE.md` (21 tính năng, 5 trang). Quy tắc giao diện: `docs/DESIGN.md`. Tài khoản và kho
   GitHub của bản trước: `docs/SPEC.md` mục 2–4.
-- **Trạng thái:** bản mẫu chạy ở máy, chưa đưa lên mạng, chưa push. Tách ra từ `hackathon/team-web/ws-proto` ngày
-  2026-12-07 (Châu chọn).
+- **Trạng thái:** bản mẫu chạy ở máy, chưa đưa lên mạng. Tách ra từ `hackathon/team-web/ws-proto` ngày 2026-12-07
+  (Châu chọn). Mã nằm ở kho **công khai** https://github.com/chau1912550/ple-workspace (push lần đầu 2026-12-08, Châu
+  chọn công khai). Vì kho công khai: không commit `.data/`, `config.json`, khóa, hay nội dung đề; trước mỗi lần push
+  quét lại như ghi ở HANDOFF ngày 2026-12-08.
 
 ## Bối cảnh: dự án mẹ
 - **Dự án mẹ:** `D:\Local\Projects\Active\hackathon` (đường dẫn trong `config.json`).

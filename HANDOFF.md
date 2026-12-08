@@ -737,3 +737,19 @@ cách chấm điểm, dựng web xem log từ ảnh mẫu, đóng gói); ngườ
     `c50805163eefeca7` trước và sau khi bật lại.
   - Lưu ý: máy chủ này do app Claude giữ. Tắt app hay tắt bản xem trước thì máy chủ dừng; bật lại bằng `node server.mjs`
     trong thư mục này, hay bằng cấu hình `ple-workspace`.
+
+**Ghi thêm 2026-12-08 03:21** (Châu: "push lên github đi", chọn kho **công khai**, rồi "Hãy thử lại")
+- Thư mục chưa có remote. `gh` đã đăng nhập tài khoản `chau1912550`; tài khoản chưa có kho `ple-workspace`.
+- 03:20 · quét trước khi công khai (script ở thư mục tạm của phiên, chỉ in số đếm):
+  - [KQ] so mọi đoạn 9 chữ liền nhau của 30 tệp sắp đưa lên và của mọi dòng thêm trong 6 commit, với 25.232 đoạn 9 chữ
+    của 29 đề tóm tắt: **0 chỗ trùng**;
+  - [KQ] khóa và token (AIza, hf_, ghp_, github_pat_, sk-ant-, private key) trong tệp và trong lịch sử: **0**;
+  - [KQ] `.data/` và `config.json` chưa từng được commit; email trong commit là địa chỉ noreply của GitHub.
+- Không chạy lại kiểm thử: mã không đổi từ lần 25/25 lúc 2026-12-07 16:41 (tệp mã sửa lần cuối lúc 16:39).
+- 03:22 · commit `b8d6f4e` (Bộ chạy bài, tải gói lượt chạy, tab Diễn giải, sửa giao diện chống slop…), tạo kho công khai
+  https://github.com/chau1912550/ple-workspace, push nhánh `main`.
+- [KQ] `gh repo view`: PUBLIC, nhánh mặc định `main`; `git ls-remote origin main` = `b8d6f4e`, trùng máy.
+- [QĐ] Kho công khai theo lựa chọn của Châu. Em đã nhắc trước: HANDOFF và CLAUDE.md có ghi chép nội bộ, và luật thi chỉ
+  cho chia sẻ công khai cho mọi người, không chia sẻ riêng giữa các đội (`rules-verified.md` mục 5).
+- Ghi thêm vào `CLAUDE.md` dòng Trạng thái (đã có kho công khai, luật trước mỗi lần push), rồi commit và push hai tệp
+  sổ này.
