@@ -11,7 +11,8 @@ import { join, dirname, extname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { execFile } from 'node:child_process';
-import { inflateRawSync } from 'node:zlib';
+import { zipEntries, zipRead } from './lib/zip.mjs';
+import { workViews, workPdf } from './lib/workview.mjs';
 import { normalizeText, textHash, diffHunks, threeWayMerge, resolveBlocks, lessonSnapshot, lessonHash, mergeLessonFields, createWriteQueue } from './lib/merge3.mjs';
 import { fileBackend, redisBackend, redisEnv, storeEnvNames } from './lib/backend.mjs';
 import { authRoute, sessionUser } from './lib/auth.mjs';
@@ -436,31 +437,7 @@ const matchScore = (all, task, started) => {
   const t = Date.parse(String(started).replace(' ', 'T'));
   return all.find((x) => x.task === task && Math.abs(Date.parse(String(x.date).replace(' ', 'T')) - t) < 6 * 60e3);
 };
-// ---------- uploaded run packages: a .zip (digest + summary.json + raw log) read with node:zlib, no library ----------
-function zipEntries(buf) {
-  let eocd = -1;
-  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
-  if (eocd < 0) throw new Error('không phải tệp zip');
-  const count = buf.readUInt16LE(eocd + 10); let p = buf.readUInt32LE(eocd + 16);
-  const out = [];
-  for (let k = 0; k < count; k++) {
-    if (p + 46 > buf.length || buf.readUInt32LE(p) !== 0x02014b50) throw new Error('mục lục zip hỏng');
-    const nlen = buf.readUInt16LE(p + 28); const xlen = buf.readUInt16LE(p + 30); const clen = buf.readUInt16LE(p + 32);
-    // Names made by PowerShell's Compress-Archive use backslashes (L48): normalise them.
-    const name = buf.subarray(p + 46, p + 46 + nlen).toString('utf8').replace(/\\/g, '/');
-    out.push({ name, method: buf.readUInt16LE(p + 10), csize: buf.readUInt32LE(p + 20), size: buf.readUInt32LE(p + 24), off: buf.readUInt32LE(p + 42) });
-    p += 46 + nlen + xlen + clen;
-  }
-  return out;
-}
-function zipRead(buf, e) {
-  if (e.size > 20 * 1024 * 1024) throw new Error(`${e.name} quá lớn`);
-  const start = e.off + 30 + buf.readUInt16LE(e.off + 26) + buf.readUInt16LE(e.off + 28);
-  const data = buf.subarray(start, start + e.csize);
-  if (e.method === 0) return data;
-  if (e.method === 8) return inflateRawSync(data);
-  throw new Error(`${e.name}: kiểu nén ${e.method} chưa hỗ trợ`);
-}
+// Uploaded run packages are a .zip (digest + summary.json + raw log): read with zipEntries and zipRead of lib/zip.mjs.
 // ---------- Harness & Tool page: tools members post ----------
 // A tool is always sent back as a download (never shown inline), so scripts and zips are fine here. Before it is kept
 // it is searched for what must not go on the web: key files, grader/ or artifacts/ folders, and text that looks like a
@@ -954,15 +931,24 @@ export async function handle(req, res) {
         if (!zip) return send(res, 404, { error: 'Không có gói này' });
         return sendDownload(res, zip, `${dz[1] === 'works' ? `${row.task}__${row.run}` : row.id}.zip`, 'application/zip');
       }
-      // One run's work, to read on the page: the final message out of its zip, and the row with its file list.
-      const wk = path.match(/^\/api\/work\/([\w.-]{3,120})$/);
+      // One run's work, to read on the page without downloading: the final message and every delivered file as plain
+      // data the page lays out (lib/workview.mjs). /pdf/<n> sends delivered file n, a PDF, for a new browser tab.
+      const wk = path.match(/^\/api\/work\/([\w.-]{3,120})(?:\/pdf\/(\d{1,3}))?$/);
       if (wk) {
         const row = (await BE.dist()).works.find((r) => r.id === wk[1]);
         const zip = row ? await BE.distZip('works', wk[1]) : null;
         if (!zip) return send(res, 404, { error: 'Không có bài làm của lượt này' });
-        let final = '';
-        try { const e = zipEntries(zip).find((x) => x.name === 'final_message.md'); if (e) final = zipRead(zip, e).toString('utf8').slice(0, 120000); } catch { /* the download still works */ }
-        return send(res, 200, { work: row, final });
+        if (wk[2] !== undefined) {
+          let pdf = null;
+          try { pdf = workPdf(zip, +wk[2]); } catch { /* answered as not found */ }
+          if (!pdf) return send(res, 404, { error: 'Không có tệp PDF này trong bài làm' });
+          const safe = pdf.name.replace(/[^\w.-]/g, '_').replace(/^\.+/, '').slice(0, 160) || 'tep.pdf';
+          res.writeHead(200, { 'content-type': 'application/pdf', 'content-disposition': `inline; filename="${safe}"`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+          return res.end(pdf.data);
+        }
+        let view = { final: '', items: [] };
+        try { view = workViews(zip); } catch { /* the download still works */ }
+        return send(res, 200, { work: row, ...view });
       }
       const state = await load();
       const tf = path.match(/^\/api\/tool-file\/([\w-]{3,40})$/);

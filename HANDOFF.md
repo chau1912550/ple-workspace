@@ -1261,3 +1261,33 @@ chưa commit.
   tools/sync-vercel.mjs`. Hai lệnh này đi vào kho của web, không cần push.
 - Các việc chờ Châu từ trước vẫn còn: kho công khai hay riêng tư, đổi token Upstash, gửi mật khẩu tạm.
 - Chi tiết: `hackathon/HANDOFF.md`, "Bàn giao (2026-12-09 17:28)".
+
+### Ghi thêm 2026-12-09 17:45: chỉ giữ lượt dùng được, nút Xem bài mở bảng đọc ngay (Claude Fable 5.2, từ phiên hackathon)
+- Châu (17:29): "sao tải hết các bài cũ với bài bỏ đi vậy, chỉ giữ lại các bài có tính hữu ích thôi, với lại cái lệnh xem
+  thì mở cái bảng cho người dùng xem luôn đi nhé".
+- Lọc lượt làm ở dự án mẹ (`tools/pack_for_team.py`, hàm `why_left_out`); ở đây `lib/backend.mjs` `distIndex()` nhận thêm
+  `works_left_out` và trang hiện dòng "Chỉ hiện lượt dùng được … N lượt khác không đưa lên: …" dưới bảng. Chip lọc chỉ
+  hiện đường chạy còn lượt.
+- Bảng xem: `lib/workview.mjs` (mới) đổi tệp nộp thành dữ liệu thuần (Word, Excel, CSV, Markdown, chữ và mã, zip nộp mở
+  một cấp, PDF); `lib/zip.mjs` (mới) giữ `zipEntries`, `zipRead` dời từ `server.mjs`; `GET /api/work/<id>` trả thêm
+  `items`, thêm `/api/work/<id>/pdf/<n>`; `public/harness.js` dựng bảng (các phần xếp phần đọc được lên trước, mở sẵn
+  phần đầu); `public/ws.css` các lớp `.wv-*`, bảng rộng nhờ `.dlg:has(.wv-pane)`.
+- [KQ] 17:44 · 52/52 test đạt (`tests/workview.test.mjs` 6 test mới, `tests/harness.test.mjs` thêm kiểm). Mở ở máy
+  (1360 px và 375 px): không lỗi console, không tràn ngang; mở thử tệp Word (90 khối, 13 bảng), Excel 3 sheet, CSV
+  33×27, `solution.py`, PDF (200, `application/pdf`, 241.830 byte), lời đáp cuối. `.data/state.json` không đổi sau khi thử
+  (mã băm trùng).
+- [KQ] 17:42 · đồng bộ kho của web: 1 bản harness, 8 nhóm tool, **17 lượt có bài làm**; gửi 0 zip, **bỏ 40 zip cũ**. Đọc
+  lại 17:43: 26/26 zip khớp SHA-256; cả 44 lượt bị loại không còn zip nào trong kho.
+- [VĐ] 17:43 · đọc lại từ kho thấy `works_left_out` rỗng trên web: `distIndex()` chạy hai lần (lúc đồng bộ và lúc web
+  đọc) mà lần hai không nhận dạng mảng do chính nó trả. Đã sửa cho nhận cả hai dạng và thêm test "chạy lại trên kết quả
+  của chính nó không đổi gì". Dữ liệu trong kho không phải gửi lại.
+- [VĐ] 17:38 · chép mã có dấu `\` qua heredoc của Bash lại mất dấu (L58 của dự án mẹ): viết tệp bằng Write rồi mới chạy.
+- [QĐ] 17:33 · Claude (Châu đổi được): "dùng được" = harness còn dùng (API hoặc gói), trạng thái `ok`, lượt hợp lệ, có
+  lời đáp ≥ 500 ký tự hoặc có tệp nộp, điểm > 0. Bị loại 44/61: 17 harness lỗi giữa chừng, 14 harness tập dượt cũ, 7
+  lượt không hợp lệ, 4 không có bài làm, 2 điểm 0.
+
+### Bàn giao 2026-12-09 17:45 (từ phiên hackathon, Claude Fable 5.2)
+- Dữ liệu trên bản trực tuyến đã là 17 lượt (không cần push). **Bảng xem mới chưa có trên bản trực tuyến**: mã nằm ở
+  commit ở máy, chưa push; bản trực tuyến vẫn mở hộp thoại cũ (chỉ có lời đáp cuối) cho tới khi Châu cho push.
+- `main` đi trước GitHub 2 commit: `7cd0477` (ghi sổ 17:28) và commit của phần này.
+- Chi tiết: `hackathon/HANDOFF.md`, "Bàn giao (2026-12-09 17:45)".

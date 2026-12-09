@@ -697,8 +697,39 @@ a.chip.hz-f[aria-current="true"] { background: var(--ink); border-color: var(--i
 .chip.hz-r-api { background: color-mix(in oklab, var(--orange) 34%, var(--surface)); border-color: transparent; }
 .chip.hz-r-plan { background: color-mix(in oklab, var(--mint) 34%, var(--surface)); border-color: transparent; }
 .tbl.hz-works td:first-child { overflow-wrap: anywhere; min-width: 150px; }
-.hz-h { font-size: 14px; margin-top: var(--s3); }
-.hz-final { max-height: 44vh; overflow: auto; padding: var(--s3) var(--s4); border: 1px solid var(--edge); border-radius: var(--r-sm); }
+/* The panel "Xem bài" opens: the work of one run to read at once. The head, the facts and the parts stay put; only
+   the reading pane scrolls. */
+.dlg:has(.wv-pane) { width: min(1180px, calc(100vw - 24px)); }
+.dlg[open]:has(.wv-pane) { display: flex; flex-direction: column; height: calc(100dvh - 48px); }
+.dlg:has(.wv-pane) .db { flex: 1; min-height: 0; max-height: none; overflow: hidden; grid-template-rows: auto auto minmax(0, 1fr); align-content: stretch; }
+.dlg:has(.wv-pane) .df { flex-wrap: wrap; }
+.wv-meta { gap: 6px 12px; }
+.wv-nav { display: flex; gap: 6px; overflow-x: auto; padding: 2px 2px 6px; min-width: 0; }
+.wv-tab { display: grid; gap: 1px; flex: none; max-width: 300px; min-height: 44px; padding: 6px 12px; text-align: left; font: inherit; cursor: pointer;
+  border: 1px solid var(--edge); border-radius: var(--r-sm); background: var(--surface); color: var(--ink-2); }
+.wv-tab:hover { border-color: var(--edge-strong); color: var(--ink); }
+.wv-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wv-tab .wv-tab-n { font-size: 13px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wv-tab .small { font-size: 11.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wv-tab[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.wv-tab[aria-pressed="true"] .small { color: inherit; opacity: .78; }
+.wv-pane { min-height: 0; min-width: 0; overflow: auto; padding: var(--s4) var(--s5); border: 1px solid var(--edge); border-radius: var(--r-sm); }
+.wv-doc { display: grid; gap: 10px; max-width: 96ch; font-size: 14.5px; line-height: 1.55; }
+.wv-doc p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.wv-h1 { font-size: 18px; margin-top: var(--s3); }
+.wv-h2 { font-size: 15px; margin-top: var(--s2); }
+.wv-li { position: relative; padding-left: 18px; }
+.wv-li::before { content: "•"; position: absolute; left: 4px; color: var(--ink-3); }
+.wv-tw { max-width: 100%; overflow-x: auto; }
+.tbl.wv-t { width: auto; min-width: min(100%, 360px); font-size: 13px; line-height: 1.4; border-collapse: collapse; }
+.tbl.wv-t th, .tbl.wv-t td { padding: 5px 8px; border: 1px solid var(--edge); vertical-align: top; text-align: left; white-space: pre-wrap; overflow-wrap: break-word; min-width: 56px; }
+.tbl.wv-t th { background: var(--surface-2); font-weight: 650; }
+.tbl.wv-grid th, .tbl.wv-grid td { max-width: 340px; }
+.wv-sheets { display: grid; gap: var(--s4); }
+.wv-pre { margin: 0; font-size: 12.5px; line-height: 1.5; white-space: pre; tab-size: 4; }
+.wv-pre.wv-code { padding: var(--s3); background: var(--surface-2); border-radius: var(--r-sm); overflow-x: auto; }
+.wv-note { margin-top: var(--s2); }
+@media (max-width: 560px) { .dlg[open]:has(.wv-pane) { height: calc(100dvh - 24px); } .wv-pane { padding: var(--s3); } .wv-tab { max-width: 200px; } .dlg:has(.wv-pane) .df .btn { flex: 1 1 auto; } }
 .hz-pick { display: grid; gap: 8px; margin: 0; padding: var(--s3); border: 1px solid var(--edge); border-radius: var(--r-sm); min-width: 0; }
 .hz-pick legend { padding: 0 4px; font-size: 13px; font-weight: 500; }
 .hz-pick .hz-opt, .form label.hz-opt { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; cursor: pointer; }

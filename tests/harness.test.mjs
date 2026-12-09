@@ -26,11 +26,12 @@ const SAMPLE = {
     model: 'gemini-4-neon', route: 'api', score: 0.639423, status: 'ok', measured: true, minutes: 68.8, usd: 10.52, usd_is_estimate: false, final_chars: 23834, bytes: 70000,
     sha256: 'd'.repeat(64), files: [{ name: 'memo.docx', bytes: 66000 }], grader_notes: 'must not pass' },
   { id: 'w0000000000aa', task: 'x'.repeat(500), route: 'somewhere', score: Number.NaN, minutes: '12', usd: 'free', measured: false }],
+  works_left_out: { 'harness lỗi giữa chừng': 17, 'điểm 0': 2, 'không phải số': 'ba', 'số âm': -1, ['y'.repeat(200)]: 30 },
 };
 
 test('distIndex keeps known fields only, drops rows with a bad id, and never lets text stand for a number', () => {
   const d = distIndex(SAMPLE);
-  assert.deepEqual(Object.keys(d).sort(), ['harness', 'made', 'tools', 'works']);
+  assert.deepEqual(Object.keys(d).sort(), ['harness', 'made', 'tools', 'works', 'works_left_out']);
   assert.equal(d.harness.length, 1, 'only the row with a valid id (at least 3 characters, no slash)');
   assert.equal(d.harness[0].grader, undefined);
   assert.equal(d.harness[0].hash, undefined);
@@ -48,8 +49,11 @@ test('distIndex keeps known fields only, drops rows with a bad id, and never let
   assert.equal(w.minutes, null);
   assert.equal(w.usd, null);
   assert.equal(w.measured, false);
+  assert.deepEqual(d.works_left_out, [{ why: 'y'.repeat(80), n: 30 }, { why: 'harness lỗi giữa chừng', n: 17 }, { why: 'điểm 0', n: 2 }], 'whole positive counts only, most runs first');
+  assert.deepEqual(distIndex(d), d, 'running it again on its own answer changes nothing: the sync stores the answer and the web reads it back through here');
+  assert.deepEqual(distIndex({ works_left_out: [{ why: 'điểm 0', n: 2 }, null, 'x', { why: 'sai', n: 0 }] }).works_left_out, [{ why: 'điểm 0', n: 2 }]);
   for (const bad of [null, undefined, 'x', [], 7, { harness: 'no', tools: {}, works: 3 }]) {
-    assert.deepEqual(distIndex(bad), { made: null, harness: [], tools: [], works: [] });
+    assert.deepEqual(distIndex(bad), { made: null, harness: [], tools: [], works: [], works_left_out: [] });
   }
 });
 
@@ -57,7 +61,7 @@ test('the file backend reads dist/ of the project and never leaves the dist fold
   const project = await mkdtemp(join(tmpdir(), 'ple-ws-dist-'));
   try {
     const be = fileBackend({ project, data: join(project, 'data') });
-    assert.deepEqual(await be.dist(), { made: null, harness: [], tools: [], works: [] }, 'no dist/ yet');
+    assert.deepEqual(await be.dist(), { made: null, harness: [], tools: [], works: [], works_left_out: [] }, 'no dist/ yet');
     await mkdir(join(project, 'dist', 'works'), { recursive: true });
     await writeFile(join(project, 'dist', 'index.json'), `\uFEFF${JSON.stringify(SAMPLE)}`);
     await writeFile(join(project, 'dist', 'works', 'wc4d000b16305.zip'), Buffer.from('zip bytes'));
@@ -130,6 +134,24 @@ test('the packs: the index, a download that matches it, and nothing for an unkno
       assert.equal(one.status, 200);
       assert.equal(one.json.work.id, w.id);
       assert.ok(one.json.final.length > 0);
+      assert.ok(Array.isArray(one.json.items), 'every delivered file as data the page lays out');
+      for (const it of one.json.items) assert.ok(['doc', 'sheets', 'md', 'text', 'pdf', 'none'].includes(it.view.kind), it.name);
+      assert.equal((await req(`/api/work/${w.id}/pdf/999`)).status, 404);
+    }
+    // Only runs worth opening are packed: valid, finished, with work and a score above 0.
+    for (const x of ix.json.works) {
+      assert.equal(x.status, 'ok', x.run); assert.equal(x.measured, true, x.run); assert.ok(x.score > 0, x.run);
+      assert.notEqual(x.route, 'cu', x.run); assert.ok(x.final_chars >= 500 || x.files.length > 0, x.run);
+    }
+    const pdfWork = ix.json.works.find((x) => x.files.some((f) => /\.pdf$/i.test(f.name)));
+    if (pdfWork) {
+      const one = await req(`/api/work/${pdfWork.id}`);
+      const n = one.json.items.findIndex((it) => it.view.kind === 'pdf');
+      assert.ok(n >= 0);
+      const pdf = await req(`/api/work/${pdfWork.id}/pdf/${n}`);
+      assert.equal(pdf.status, 200); assert.match(pdf.type, /application\/pdf/); assert.match(pdf.disp, /^inline; filename="[\w.-]+"$/);
+      assert.equal(pdf.buf.subarray(0, 5).toString('latin1'), '%PDF-');
+      assert.equal((await req(`/api/work/${pdfWork.id}/pdf/${n === 0 ? 1 : 0}`)).status, 404, 'a file that is not a PDF is never sent inline');
     }
     assert.equal((await req('/api/dist/works/khong-co-goi-nay')).status, 404);
     assert.equal((await req('/api/dist/results/abc')).status, 404);

@@ -2,7 +2,8 @@
 // member needs them:
 //   1 Tải harness        the team's Hermes harness, packed on Châu's machine, with how to use it;
 //   2 Tool và người chạy  the project's tool groups and the tools members post, each with the people who run it;
-//   3 Kết quả đã chạy     the work of every run (final message, delivered files) by route: paid API or Antigravity plan.
+//   3 Kết quả đã chạy     the work of the runs worth opening (valid, finished, score above 0), read on the page itself:
+//                         "Xem" opens the delivered file (Word, workbook, code) and the final message in a wide panel.
 // Sources: GET /api/dist (read-only project data, made by tools/pack_for_team.py of the hackathon project), and the
 // team's own data in S.d.state.tools and S.d.state.toolRunners. Never grader output.
 // Every text from either source goes through h`` (escaped); the final message goes through md(), which escapes too.
@@ -10,6 +11,7 @@ import { S, h, raw, api, toast, refresh, render, openDialog, copy, avatar, who, 
 
 const TEAM = ['chau', 'phuong', 'hoc', 'tuan', 'hung'];
 const ROUTE = { api: 'API Vertex (trả tiền)', plan: 'Gói Antigravity', cu: 'Harness cũ' };
+const ROUTES = ['api', 'plan', 'cu'];
 const TOOL_ACCEPT = '.zip,.py,.sh,.mjs,.js,.ps1,.md,.txt,.json,.yaml,.yml,.toml,.ipynb';
 const MAX_TOOL = 3 * 1024 * 1024;
 
@@ -47,7 +49,7 @@ export function viewHarness(query) {
   const lead = {
     tai: 'Harness Hermes đội đang dùng, đóng gói từ máy Châu. Tải về, kiểm offline miễn phí, rồi chạy bài trên máy của bạn.',
     tool: 'Các tool của đội và tool từng người tự viết. Mỗi tool ghi rõ ai chạy, để không ai chạy trùng và không việc nào bị bỏ sót.',
-    'ket-qua': 'Bài làm của từng lượt Châu đã chạy: lời đáp cuối của agent và các tệp nộp, chia theo đường chạy qua API Vertex hay qua gói Antigravity.',
+    'ket-qua': 'Bài làm của các lượt Châu chạy ra kết quả dùng được. Bấm Xem để đọc ngay tệp nộp và lời đáp cuối trên web, không cần tải về.',
   }[tab];
   const main = tab === 'tai' ? (latest ? h`<a class="btn primary" href="/api/dist/harness/${latest.id}" download>Tải gói harness (.zip)</a>` : '')
     : tab === 'tool' ? h`<button class="btn primary" data-act="hz-tool-new">Đăng tool</button>` : '';
@@ -194,41 +196,97 @@ actions['hz-tool-del'] = (el) => {
 // ---------- 3 · Kết quả đã chạy ----------
 const worksHref = (route, task) => `#/harness?tab=ket-qua${route ? `&duong=${route}` : ''}${task ? `&bai=${encodeURIComponent(task)}` : ''}`;
 const usdCell = (w) => (isNum(w.usd) ? h`$${dec(w.usd, 2)}${w.usd_is_estimate ? h` <span class="small muted">ước</span>` : ''}` : h`<span class="muted">—</span>`);
+const leftOut = (d) => (d.works_left_out || []).reduce((n, x) => n + x.n, 0);
 function tabWorks(d, q) {
   if (!d.works.length) return h`<p class="empty">Chưa có bài làm nào trên web. Châu chạy <span class="mono">python tools/pack_for_team.py</span> ở dự án hackathon rồi đồng bộ lên web.</p>`;
-  const route = ['api', 'plan', 'cu'].includes(q.get('duong')) ? q.get('duong') : '';
+  const routes = ROUTES.filter((r) => d.works.some((w) => w.route === r));
+  const route = routes.includes(q.get('duong')) ? q.get('duong') : '';
   const tasks = [...new Set(d.works.map((w) => w.task))].sort();
   const task = tasks.includes(q.get('bai')) ? q.get('bai') : '';
   const base = d.works.filter((w) => !task || w.task === task);
   const list = base.filter((w) => !route || w.route === route);
+  const out = leftOut(d);
   return h`<div class="row hz-filter" role="group" aria-label="Lọc theo đường chạy">
-    ${[['', 'Tất cả'], ['api', ROUTE.api], ['plan', ROUTE.plan], ['cu', ROUTE.cu]].map(([r, label]) => h`<a class="chip hz-f" href="${worksHref(r, task)}" ${route === r ? raw('aria-current="true"') : ''}>${label} · ${base.filter((w) => !r || w.route === r).length}</a>`)}
+    ${[['', 'Tất cả'], ...routes.map((r) => [r, ROUTE[r]])].map(([r, label]) => h`<a class="chip hz-f" href="${worksHref(r, task)}" ${route === r ? raw('aria-current="true"') : ''}>${label} · ${base.filter((w) => !r || w.route === r).length}</a>`)}
     <select data-chg="hz-task" data-route="${route}" aria-label="Lọc theo bài"><option value="">Mọi bài · ${tasks.length}</option>${tasks.map((t) => h`<option value="${t}" ${t === task ? 'selected' : ''}>${t}</option>`)}</select></div>
   <section class="card stack"><div class="row" style="justify-content:space-between"><h2>${list.length} lượt có bài làm</h2><span class="small muted">Đóng gói ${when(d.made)}</span></div>
     ${list.length ? h`<div style="overflow-x:auto"><table class="tbl hz-works"><tr><th>Bài</th><th>Lúc chạy</th><th>Đường chạy</th><th>Harness · model</th><th class="num">Phút</th><th class="num">USD</th><th class="num">Điểm</th><th>Bài làm</th></tr>
       ${list.map((w) => h`<tr><td class="mono">${w.task}</td><td>${when(w.date)}</td><td><span class="chip hz-r-${w.route}">${ROUTE[w.route]}</span></td>
         <td class="small"><span class="mono">${w.harness}</span><br><span class="muted">${w.model}</span></td><td class="num">${isNum(w.minutes) ? dec(w.minutes, 1) : '—'}</td><td class="num">${usdCell(w)}</td>
         <td class="num">${scoreHtml(w.score, w.measured)}</td>
-        <td><div class="row" style="flex-wrap:nowrap"><button class="btn sm" data-act="hz-work" data-id="${w.id}">Xem</button><a class="quiet-act" href="/api/dist/works/${w.id}" download aria-label="Tải bài làm của ${w.task} lúc ${when(w.date)}">Tải</a></div></td></tr>`)}</table></div>`
+        <td><div class="row" style="flex-wrap:nowrap"><button class="btn sm primary" data-act="hz-work" data-id="${w.id}" aria-label="Xem bài làm của ${w.task} lúc ${when(w.date)}">Xem bài</button><a class="quiet-act" href="/api/dist/works/${w.id}" download aria-label="Tải bài làm của ${w.task} lúc ${when(w.date)}">Tải</a></div></td></tr>`)}</table></div>`
       : h`<p class="empty">Không có lượt nào cho bộ lọc này. <a href="${worksHref('', '')}">Bỏ lọc</a></p>`}
-    <p class="small muted">Bài làm gồm lời đáp cuối của agent và các tệp nộp; không có output của bộ chấm. USD của lượt qua API là số proxy của đội đo theo giá niêm yết, chưa đối chiếu hóa đơn Google; chữ "ước" là lượt chạy bằng gói, tính theo cùng giá đó (gói không tính tiền từng lượt); ô trống là lượt chưa đo chi phí. Điểm có dấu * là lượt không hợp lệ. So điểm và chi phí giữa các lượt: trang <a href="#/bang-diem">Bảng điểm</a>.</p></section>`;
+    <p class="small muted"><b>Chỉ hiện lượt dùng được:</b> lượt hợp lệ, chạy xong, có bài làm thật và điểm trên 0.${out ? h` ${out} lượt khác không đưa lên: ${(d.works_left_out || []).map((x) => `${x.n} ${x.why}`).join('; ')}.` : ''} Điểm của mọi lượt vẫn ở trang <a href="#/bang-diem">Bảng điểm</a>.</p>
+    <p class="small muted">Bài làm gồm lời đáp cuối của agent và các tệp nộp; không có output của bộ chấm. USD của lượt qua API là số proxy của đội đo theo giá niêm yết, chưa đối chiếu hóa đơn Google; chữ "ước" là lượt chạy bằng gói, tính theo cùng giá đó (gói không tính tiền từng lượt); ô trống là lượt chưa đo chi phí.</p></section>`;
 }
 changes['hz-task'] = (el) => { location.hash = worksHref(el.dataset.route || '', el.value); };
+
+// The panel "Xem bài" opens: the work itself, ready to read. The server sends plain data (lib/workview.mjs: blocks of a
+// Word file, grids of a workbook, text); the markup is built here and every value goes through h`` (escaped).
+const runsHtml = (rs) => (rs || []).map((r) => (r.b ? h`<b>${r.t}</b>` : h`${r.t}`));
+// Markdown as md() shows it, plus what md() does not know: a part between ``` fences is shown as code, as written.
+function mdHtml(text) {
+  const out = []; let buf = []; let code = false;
+  const flush = () => { if (buf.length) out.push(code ? h`<pre class="wv-pre wv-code" tabindex="0">${buf.join('\n')}</pre>` : raw(md(buf.join('\n')))); buf = []; };
+  for (const line of String(text).split(/\r?\n/)) {
+    if (/^\s*```/.test(line)) { flush(); code = !code; } else buf.push(line);
+  }
+  flush();
+  return out;
+}
+const cutNote = (what) => h`<p class="small muted wv-note">${what} Tải bài làm về để xem đủ.</p>`;
+function docHtml(v) {
+  return h`<div class="wv-doc">${v.blocks.map((b) => (b.t === 'h' ? (b.n <= 1 ? h`<h3 class="wv-h1">${runsHtml(b.runs)}</h3>` : h`<h4 class="wv-h2">${runsHtml(b.runs)}</h4>`)
+    : b.t === 'li' ? h`<p class="wv-li">${runsHtml(b.runs)}</p>`
+      : b.t === 'table' ? h`<div class="wv-tw"><table class="tbl wv-t">${b.rows.map((r) => h`<tr>${r.cells.map((c) => {
+        const inner = c.lines.map((l) => h`<div>${runsHtml(l)}</div>`);
+        return r.head ? h`<th colspan="${c.span}">${inner}</th>` : h`<td colspan="${c.span}">${inner}</td>`; })}</tr>`)}</table></div>`
+        : h`<p>${runsHtml(b.runs)}</p>`))}
+    ${v.blocks.length ? '' : h`<p class="muted">Tệp Word này không có chữ.</p>`}
+    ${v.cut ? cutNote('Tệp dài, ở đây chỉ hiện phần đầu.') : ''}${v.pictures ? cutNote(`Tệp có ${v.pictures} hình, hình không hiện ở đây.`) : ''}</div>`;
+}
+function sheetsHtml(v) {
+  return h`<div class="wv-sheets">${v.sheets.map((s) => h`<section class="stack"><h4 class="wv-h2">${s.name} <span class="small muted">· ${s.rows.length} dòng × ${s.rows[0]?.length ?? 0} cột</span></h4>
+    ${s.rows.length ? h`<div class="wv-tw"><table class="tbl wv-t wv-grid">${s.rows.map((r, i) => h`<tr>${r.map((c) => (i ? h`<td>${c}</td>` : h`<th>${c}</th>`))}</tr>`)}</table></div>` : h`<p class="small muted">Sheet trống.</p>`}
+    ${s.formulas ? h`<p class="small muted wv-note">${s.formulas} ô là công thức chưa có kết quả lưu sẵn (tệp do script ghi, chưa mở bằng Excel): ở đây hiện công thức.</p>` : ''}
+    ${s.cut ? cutNote('Sheet lớn, ở đây chỉ hiện 400 dòng và 40 cột đầu.') : ''}</section>`)}
+    ${v.sheets.length ? '' : h`<p class="muted">Tệp không có sheet nào đọc được.</p>`}${v.more ? cutNote(`Còn ${v.more} sheet nữa.`) : ''}</div>`;
+}
+function viewHtml(w, it, n) {
+  const v = it.view;
+  if (v.kind === 'doc') return docHtml(v);
+  if (v.kind === 'sheets') return sheetsHtml(v);
+  if (v.kind === 'md') return h`<div class="doc wv-doc">${mdHtml(v.text)}${v.cut ? cutNote('Tệp dài, ở đây chỉ hiện phần đầu.') : ''}</div>`;
+  if (v.kind === 'text') return h`<pre class="wv-pre" tabindex="0">${v.text}</pre>${v.cut ? cutNote('Tệp dài, ở đây chỉ hiện phần đầu.') : ''}`;
+  if (v.kind === 'pdf') return h`<div class="empty stack"><p><b>${it.name}</b> là tệp PDF, ${size(it.bytes)}.</p><div><a class="btn primary" href="/api/work/${w.id}/pdf/${n}" target="_blank" rel="noopener">Mở PDF ở thẻ mới</a></div></div>`;
+  return h`<div class="empty stack"><p><b>${it.name}</b> · ${size(it.bytes)}</p><p>${v.why || 'Tệp này chưa xem được trên web.'}</p></div>`;
+}
+const KIND_LABEL = { doc: 'Word', sheets: 'Bảng tính', md: 'Markdown', text: 'Chữ, mã', pdf: 'PDF', none: 'Tải về để mở' };
 actions['hz-work'] = async (el) => {
   const w = packs()?.works.find((x) => x.id === el.dataset.id); if (!w) return;
   const t0 = Date.parse(String(w.date).replace(' ', 'T'));
   const log = S.d.runs.find((r) => r.task === w.task && Math.abs(Date.parse(String(r.started).replace(' ', 'T')) - t0) < 6 * 60e3);
-  const dlg = openDialog(`Bài làm · ${w.task}`, h`<p class="small muted"><span class="mono">${w.run}</span></p>
-    <div class="row hz-run"><span class="chip hz-r-${w.route}">${ROUTE[w.route]}</span><span class="small">Điểm ${scoreHtml(w.score, w.measured)}</span>
-      <span class="small muted">${isNum(w.minutes) ? `${dec(w.minutes, 1)} phút` : ''}${isNum(w.usd) ? ` · $${dec(w.usd, 2)}${w.usd_is_estimate ? ' (ước)' : ''}` : ''}</span></div>
-    <h3 class="hz-h">Tệp nộp · ${w.files.length}</h3>
-    ${w.files.length ? h`<ul class="hz-rules">${w.files.map((f) => h`<li><span class="mono">${f.name}</span> <span class="small muted">${size(f.bytes)}</span></li>`)}</ul>` : h`<p class="small muted">Lượt này không có tệp nộp.</p>`}
-    <h3 class="hz-h">Lời đáp cuối${isNum(w.final_chars) && w.final_chars ? ` · ${w.final_chars.toLocaleString('vi-VN')} ký tự` : ''}</h3>
-    <div class="doc hz-final" data-final tabindex="0"><p class="muted" role="status">Đang tải lời đáp cuối…</p></div>`,
+  const dlg = openDialog(`Bài làm · ${w.task}`, h`<div class="row hz-run wv-meta"><span class="chip hz-r-${w.route}">${ROUTE[w.route]}</span><span class="small">Điểm ${scoreHtml(w.score, w.measured)}</span>
+      <span class="small muted">${when(w.date)}${isNum(w.minutes) ? ` · ${dec(w.minutes, 1)} phút` : ''}${isNum(w.usd) ? ` · $${dec(w.usd, 2)}${w.usd_is_estimate ? ' (ước)' : ''}` : ''} · <span class="mono">${w.harness}</span> · ${w.model}</span></div>
+    <div class="wv-nav" data-nav role="group" aria-label="Chọn phần của bài làm để xem"></div>
+    <div class="wv-pane" data-pane><p class="muted" role="status">Đang mở bài làm…</p></div>`,
   h`${log ? h`<a class="btn" href="#/luot/${log.trace}" data-close>Xem từng bước của lượt này</a>` : ''}<a class="btn primary" href="/api/dist/works/${w.id}" download>Tải bài làm (.zip)</a>`);
-  const box = dlg.querySelector('[data-final]');
-  try {
-    const r = await api(`/api/work/${w.id}`);
-    if (box.isConnected) box.innerHTML = r.final ? md(r.final) : '<p class="muted">Lượt này không có lời đáp cuối, chỉ có tệp nộp.</p>';
-  } catch (e) { if (box.isConnected) box.textContent = `Không tải được lời đáp cuối: ${e.message}`; }
+  const pane = dlg.querySelector('[data-pane]'); const nav = dlg.querySelector('[data-nav]');
+  let r;
+  try { r = await api(`/api/work/${w.id}`); } catch (e) { if (pane.isConnected) pane.innerHTML = h`<p class="empty">Không mở được bài làm: ${e.message}</p>`.s; return; }
+  if (!pane.isConnected) return;
+  // The parts to read: each delivered file and the final message, the readable ones first. Opened at once: the file a
+  // person reads (a Word memo, a Markdown report), else a workbook, else text; the final message when no file reads.
+  const parts = (r.items || []).map((it, n) => ({ key: `f${n}`, label: it.name, sub: `${it.in ? `trong ${it.in} · ` : ''}${KIND_LABEL[it.view.kind] || ''}`, kind: it.view.kind, html: () => viewHtml(w, it, n) }));
+  if (r.final || !parts.length) parts.push({ key: 'final', label: 'Lời đáp cuối', sub: r.final ? `${r.final.length.toLocaleString('vi-VN')} ký tự` : 'không có', kind: 'final', html: () => (r.final ? h`<div class="doc wv-doc">${mdHtml(r.final)}</div>` : h`<p class="empty">Lượt này không có lời đáp cuối.</p>`) });
+  const RANK = ['doc', 'md', 'sheets', 'text', 'pdf', 'final', 'none']; // files that only download come last
+  parts.sort((a, b) => RANK.indexOf(a.kind) - RANK.indexOf(b.kind));
+  const first = parts[0];
+  const show = (key) => {
+    const p = parts.find((x) => x.key === key) || first;
+    nav.innerHTML = h`${parts.map((x) => h`<button class="wv-tab" data-part="${x.key}" aria-pressed="${x.key === p.key}"><span class="wv-tab-n">${x.label}</span><span class="small">${x.sub}</span></button>`)}`.s;
+    pane.innerHTML = p.html().s; pane.scrollTop = 0;
+  };
+  dlg.onclick = (e) => { const b = e.target.closest('[data-part]'); if (b) { show(b.dataset.part); dlg.querySelector(`[data-part="${b.dataset.part}"]`)?.focus(); } };
+  show(first.key);
 };

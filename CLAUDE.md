@@ -61,6 +61,13 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
 - Tool thành viên đăng: `POST /api/tool` (tệp script hay .zip, tối đa 3 MB; server từ chối tệp có mẫu giống khóa, tệp
   `.env`, thư mục `grader/` hay `artifacts/`), luôn trả về dạng tải xuống. Người chạy: `state.toolRunners`, Châu đổi được
   mọi tool, người đăng đổi được tool của mình (`POST /api/tool-runners`).
+- **Tab Kết quả đã chạy chỉ hiện lượt dùng được** (sửa 2026-12-09 17:43, Châu yêu cầu): lượt hợp lệ, chạy xong, có bài
+  làm thật, điểm trên 0, thuộc harness còn dùng. Luật lọc nằm ở dự án mẹ (`why_left_out` trong
+  `tools/pack_for_team.py`); số lượt bị loại theo lý do đi kèm mục lục (`works_left_out`) và hiện dưới bảng.
+- **Nút "Xem bài" mở bảng đọc ngay trên web**, không cần tải về: `GET /api/work/<id>` trả lời đáp cuối và từng tệp nộp
+  đã đổi thành dữ liệu thuần (`lib/workview.mjs`: Word → đoạn và bảng, Excel/CSV → lưới, mã và Markdown → chữ, zip nộp
+  mở một cấp); trang tự dựng HTML và escape mọi giá trị. PDF mở ở thẻ mới qua `/api/work/<id>/pdf/<n>`; bản vẽ CAD thì
+  tải về. Đọc zip dùng chung ở `lib/zip.mjs`. Test: `tests/workview.test.mjs`.
 
 ## Bối cảnh: dự án mẹ
 - **Dự án mẹ:** `D:\Local\Projects\Active\hackathon` (đường dẫn trong `config.json`).
