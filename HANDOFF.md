@@ -1189,3 +1189,13 @@ chưa commit.
   G, 13.066 byte. Đọc lại từ kho: bản ghi có, byte khớp, web nay có 1 tài liệu. Link:
   https://ple-workspace.vercel.app/#/tai-lieu?f=fmxflt5rx08a9 (cần đăng nhập; Claude không đăng nhập thay).
 - Gói so sánh `.zip` (có nội dung bài dev) **chưa** đăng: trang Tài liệu không nhận `.zip`; chờ Châu quyết.
+
+### Ghi thêm 2026-12-09 00:08: trang Bảng điểm (Claude Fable 5.2, từ phiên hackathon)
+- Châu: kéo bảng điểm của Google về, giải thích, code bảng xem được trên web PLE, rồi push GitHub.
+- Thêm trang `#/bang-diem`: `public/scoreboard.js`, `public/leaderboard.json` (dữ liệu công khai ple-bench, lấy 2026-12-08 23:42),
+  `tools/pull-leaderboard.mjs`, `GET /api/metrics`, `metrics()` ở hai backend, `sync-vercel.mjs` đẩy thêm `metrics`,
+  `tests/scoreboard.test.mjs`. Một agent phụ code; Claude soát diff, chạy lại test và xem trang.
+- [KQ] 00:08 · 39/39 test đạt; leak-scan "sạch" (43 tệp, 24 commit). Commit `d214151`, **đã push** `537f7f5..d214151`.
+- [KQ] 00:08 · bản trực tuyến: `/leaderboard.json` 200, `/scoreboard.js` 200, `/api/metrics` 401 khi chưa đăng nhập.
+- Còn lại: chạy `node --env-file=.env.vercel tools/sync-vercel.mjs` để phần "Lượt của đội" trên web có số liệu (tệp nguồn
+  `hackathon/results/_compare/run-metrics.json`, tạo bằng `python tools/export_run_metrics.py` ở dự án mẹ).
