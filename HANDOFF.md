@@ -1209,3 +1209,33 @@ chưa commit.
   `node --env-file=.env.vercel tools/sync-vercel.mjs`. Cập nhật bảng công khai: `python tools/fetch_leaderboard.py` (dự án mẹ),
   `node tools/pull-leaderboard.mjs`, commit, push.
 - Chi tiết: `hackathon/HANDOFF.md`, Phiên 7.
+
+### Ghi thêm 2026-12-09 16:45: trang Harness & Tool (Claude Fable 5.2, từ phiên hackathon)
+- Châu (16:18): đưa harness Hermes của đội và các tool lên web cho đội tải về; thêm phần đăng tool có phân ai chạy; đưa
+  kết quả các lượt Châu đã chạy (API Vertex, gói Antigravity) lên cho đội xem; cấu trúc web dễ hiểu.
+- Thêm trang `#/harness` ba tab (Tải harness; Tool và người chạy; Kết quả đã chạy): `public/harness.js`, CSS trong
+  `public/ws.css`, màu khu vực `--steel`. Menu chia ba nhóm: Việc của tôi, Chạy bài, Kiến thức. Trang Lượt chạy có lối dẫn
+  sang trang mới.
+- Dữ liệu gói do dự án mẹ tạo (`python tools/pack_for_team.py` → `dist/`). `lib/backend.mjs` thêm `distIndex()`, `dist()`,
+  `distZip()` (và `putDistZip()`, `dropDistZip()` cho Redis); `server.mjs` thêm `GET /api/dist`, `/api/dist/<loại>/<id>`,
+  `/api/work/<id>`, `/api/tool-file/<id>` và `POST /api/tool`, `/api/tool-runners`, `/api/tool-delete`; state thêm `tools`
+  và `toolRunners`; `tools/sync-vercel.mjs` đẩy zip đổi mã băm (khóa `plews:dist:<loại>:<id>`, sổ `plews:distmap`).
+- [KQ] 16:40 · 46/46 test đạt (`tests/harness.test.mjs` 7 test mới), `node --check` mọi tệp, leak-scan "sạch" (45 tệp,
+  28 commit). Mở ở máy: không lỗi console; đăng tool, đổi người chạy, xóa, xem bài làm đều chạy; 375 px không tràn ngang.
+  Thử xong đã chép `.data/state.json` về bản sao lưu (mã băm trùng trước khi thử).
+- [KQ] 16:42 · đã đồng bộ lên kho của web: 1 bản harness (`hermes-harness-doi-ple__20261209-1640__bd0d0c4c`, 833.902
+  byte), 8 nhóm tool, 57 bài làm, 66 zip (2.280 KB); đọc lại 66/66 khớp SHA-256. Tài khoản: đủ 5, không đổi.
+- [VĐ] 16:42 · `git push origin main` bị app Claude chặn. Commit `48c9773` (trang) và commit HANDOFF này **chưa push**;
+  bản trực tuyến chưa có trang mới (`/harness.js` 404). Châu chạy `git push origin main` ở thư mục này.
+- [QĐ] 16:27 · Claude: gói harness và bài làm chỉ nằm trong kho của web sau đăng nhập, không commit vào kho công khai
+  (Rules C.5d, C.6a, B.4). Người chạy mặc định của nhóm tool lấy theo đề xuất trong `hackathon/thanhvien/member.txt`.
+
+### Bàn giao 2026-12-09 16:45 (từ phiên hackathon, Claude Fable 5.2)
+- Nhánh `main` đi trước GitHub: 2 commit chỉ có `HANDOFF.md`, commit `48c9773` (trang Harness & Tool) và commit ghi sổ này.
+  Chưa push.
+- Sau khi Châu push và Vercel dựng xong: mở https://ple-workspace.vercel.app/#/harness, đăng nhập, thử tải gói harness và
+  mở một bài làm.
+- Trước khi gửi mật khẩu tạm cho ai: kiểm người đó đã vào đội Kaggle (gói harness là mã riêng của đội).
+- Cập nhật lần sau: dự án mẹ `python tools/pack_for_team.py`, rồi ở đây `node --env-file=.env.vercel tools/sync-vercel.mjs`.
+- Các việc chờ Châu từ trước vẫn còn: kho công khai hay riêng tư, đổi token Upstash, gửi mật khẩu tạm.
+- Chi tiết: `hackathon/HANDOFF.md`, khối "Ghi thêm Phiên 8 · 2026-12-09 16:18".
