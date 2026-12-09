@@ -31,9 +31,10 @@ nội dung, ba màu trạng thái (`--ok`, `--warn`, `--bad`) chỉ dùng cho tr
   | Bảng việc | `--mint` | Bài học | `--acid` |
   | Lượt chạy | `--blue` | Skill | `--tan` |
   | Phiếu lỗi | `--coral` | Đơn & Duyệt | `--rose` |
-  | Agent thấy gì | `--cyan` | | |
+  | Agent thấy gì | `--cyan` | Bảng điểm | `--lilac` |
 
-  Chữ trên pastel dùng `--on-area`.
+  Chữ trên pastel dùng `--on-area`. `--lilac` thêm ngày 2026-12-09 cho trang Bảng điểm: chữ `--on-area` trên nền này
+  đạt 11,1 (nền sáng) và 6,7 (nền tối).
 - **Tên cũ** (`--bg --text --muted --line --line-strong --brass --c-* --d-*`) giữ làm bí danh, để các view cũ không phải
   sửa.
 - **Bẫy:** đừng đặt ở `:root` một biến pha `var(--area)` (kiểu `--hero-bg`). Biến ở `:root` tính màu một lần rồi chốt,
@@ -59,7 +60,7 @@ nội dung, ba màu trạng thái (`--ok`, `--warn`, `--bad`) chỉ dùng cho tr
   - điều hướng `#nav`: mỗi mục có ô biểu tượng màu khu vực, nhãn, và tổng số hoặc huy hiệu việc của tôi (huy hiệu thắng);
   - chân thanh bên.
 - **Thanh trên** `.top`, dính:
-  - đường dẫn `#crumb`: `← Bàn của tôi │ 03 / 09 · Lượt chạy / <mã mục>`;
+  - đường dẫn `#crumb`: `← Bàn của tôi │ 03 / 10 · Lượt chạy / <mã mục>`;
   - chip `Local`;
   - nút đổi nền `#theme-btn`;
   - ô Xem như `#as`.
@@ -86,6 +87,11 @@ nội dung, ba màu trạng thái (`--ok`, `--warn`, `--bad`) chỉ dùng cho tr
   - ↑ ↓ đổi dòng, Enter mở;
   - hộp thoại gốc `<dialog>` mở bằng `showModal()`.
 - **Hộp thoại:** `overscroll-behavior: contain` trên hộp thoại và trên nền mờ phía sau.
+- **Bảng rộng** (trang Bảng điểm, lớp `.bd-scroll` và `.bd-tbl`):
+  - bảng cuộn ngang trong thẻ của nó, trang không cuộn ngang; cột đầu đứng yên, nền đặc;
+  - hàng và cột "của đội" tô nhạt bằng màu khu vực (pha với `--surface`, không trong suốt), không dùng màu trạng thái;
+  - số tốt nhất trong hàng in đậm màu mực, các số khác màu `--ink-2`; số phụ (±, "ước tính") 11,5px nằm dưới số chính;
+  - ô "Trúng cache" là chỗ duy nhất dùng màu trạng thái: dưới 50% `--bad`, 50 đến 80% `--warn`, trên 80% `--ok`.
 
 ## Kiểm (đã đo ngày 2026-12-07)
 - **Tương phản**, nền sáng / nền tối:

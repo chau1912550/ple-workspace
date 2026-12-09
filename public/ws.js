@@ -9,6 +9,7 @@ import { viewRuns, viewTickets, newTicketDialog } from "./runs.js";
 import { viewAgent } from "./agent.js";
 import { viewProposals, newProposalDialog } from "./proposals.js";
 import { viewKanban, newKanbanDialog } from "./kanban.js";
+import { viewScoreboard, scoreboardFacts } from "./scoreboard.js";
 
 // ---------- zip, read in the browser without a library ----------
 async function readZip(file) {
@@ -574,9 +575,9 @@ function deleteDialog(type, id) {
 // ---------- shell ----------
 // Two compact groups: watch the agent & track team work; curate & approve knowledge.
 // Each page has an area colour (skill frontend-vip-chuyen-nghiep): nav tile, current item and hero share it.
-const NAV = [['Agent và việc', [['ban', 'Bàn của tôi'], ['kanban', 'Bảng việc'], ['luot', 'Lượt chạy'], ['phieu', 'Phiếu lỗi'], ['agent', 'Agent thấy gì']]],
+const NAV = [['Agent và việc', [['ban', 'Bàn của tôi'], ['kanban', 'Bảng việc'], ['luot', 'Lượt chạy'], ['bang-diem', 'Bảng điểm'], ['phieu', 'Phiếu lỗi'], ['agent', 'Agent thấy gì']]],
   ['Kiến thức', [['tai-lieu', 'Tài liệu'], ['bai-hoc', 'Bài học'], ['skill', 'Skill'], ['don', 'Đơn & Duyệt']]]];
-const AREA = { ban: 'yellow', kanban: 'mint', luot: 'blue', phieu: 'coral', agent: 'cyan', 'tai-lieu': 'orange', 'bai-hoc': 'acid', skill: 'tan', don: 'rose' };
+const AREA = { ban: 'yellow', kanban: 'mint', luot: 'blue', 'bang-diem': 'lilac', phieu: 'coral', agent: 'cyan', 'tai-lieu': 'orange', 'bai-hoc': 'acid', skill: 'tan', don: 'rose' };
 const PAGES = NAV.flatMap(([grp, list]) => list.map(([k, label]) => ({ k, label, grp })));
 const pageNo = (k) => String(PAGES.findIndex((p) => p.k === k) + 1).padStart(2, '0');
 const routeOf = () => {
@@ -641,6 +642,7 @@ const HERO_FACTS = {
   ban: (c) => [[`${c.mine}`, 'mục của bạn đang mở', ''], [`${c.badge.ban}`, 'lần được nhắc tên', '#/ban']],
   kanban: (c) => [[`${c.total.kanban}`, 'thẻ đang mở', ''], [`${c.kbDoing}`, 'đang làm', '']],
   luot: (c) => [[`${c.total.luot}`, 'lượt có log', ''], [`${c.total.agent}`, 'bài dev', '#/agent']],
+  'bang-diem': () => scoreboardFacts(),
   phieu: (c) => [[`${c.total.phieu}`, 'phiếu chưa đóng', ''], [`${c.checkLater}`, 'chờ đo lại', '']],
   agent: (c) => [[`${c.total.agent}`, 'bài dev', ''], [`${c.total.skill}`, 'note', '#/skill']],
   'tai-lieu': (c) => [[`${c.total['tai-lieu']}`, 'tệp', '']],
@@ -679,7 +681,7 @@ function render() {
   const parts = path.split('/');
   const page = parts[1] || 'ban';
   paintNav();
-  const view = { ban: () => viewDesk(), kanban: () => viewKanban(query), luot: () => viewRuns(parts[2], query), do: () => viewRuns(null, 'tab=so-sanh'), phieu: () => viewTickets(query), agent: () => viewAgent(query),
+  const view = { ban: () => viewDesk(), kanban: () => viewKanban(query), luot: () => viewRuns(parts[2], query), do: () => viewRuns(null, 'tab=so-sanh'), 'bang-diem': () => viewScoreboard(), phieu: () => viewTickets(query), agent: () => viewAgent(query),
     'tai-lieu': () => viewFiles(query), 'bai-hoc': () => viewLessons(parts[2], query), skill: () => viewSkill(parts[2]), don: () => viewProposals(parts[2], query), thu: () => viewProposals(null, mapLegacyThu(query)) }[page] || viewDesk;
   const changed = S.route !== hash.split('?')[0].split('/').slice(0, 2).join('/');
   const paint = () => {
@@ -813,6 +815,7 @@ function cmdEntries() {
     { grp: 'Trang', title: 'Bảng việc (Kanban)', sub: 'Kéo thả theo dõi việc 5 thành viên', href: '#/kanban' },
     { grp: 'Trang', title: 'Lượt chạy', sub: 'Log tóm tắt, cờ lỗi, đối chiếu kỹ sư', href: '#/luot' },
     { grp: 'Trang', title: 'So sánh phiên bản', sub: 'Đối chiếu điểm giữa 2 mốc harness', href: '#/luot?tab=so-sanh' },
+    { grp: 'Trang', title: 'Bảng điểm', sub: 'Cách chấm, bảng công khai ple-bench, chi phí từng lượt của đội', href: '#/bang-diem' },
     { grp: 'Trang', title: 'Phiếu lỗi', sub: 'Danh sách lỗi và trạng thái đo lại', href: '#/phieu' },
     { grp: 'Trang', title: 'Agent thấy gì', sub: 'Prompt ghép & ma trận định tuyến 29 bài', href: '#/agent' },
     { grp: 'Trang', title: 'Tài liệu', sub: 'Kho PDF, bảng tra, script & file .zip', href: '#/tai-lieu' },

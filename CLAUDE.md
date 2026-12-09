@@ -39,6 +39,14 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
 - Châu nói ngày 2026-12-08: đề là công khai (bộ dữ liệu cho cả thế giới), không cần lo lộ đề. Đề nay được đẩy lên Redis
   của web. Vẫn không commit đề hay note vào kho GitHub công khai, vì không cần: note là kiến thức của đội.
 
+## Trang Bảng điểm (`#/bang-diem`, thêm 2026-12-09)
+- Ba phần: cách ban tổ chức chấm; bảng công khai của ple-bench; các lượt của đội kèm chi phí (trúng cache, token, độ
+  dài tin nhắn cuối). Mã: `public/scoreboard.js`.
+- Bảng công khai: `public/leaderboard.json` (dữ liệu công khai, nằm trong git). Làm mới: ở dự án mẹ chạy
+  `python tools/fetch_leaderboard.py`, rồi ở đây `node tools/pull-leaderboard.mjs`, commit và push.
+- Lượt của đội: dự án mẹ ghi `results/_compare/run-metrics.json` (`python tools/export_run_metrics.py`); bản ở máy đọc
+  thẳng tệp đó, bản trực tuyến nhận qua `tools/sync-vercel.mjs` (khóa `metrics` trong gói) và `GET /api/metrics`.
+
 ## Bối cảnh: dự án mẹ
 - **Dự án mẹ:** `D:\Local\Projects\Active\hackathon` (đường dẫn trong `config.json`).
   - Đó là cuộc thi Kaggle "Agent Harness on Physical-Engineering's Last Exam" (PLE). Hạn nộp 05/01/2027.
@@ -207,7 +215,7 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   - chữ hiển thị tiếng Việt, tên trong code tiếng Anh.
 - **Kiểm sau khi sửa:**
   1. `node --check server.mjs` và `node --check` từng tệp `public/*.js`, `lib/*.mjs`.
-  2. `node --test tests/merge3.test.mjs tests/proposals.test.mjs tests/regressions.test.mjs tests/kanban.test.mjs tests/run-upload.test.mjs tests/hosted.test.mjs` (Node 22 không nhận tên
+  2. `node --test tests/merge3.test.mjs tests/proposals.test.mjs tests/regressions.test.mjs tests/kanban.test.mjs tests/run-upload.test.mjs tests/hosted.test.mjs tests/scoreboard.test.mjs` (Node 22 không nhận tên
      thư mục `tests/`; phải liệt kê tệp). Kiểm thử chạy máy chủ trên thư mục dữ liệu tạm (`PLE_DATA_DIR`).
      `hosted.test.mjs` chạy bản trực tuyến trên một Upstash giả (giới hạn 1 MB mỗi lệnh) và hai máy chủ cùng ghi.
   3. Mở trang, chạy thử cả vòng (cờ lỗi → phiếu → bài học → gửi thử → Agent thấy gì → gửi duyệt → duyệt → xuất bản →

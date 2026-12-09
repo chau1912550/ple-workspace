@@ -590,6 +590,72 @@ kbd {
 @media (max-width: 860px) { .assign-row { grid-template-columns: auto minmax(0, 1fr); } .assign-row .num { grid-column: 2; }
   .tl .tl-head { grid-template-columns: 44px 44px minmax(0, 1fr) 48px; } }
 
+/* ---------- Bảng điểm (#/bang-diem, scoreboard.js): how scoring works, the public leaderboard, the team's runs ---------- */
+.bd { display: grid; gap: var(--s4); min-width: 0; }
+.bd > *, .bd .card > * { min-width: 0; }
+.bd .sec-h { margin: var(--s4) 0 0; }
+.bd .sec-h:first-child { margin-top: 0; }
+.bd h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s3); }
+.bd-scope { font-size: 12.5px; font-weight: 600; color: var(--ink-3); }
+.bd-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: var(--s4) var(--s5); margin: 0; }
+.bd-facts dt { font-size: 12.5px; font-weight: 650; color: var(--ink-3); }
+.bd-facts dd { margin: 2px 0 0; font-size: 13.5px; color: var(--ink-2); }
+.bd-facts dd b, .bd-take b { color: var(--ink); }
+.bd-facts code { background: var(--surface-2); padding: 1px 4px; border-radius: 4px; }
+.bd-src { font-size: 12.5px; color: var(--ink-3); }
+.bd-take { font-size: 13.5px; color: var(--ink-2); }
+.bd-top { justify-content: space-between; }
+/* Four choices, each a labelled group of pills (.kb-pill: the pressed one turns ink). */
+.bd-ctl { display: flex; flex-wrap: wrap; gap: var(--s3) var(--s5); }
+.bd-ctl .g { display: grid; gap: 6px; min-width: 0; }
+.bd-ctl .gl { font-size: 12.5px; font-weight: 650; color: var(--ink-3); }
+.bd-ctl .gp { display: flex; flex-wrap: wrap; gap: 6px; }
+/* A wide table scrolls sideways inside its card; the first column (model, harness, task) stays in place. Its
+   background is opaque, and so are the tints of the team's row and columns, so nothing shows through while scrolling.
+   position: relative keeps the screen-reader-only notes of the cells (.sr, absolutely placed) inside the scrolling box;
+   without it they sit on the page at their place in the full-width table and widen the whole page. */
+.bd-scroll { position: relative; overflow-x: auto; overscroll-behavior-x: contain; min-width: 0; }
+.bd-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-xs); }
+.bd-tbl th, .bd-tbl td { white-space: nowrap; }
+.bd-tbl thead th { vertical-align: bottom; }
+.bd-tbl .m { position: sticky; left: 0; z-index: 1; text-align: left; background: var(--surface); }
+.bd-tbl :is(tbody, tfoot) th { padding: 9px 10px; border-bottom: 1px solid var(--edge); vertical-align: top; font-size: 13.5px; font-weight: 600; color: var(--ink); }
+.bd-tbl tfoot :is(th, td) { border-bottom: 0; border-top: 1px solid var(--edge-strong); color: var(--ink-2); }
+.tbl.bd-tbl tr > .tc, .tbl.bd-tbl tr.tr > * { background: color-mix(in oklab, var(--area) 14%, var(--surface)); }
+.tbl.bd-tbl tr.tr > .tc { background: color-mix(in oklab, var(--area) 32%, var(--surface)); }
+.tbl.bd-tbl tr.tr > .tc .bd-sub { color: var(--ink-2); } /* --ink-3 on the stronger tint is 3,4:1 on the dark theme */
+.bd-v { font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.bd-v.best { font-weight: 800; color: var(--ink); }
+.bd-sub { display: block; font-size: 11.5px; font-weight: 500; line-height: 1.35; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.bd-own { display: block; font: 500 11.5px/1.35 var(--mono); color: var(--ink-3); }
+.bd-rk { display: inline-block; min-width: 24px; font-weight: 500; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.bd-tag { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: var(--r-xs); background: var(--area); color: var(--on-area); font-size: 11.5px; font-weight: 650; line-height: 18px; vertical-align: 1px; }
+.bd-tag.quiet { background: var(--surface-2); color: var(--ink-2); }
+.bd-run { font-weight: 650; color: var(--ink-2); }
+/* The native-harness dot. Its slot is in every cell of the leaderboard, so the digits of a column stay aligned. */
+.bd-nat { display: inline-block; width: 5px; height: 5px; margin-left: 4px; border-radius: 50%; vertical-align: middle; }
+.bd-nat.on { background: var(--ink-2); }
+.bd-lb td .bd-sub { padding-right: 9px; }
+.bd-lb thead th.num { padding-right: 19px; }
+.tbl.bd-tbl td.bd-cache:is(.ok, .warn, .bad) { font-weight: 700; }
+.tbl.bd-tbl td.bd-cache.ok { background: var(--ok-soft); color: var(--ok); }
+.tbl.bd-tbl td.bd-cache.warn { background: var(--warn-soft); color: var(--warn); }
+.tbl.bd-tbl td.bd-cache.bad { background: var(--bad-soft); color: var(--bad); }
+.bd-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px var(--s4); font-size: 12.5px; color: var(--ink-3); }
+.bd-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.bd-legend b { color: var(--ink); font-weight: 800; }
+.bd-legend .bd-nat { margin-left: 0; }
+.bd-sw { display: inline-block; width: 14px; height: 10px; border-radius: 3px; background: color-mix(in oklab, var(--area) 32%, var(--surface)); box-shadow: inset 0 0 0 1px var(--edge); }
+/* A phone: the fixed column of the leaderboard is narrow and its names wrap (the rows are two lines tall anyway), so
+   two harness columns show beside it; the run table's long task names scroll with the rest. */
+@media (max-width: 560px) {
+  .bd-tbl .m .bd-tag { display: block; width: fit-content; margin: 2px 0 0 24px; }
+  .bd-lb .m { white-space: normal; min-width: 128px; max-width: 128px; padding-left: 34px; }
+  .bd-lb .m .bd-rk { position: absolute; left: 10px; }
+  .bd-lb .m .bd-tag { margin-left: 0; }
+  .bd-runs .m { position: static; }
+}
+
 /* ---------- the web on Vercel: login screens and the account button (ws.js authScreen, paintHost) ---------- */
 .hosted label.as { display: none; }
 .acct { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 12px 4px 4px; border: 1px solid var(--line);

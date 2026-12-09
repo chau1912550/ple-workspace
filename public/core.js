@@ -36,6 +36,7 @@ const ICON = {
   kanban: '<rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="11" rx="1"/><rect x="17" y="4" width="4" height="14" rx="1"/>',
   luot: '<path d="M4 6h16M4 12h10M4 18h7"/><circle cx="18" cy="16" r="3"/>',
   do: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
+  'bang-diem': '<path d="M9 20V6h6v14M3 20v-8h6M15 15h6v5M2 20h20"/>',
   phieu: '<path d="M5 21V4h11l-2 4 2 4H5"/>',
   agent: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   'tai-lieu': '<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',

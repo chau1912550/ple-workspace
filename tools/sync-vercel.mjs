@@ -1,13 +1,14 @@
 // Push the hackathon project's data to the web on Vercel (its Upstash Redis store), and make the five accounts the
 // first time. Run from the ple-workspace folder, on Châu's machine (or the run machine):
-//   node tools/sync-vercel.mjs                  notes (skills/), task briefs, scores, run digests; missing accounts
+//   node tools/sync-vercel.mjs                  notes, task briefs, scores, run digests, run metrics; missing accounts
 //   node tools/sync-vercel.mjs --reset tuan     a new temporary password (several: --reset phuong,hoc,tuan,hung)
 //   node tools/sync-vercel.mjs --accounts-only --reset tuan   only the accounts, without pushing the project's data again
 //   node tools/sync-vercel.mjs --import-state   also copy .data/ (state, files, uploaded runs) once, if the web has none
 // Needs the store's REST address and token: env KV_REST_API_URL + KV_REST_API_TOKEN, or "redis": { "url", "token" } in
 // config.json (that file stays out of git). Prints counts and temporary passwords only, never the token.
 // Sends: skills/*.md, docs/tasks/_briefs/*.md + INDEX.tsv, the score fields of results/*/run-*/summary.json, the run
-// digests and catalog.json from team-web/prototype/data. Never grader/, artifacts/ or anything else under results/.
+// digests and catalog.json from team-web/prototype/data, and the team's run metrics (results/_compare/run-metrics.json,
+// known fields only: the Bảng điểm page). Never grader/, artifacts/ or anything else under results/.
 import { readFile } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -37,10 +38,10 @@ const summaries = (await local.summaries()).map((s) => Object.fromEntries(KEEP.f
 const digests = {};
 for (const name of await local.digestNames()) if (name !== 'catalog.json') digests[name] = await local.digest(name);
 const bundle = { at: new Date().toISOString(), skills: Object.fromEntries(await local.skills()), briefs: Object.fromEntries(files), tsv,
-  summaries, digests, catalog: await local.catalog() };
+  summaries, digests, catalog: await local.catalog(), metrics: await local.metrics() };
 const raw = Buffer.from(JSON.stringify(bundle), 'utf8');
 await web.putBig('plews:src', raw);
-console.log(`Đã đẩy dữ liệu dự án lên web: ${Object.keys(bundle.skills).length} note, ${files.length} đề, ${summaries.length} điểm, ${Object.keys(digests).length} bản tóm tắt log (${Math.round(raw.length / 1024)} KB).`);
+console.log(`Đã đẩy dữ liệu dự án lên web: ${Object.keys(bundle.skills).length} note, ${files.length} đề, ${summaries.length} điểm, ${Object.keys(digests).length} bản tóm tắt log, ${bundle.metrics.runs.length} lượt có số liệu chi phí (${Math.round(raw.length / 1024)} KB).`);
 }
 
 // 2. Accounts: make the missing ones; --reset <name> gives one person a new temporary password.

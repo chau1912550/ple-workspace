@@ -37,6 +37,7 @@
   --acid:   light-dark(#d2e8a6, #a4bd7c);
   --rose:   light-dark(#f0b9d0, #c68da6);
   --tan:    light-dark(#dfc7aa, #b49d82);
+  --lilac:  light-dark(#d5c2f0, #a893c9);
   --area: var(--yellow);
   /* No --hero-bg token here: a custom property that uses var(--area) is resolved on :root and inherited as is,
      so it would stay yellow when a page sets --area. The hero computes its mix in its own rule. */

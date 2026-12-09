@@ -1,8 +1,8 @@
 // PLE knowledge workspace. Node built-ins only. Two ways to run the same handler (lib/backend.mjs):
 // - on the machine: node server.mjs → http://localhost:<port>. Paths to the hackathon project come from config.json
 //   (copy config.example.json). Reads the project's skills/ notes, task briefs (server side only, for the leak checks;
-//   never sent to the browser), results summaries and run digests; writes only under .data/ here, never the project's
-//   skills/. No login: the page's "Xem như" picks the person.
+//   never sent to the browser), results summaries, run digests and run metrics; writes only under .data/ here, never
+//   the project's skills/. No login: the page's "Xem như" picks the person.
 // - on Vercel: api/index.mjs calls handle(). Data in Upstash Redis (env KV_REST_API_URL + KV_REST_API_TOKEN); the
 //   project's data arrives from tools/sync-vercel.mjs; every /api call needs a login (lib/auth.mjs).
 import { createServer } from 'node:http';
@@ -45,9 +45,10 @@ const DISC_FILE = { E: 'electrical', M: 'mechanical', F: 'fire', C: 'civil', S: 
 const OWNER = { E: 'chau', M: 'hung', F: 'hung', C: 'tuan', S: 'tuan', G: 'phuong' };
 const TEXT_EXT = new Set(['csv', 'json', 'md', 'txt', 'py']);
 const PUB = join(HERE, 'public');
-// Every html, css and js file directly in public/ (no subfolders, no other types).
+// Every html, css, js and json file directly in public/ (no subfolders, no other types). The only json there is public
+// data the page reads as it is: leaderboard.json, the public leaderboard copied by tools/pull-leaderboard.mjs.
 const STATIC = { '/': ['index.html', PUB] };
-for (const f of await readdir(PUB).catch(() => [])) if (/^[\w-]+\.(?:html|css|js)$/.test(f)) STATIC[`/${f}`] = [f, PUB];
+for (const f of await readdir(PUB).catch(() => [])) if (/^[\w-]+\.(?:html|css|js|json)$/.test(f)) STATIC[`/${f}`] = [f, PUB];
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
   '.gif': 'image/gif', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8',
@@ -874,7 +875,8 @@ export async function handle(req, res) {
     }
     if (req.method === 'GET' && STATIC[path]) {
       const [f, dir] = STATIC[path];
-      return send(res, 200, await readFile(join(dir, f)), MIME[extname(f)]);
+      // MIME sends .json as plain text (it is for files members upload); the page's own json is served as json.
+      return send(res, 200, await readFile(join(dir, f)), extname(f) === '.json' ? 'application/json; charset=utf-8' : MIME[extname(f)]);
     }
     let me = null;
     if (path.startsWith('/api/')) {
@@ -894,6 +896,9 @@ export async function handle(req, res) {
       if (tag !== SRC_TAG) { SRC_TAG = tag; BRIEF = null; FLAG_CATALOG = null; }
     }
     if (req.method === 'GET') {
+      // The team's own runs with cost metrics (Bảng điểm): read-only project data, no state needed. Shape and limits are
+      // set in lib/backend.mjs (runMetrics); no run-metrics.json yet answers an empty list.
+      if (path === '/api/metrics') return send(res, 200, await BE.metrics());
       const state = await load();
       if (path === '/api/state') {
         const notes = await listNotes(state);

@@ -131,7 +131,7 @@ function benchCard(t) {
     <p>Theo bảng công khai ple-bench (29 bài dev, trung bình 3 lượt, giám khảo Claude Opus 5.5, kiểm 07/12/2026), Neon trên Hermes có điểm cao nhất, với chi phí ở mức hợp lý.</p>
     <div style="overflow-x:auto"><table class="tbl"><tr><th>Harness, model Gemini 4 Neon</th><th class="num">Điểm dev</th><th class="num">Ngành ${DISC[t.disc]}</th><th class="num">Phút mỗi bài</th><th class="num">USD mỗi bài</th><th class="num">Điểm bộ ẩn</th></tr>
       ${['hermes', 'agy'].map((k) => { const b = BENCH[k]; return h`<tr class="${k === 'hermes' ? 'pick' : ''}"><td>${k === 'hermes' ? h`<b>${b.name}</b> · đội dùng` : b.name}</td><td class="num">${dec(b.dev)}</td><td class="num">${dec(b.disc[t.disc])}</td><td class="num">${b.min}</td><td class="num">${dec(b.usd, 2)}</td><td class="num">${dec(b.hid)}</td></tr>`; })}</table></div>
-    <p class="small muted">Hermes gọi model qua khóa API trả tiền (Gemini hay Vertex), không chạy trên gói Antigravity: mỗi lượt một bài dev khoảng 13 USD. Neon trên Hermes dùng mức suy luận high (Gemini không nhận mức max).</p>
+    <p class="small muted">Hermes gọi model qua khóa API trả tiền (Gemini hay Vertex), không chạy trên gói Antigravity: mỗi lượt một bài dev khoảng 13 USD. Harness của đội (hermes-harness) vá Hermes để gọi Neon ở mức suy luận XHIGH qua đường Gemini gốc; mẫu Hermes gốc chỉ tới mức high. Bảng điểm đầy đủ: trang Bảng điểm.</p>
   </section>`;
 }
 const FOLDER = { E: 'dien', M: 'co-khi', C: 'xay-dung', S: 'ket-cau' };
