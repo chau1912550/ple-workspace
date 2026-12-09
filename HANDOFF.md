@@ -1239,3 +1239,25 @@ chưa commit.
 - Cập nhật lần sau: dự án mẹ `python tools/pack_for_team.py`, rồi ở đây `node --env-file=.env.vercel tools/sync-vercel.mjs`.
 - Các việc chờ Châu từ trước vẫn còn: kho công khai hay riêng tư, đổi token Upstash, gửi mật khẩu tạm.
 - Chi tiết: `hackathon/HANDOFF.md`, khối "Ghi thêm Phiên 8 · 2026-12-09 16:18".
+
+Đính chính 2026-12-09 17:28: chữ "chưa push" ở dòng `[VĐ]` 16:42 và ở "Bàn giao 2026-12-09 16:45" ngay trên hết đúng từ
+17:24. Ghi tiếp ở dưới.
+
+### Ghi thêm 2026-12-09 17:28: đã push, trang Harness & Tool có trên bản trực tuyến (Claude Fable 5.2, từ phiên hackathon)
+- 17:24 · Châu viết "bạn push đi". Chạy `node tools/leak-scan.mjs` (45 tệp, 29 commit, "sạch"), rồi `git push origin main`:
+  `d214151..8eb88c4  main -> main`, 4 commit.
+- [KQ] 17:26 · bản trực tuyến: `/` 200; `/harness.js` 200, 23.178 byte (16:42 còn 404); `/ws.js` 200; `/api/dist`,
+  `/api/state`, `/api/dist/harness/x` đều 401 khi chưa đăng nhập.
+- [KQ] 17:27 · `harness.js`, `ws.js`, `ws.css`, `core.js`, `base.css`, `runs.js` trên bản trực tuyến trùng SHA-256 với
+  `public/` ở máy (6/6).
+- Chưa kiểm: trang sau đăng nhập trên bản trực tuyến. Claude không nhập mật khẩu thay Châu.
+- [QĐ] 17:24 · Châu: cho push 4 commit. Lời này chỉ cho lần đó; commit ghi sổ này để ở máy, chờ Châu nói mới push.
+
+### Bàn giao 2026-12-09 17:28 (từ phiên hackathon, Claude Fable 5.2)
+- `main` trùng GitHub ở `8eb88c4`, cộng 1 commit ghi sổ này ở máy (chỉ có `HANDOFF.md`, chưa push).
+- Châu mở https://ple-workspace.vercel.app/#/harness, đăng nhập, thử tải gói harness và mở một bài làm.
+- Trước khi gửi mật khẩu tạm cho ai: kiểm người đó đã vào đội Kaggle (gói harness là mã riêng của đội).
+- Cập nhật gói lần sau: dự án mẹ `python tools/pack_for_team.py`, rồi ở đây `node --env-file=.env.vercel
+  tools/sync-vercel.mjs`. Hai lệnh này đi vào kho của web, không cần push.
+- Các việc chờ Châu từ trước vẫn còn: kho công khai hay riêng tư, đổi token Upstash, gửi mật khẩu tạm.
+- Chi tiết: `hackathon/HANDOFF.md`, "Bàn giao (2026-12-09 17:28)".
