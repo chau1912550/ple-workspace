@@ -1199,3 +1199,13 @@ chưa commit.
 - [KQ] 00:08 · bản trực tuyến: `/leaderboard.json` 200, `/scoreboard.js` 200, `/api/metrics` 401 khi chưa đăng nhập.
 - Còn lại: chạy `node --env-file=.env.vercel tools/sync-vercel.mjs` để phần "Lượt của đội" trên web có số liệu (tệp nguồn
   `hackathon/results/_compare/run-metrics.json`, tạo bằng `python tools/export_run_metrics.py` ở dự án mẹ).
+
+### Bàn giao 2026-12-09 02:04 (từ phiên hackathon, Claude Fable 5.2)
+- Trang Bảng điểm (`#/bang-diem`) đã lên bản trực tuyến; số liệu 10 lượt của đội đồng bộ lúc 01:04.
+- Nhánh `main` đi trước GitHub 1 commit (chỉ `HANDOFF.md`), chưa push.
+- Chờ Châu quyết: kho này công khai hay riêng tư (Rules C.5d/C.6a của Kaggle; `server.mjs` có bản chép luật chọn note của
+  harness). Token Upstash từng bị dán vào chat vẫn chưa đổi.
+- Cập nhật số liệu lần sau: ở dự án mẹ chạy `python tools/export_run_metrics.py`, rồi ở đây
+  `node --env-file=.env.vercel tools/sync-vercel.mjs`. Cập nhật bảng công khai: `python tools/fetch_leaderboard.py` (dự án mẹ),
+  `node tools/pull-leaderboard.mjs`, commit, push.
+- Chi tiết: `hackathon/HANDOFF.md`, Phiên 7.
