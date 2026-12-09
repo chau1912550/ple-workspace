@@ -14,6 +14,7 @@ Luật đầy đủ: `CLAUDE.md`. Sổ của dự án mẹ: `D:\Local\Projects\A
 | 5 | 2026-12-07 12:15 | (Antigravity) Tinh gọn bố cục giao diện, giảm số nút và gom trang trùng lặp |
 | 6 | 2026-12-07 14:12 | (Antigravity) Bảng màu kiến trúc, Bảng Kanban kéo-thả & tìm nhanh Ctrl+K |
 | 7 | 2026-12-07 14:21 | (Claude) Giao diện v6 theo trang tham khảo + skill /frontend-vip-chuyen-nghiep |
+| 8 | 2026-12-08 09:48 | (Claude) Mở bản ở máy để sửa tiếp; kiểm không còn phiên đăng nhập cũ |
 
 ---
 
@@ -1025,3 +1026,155 @@ việc còn lại để phiên sau làm tiếp.
 #### Lưu ý
 - `.env.vercel` chứa token của kho, nằm ở máy Châu, git bỏ qua. Claude không đọc, không in tệp này.
 - Nút "Kiểm máy chạy bài" chỉ chạy được ở máy. Hạn mức Upstash Free dùng chung với web cũ.
+
+## Phiên 8 · 2026-12-08 09:48 (Claude)
+
+### Mục tiêu phiên
+- Châu: "mở cái link local lên để sửa", "chắc chắn out acc cũ ra, đọc handoff".
+
+### Nhật ký
+- 09:48 · Đọc "Bàn giao cuối phiên 7" · `HANDOFF.md`
+- 09:48 · Bật máy chủ ở máy bằng cấu hình `ple-workspace`, mở http://localhost:5182 trong trình duyệt của app · `server.mjs`
+- 09:48 · Kiểm phiên đăng nhập cũ trong trình duyệt của app: bản ở máy và bản trực tuyến
+
+### Kết quả và số liệu
+- [KQ] Bản ở máy chạy ở cổng 5182, trang "Bàn của tôi" hiện, console không có lỗi. (preview, 09:48)
+- [KQ] Bản ở máy: không cookie, `localStorage` và `sessionStorage` trống; `/api/auth` trả 404 vì bản ở máy không có
+  đăng nhập. Người dùng là mặc định "Châu" ở ô "Xem như". (javascript trong trang, 09:48)
+- [KQ] Bản trực tuyến: `GET https://ple-workspace.vercel.app/api/auth` trả `me: null`, nên trình duyệt của app không còn
+  đăng nhập tài khoản nào; không cần đăng xuất. (09:48)
+
+### Bàn giao
+- Trang ở máy đang mở, chờ Châu nói cần sửa gì. Các việc chờ Châu ở Bàn giao phiên 7 vẫn còn nguyên.
+
+#### Ghi thêm 09:55: kiểm quyền truy cập harness Antigravity
+- [KQ] Mã harness đọc được ở `hackathon/agy-harness/` (`harness.py` 935 dòng, `task_mcp.py`, `taskbridge.py`). Bản chép
+  trong WSL `/root/agy-harness` (sync 2026-12-06 19:35) trùng bản gốc: `harness.py` giống, `agent.md` giống
+  `prompts/antigravity-task-agent.md` (3.068 từ), `skills/` đủ 49 note, không khác tệp nào. (diff, 09:55)
+- [KQ] `agy` đã đăng nhập gói ở `/opt/agy-host/agy`, `--version` in `1.5.24`; `install.sh` của bài nộp ghim bản
+  `1.5.25`. Không có `agy` trong PATH. (WSL root, 09:55)
+- [VĐ] Bản chạy ở máy (1.5.24) lệch một bản so với bản nộp (1.5.25). Chưa rõ có ảnh hưởng gì không.
+
+#### Ghi thêm 10:05: ý "agy xem ảnh, Hermes làm bài"
+- [KQ] Luật (`hackathon/docs/rules-verified.md` mục 2): một bài nộp khai báo **một** model; khi chấm, mọi lời gọi đi qua
+  key Google cấp và proxy chỉ mở model đã khai báo. Ghép nhiều phần trong một harness không bị cấm, nhưng phần nào cũng
+  phải gọi đúng model đó. Lúc chấm, agy **không** chạy bằng gói miễn phí mà dùng cùng key với Hermes.
+- [KQ] Hermes mẫu (`/root/ple-latest/sample_submissions/hermes-opus/serve.py` dòng 79–97) tắt toolset `vision` cùng
+  web, browser…, lý do ghi chung là "cần mạng, màn hình hay người". Mã Hermes (`/root/hermes-src/tools/vision_tools.py`)
+  có đường **native**: ảnh đọc từ container bài thi được gắn thẳng vào ngữ cảnh model chính; không được thì nhờ một lời
+  gọi model phụ mô tả ảnh. (đọc mã, 10:05)
+- [VĐ] Chưa kiểm: cổng OpenAI-compatible của Gemini Neon có nhận ảnh trong kết quả công cụ không. Phải chạy thử 1 bài
+  (tốn API).
+- Đề xuất (chưa chốt, chờ Châu và Phương): bật lại `vision` trong Hermes V1 thay vì ghép agy làm "mắt".
+
+#### Ghi thêm 10:20: dùng agy chỉ làm "model", tool và skill của đội
+- [KQ] `agy` 1.5.24 (WSL) chỉ liệt kê Gemini 4 Hydrogen; `agy` 1.5.25 (Windows) liệt kê Neon, Carbon, Hydrogen…
+  Hạn mức gói: "Weekly Limit Remaining 100%", đặt lại 2026-12-15. (`agy models`, `agy usage`, 10:01)
+- [KQ] Thử thật trên HOME tạm, Hydrogen Low, agent `tools: []` + `--disable-slash-commands`:
+  - không MCP: model chỉ thấy một công cụ `manage_task`, không đọc được tệp; khoảng 2.500 token vào mỗi lượt;
+  - ảnh trong tin nhắn (`--input-format stream-json`, khối `image`): `agy` báo lỗi, chỉ nhận khối `text`;
+  - ảnh qua `@img.png` trong prompt: model trả "NO IMAGE";
+  - ảnh qua một MCP nhỏ (`view_image` trả nội dung ảnh): model gọi `mcp_eye_view_image` và trả lời đúng "đỏ bên trái,
+    xanh bên phải". (10:02–10:15; thư mục thử có bản chép đăng nhập, đã xóa)
+- [KQ] Kết luận: muốn agy chỉ là "model" thì ảnh phải đi qua công cụ MCP của đội. `agy-harness` đã làm đúng kiểu này
+  (`agent.md` có `tools: []`, `task_mcp.py read_file` trả ảnh).
+- Viết `hackathon/prompts/agy-model-only.md`: định nghĩa agent `model-only` (`tools: []`) và lời dặn: agy chỉ là đường
+  tới model, chỉ dùng `mcp_{bridge}_*` của đội, đọc ảnh có quy trình, trả lời bằng chữ.
+- [VĐ] Chưa kiểm: điều khoản của gói Antigravity có cho dùng gói làm đường gọi model cho harness khác không.
+
+#### Ghi thêm 10:22: nâng `agy` trong WSL lên 1.5.25
+- Đính chính 10:22: dòng "`agy` 1.5.24 (WSL) chỉ liệt kê Gemini 4 Hydrogen" ở mục 10:20 đúng về lúc gọi, nhưng nguyên
+  nhân **không phải** phiên bản. Lệnh `agy models` lúc 10:01:32 đã làm `agy` tự cập nhật lên **1.5.26** (log
+  `auto_updater.go`: "Spawned background update process"); các lần thử 10:02–10:15 chạy trên 1.5.26, không phải 1.5.24.
+  Ghi thành bài học L50 ở `hackathon/LESSONS.md`.
+- [KQ] Tải bản ghim trong `agy-harness/install.sh` (Google, 109 MB nén), SHA-512 khớp. `/opt/agy-host/agy` nay là
+  **1.5.25**; giữ `agy.1.5.24.bak` và `agy.1.5.26.bak` cùng thư mục. Gọi với `AGY_CLI_DISABLE_AUTO_UPDATE=true` thì bản
+  giữ nguyên 1.5.25. (10:20–10:22)
+- [KQ] Trên 1.5.25, `agy models` vẫn chỉ có Hydrogen; `--model gemini-4-neon-low` và `gemini-4-neon-xhigh` bị từ chối
+  "not recognized as a known model". Hạn mức gói 99%, đặt lại 2026-12-15. (10:21)
+- [KQ] Nguyên nhân là tài khoản: so mã băm email trong log (không in email), `agy` WSL đăng nhập tài khoản `300d…`, còn
+  `agy` Windows (có Neon) đang đăng nhập tài khoản khác `d2a6…`. Hai tài khoản đều là Gmail, không phải email chính của
+  Châu. (10:22)
+- [VĐ] Muốn chạy Neon trong WSL: Châu đăng nhập lại `agy` trong WSL bằng đúng tài khoản đang dùng bên Windows. Claude không
+  đăng nhập hộ và không chép tệp token.
+
+#### Ghi thêm 10:26: kiểm sau khi Châu báo đã đăng nhập
+- [KQ] `agy` WSL (root) vẫn tài khoản `300d…`, tệp đăng nhập vẫn giờ 10:01, không có log đăng nhập mới; `agy models`
+  vẫn chỉ Hydrogen; bản vẫn 1.5.25. Không có `.gemini` của người dùng WSL nào khác. (10:24)
+- [VĐ] Lệnh `agy` không tham số mở thẳng phiên đã đăng nhập, không hỏi lại. Muốn đổi tài khoản phải đăng xuất trước:
+  trong chương trình có chữ "Log out" (danh sách lệnh `/`) và hộp hỏi "Sign out of …? [y/N]", nên lệnh có vẻ là
+  `/logout` (chưa thử).
+
+#### Ghi thêm 10:45: đổi tài khoản `agy` trong WSL
+- [KQ] Lần báo "đã đổi tài khoản" trước: `agy` WSL vẫn tài khoản `300d…` (log 10:25:50 "authenticated via keyring",
+  không có đăng xuất). Châu đã đổi tài khoản ở ứng dụng Antigravity desktop bên Windows; ứng dụng đó không dùng chung
+  phiên đăng nhập với `agy` trong WSL.
+- [KQ] Trong WSL, `agy` lưu phiên ở một tệp `/root/.gemini/antigravity-cli/antigravity-oauth-token` (log: "file-based
+  token storage because WSL environment detected"). Theo yêu cầu của Châu, Claude đăng xuất bằng cách cất tệp đó thành
+  `antigravity-oauth-token.bak-20261208-104412` (không đọc, không xóa). `agy` mở lên báo "not signed in". (10:44)
+- Mở `agy` trong tab Terminal "agy sign-in" của app để Châu tự đăng nhập (Google OAuth). Claude không nhập mật khẩu.
+
+#### Ghi thêm 10:52: `agy` WSL đã sang tài khoản có Neon
+- [KQ] Châu đăng nhập trong tab Terminal (Google OAuth). `agy` WSL nay: bản **1.5.25**, gói **Google AI Pro**, tài khoản
+  mã băm `d2a6…` (trùng bản Windows). Tệp đăng nhập mới giờ 10:49; tệp cũ giữ ở `.bak-20261208-104412`. (10:50)
+- [KQ] `agy models` có Neon (low/medium/high/xhigh), Carbon, Hydrogen, Orchestrator, Claude Opus/Sonnet 5.5.
+- [KQ] Hạn mức gói tài khoản mới: Gemini tuần còn **79%** (đặt lại 2026-12-14 11:14 UTC), 5 giờ còn 100%. (10:51)
+- [KQ] Gọi thử `gemini-4-neon-xhigh` một lần: trả đúng "391" cho 17 × 23, 4,8 giây, 9.860 token vào (agent mặc định
+  của agy; agent `tools: []` trước đó khoảng 2.500). Sau khi gọi bản vẫn 1.5.25. (10:51)
+
+### Bàn giao phiên 8 (tạm, 10:52)
+- `agy` WSL sẵn sàng chạy Neon XHIGH trên gói, đúng bản nộp 1.5.25. Mọi lệnh gọi thẳng phải có
+  `AGY_CLI_DISABLE_AUTO_UPDATE=true` (L50).
+- Prompt `hackathon/prompts/agy-model-only.md` đã viết, chưa nối vào harness.
+- Việc chờ Châu ở Bàn giao phiên 7 vẫn còn (kiểm web thật, gửi mật khẩu tạm, đổi token Upstash, chọn bước 1).
+- Chưa commit HANDOFF.md của phiên này.
+
+#### Ghi thêm 11:00: chạy các bài Điện bằng harness của đội, agy chỉ làm model
+- Châu (10:53): "chạy các bài test electrical engineering … model only … dùng harness của đội".
+- [KQ] 9 bài dev ngành Điện (`hackathon/docs/task-atlas.md`): nhóm A (8 GB) `data-hall-device-takeoff`,
+  `division-26-specifications`, `lv-cable-sizing`, `mv-conveyance-study`; nhóm B (12 GB, 13 app MCP)
+  `backfeed-energization-reply`, `permission-to-operate-memo`, `pre-application-capacity-response`,
+  `solar-supplemental-review`, `solar-witness-test-package`. Nhóm B chưa từng chạy ở máy.
+- [KQ] Ba bài nhóm A đã chạy hôm 07/12 đều 0,000 sau 14 giây vì tài khoản cũ mất Neon (bài học L51), không phải điểm thật.
+- [QĐ] Harness đội `agy-harness` đã là chế độ chỉ-model (`tools: []`, công cụ qua MCP của đội). Thêm
+  `--disable-slash-commands` và một dòng prompt; sync commit `5b5145b`, kiểm offline ALL OK. Tên harness cho lượt này:
+  `agy-v3m`, để tách khỏi `agy-v3`.
+- [QĐ] Chạy nhóm A trước (4 bài, khoảng 1 giờ mỗi bài, hàng đợi cổng 8765, bắt đầu 10:56). Nhóm B chờ Châu quyết nâng
+  RAM WSL (L31), vì `wsl --shutdown` sẽ dừng hàng đợi.
+- [KQ] 10:58: `lv-cable-sizing` đang chạy, Neon XHIGH, `agy` có `--disable-slash-commands`; công cụ đã gọi: read_file
+  29, shell 7, write_file 2, không bước lỗi. Theo dõi: http://localhost:8788 (bảng đã sửa để thấy hàng đợi v2).
+
+### Bàn giao cuối phiên 8 · 2026-12-08 21:52 (Claude, viết bù)
+Phiên 8 hết usage khi đang viết bàn giao; bản tạm dừng ở mục "Ghi thêm 11:00". Mục này do một phiên Claude khác viết bù
+lúc 21:52, dựa trên `hackathon/HANDOFF.md` (các dòng 08/12 sau 11:00 và "Bàn giao 2026-12-08 21:29"), `git status` của
+repo này và kiểm máy lúc 21:31–21:49. Không có tệp mã nào của repo này đổi sau commit `537f7f5` (06:29); chỉ `HANDOFF.md`
+chưa commit.
+
+#### Việc xảy ra sau 11:00 (chi tiết ở `hackathon/HANDOFF.md`, Phiên 6)
+- Hàng đợi `agy-v3m` (4 bài Điện nhóm A, mở 10:56) **đã chết** khi WSL khởi động lại (WSL lên lại 19:57). Trace
+  `20261208-105633-task` chỉ có `run_start` của `lv-cable-sizing`; chưa có điểm, chưa chạy lại.
+- Google Cloud: Billing Support (số hồ sơ: đã che) cộng **$300 credit, không hạn dùng**, vào tài khoản thanh toán
+  `<đã che>`; Console 19:31 ghi còn $299,97. Credit trả được Vertex AI.
+- Tài khoản Claude: Châu chốt dùng một tài khoản; skill `claude-account`, lệnh `claude-only`, hook `SessionStart`; token
+  cc-harness trong WSL đang khóa (`/root/ple/claude.env.disabled-20261208`). 21:4x thêm lệnh `claude-relogin` (đăng xuất,
+  đăng nhập lại CLI, rồi kiểm).
+- So sánh đường API (Vertex) với gói trên `fire-test-validation-memo`, cùng `agy-harness` `5b5145b`, Neon XHIGH, judge
+  Opus 5.5: **gói 0,668** (26,1 phút); **API 0,635** (67,1 phút, khoảng $10,52 theo giá niêm yết). Bảng xem ở
+  http://localhost:8791 (`hackathon/tools/start_compare_monitor.sh`).
+
+#### Trạng thái lúc 21:49
+- WSL: chỉ judge bridge (:8790) và bảng so sánh (:8791). Không hàng đợi, không container, proxy API đã tắt.
+- Bản ở máy của web (cổng 5182) **không chạy**; mở lại bằng cấu hình `ple-workspace` trong `.claude/launch.json`.
+- Bản trực tuyến https://ple-workspace.vercel.app: phiên này không kiểm.
+- Lúc 21:49 app Claude và CLI cùng đăng nhập tài khoản `<đã che>`, khác tài khoản `<đã che>` ghi trong skill; Châu đang
+  chọn giữ tài khoản nào.
+
+#### Việc còn mở
+1. Bốn việc chờ Châu ở "Bàn giao cuối phiên 7" vẫn còn: kiểm web thật sau khi đăng nhập, gửi mật khẩu tạm, đổi token
+   Upstash, chọn bước 1 của Bộ chạy bài.
+2. Chạy lại hàng đợi Điện nhóm A (`agy-v3m`) nếu Châu muốn; nhóm B chờ nâng RAM WSL.
+3. `hackathon/prompts/agy-model-only.md` vẫn chưa nối vào harness.
+4. Châu muốn đăng báo cáo các lượt chạy trong ngày lên web (bắt đầu với cặp so sánh `fire-test-validation-memo`); web chưa
+   có trang báo cáo riêng, cần quyết đăng ở đâu.
+5. Commit `HANDOFF.md` này (đã commit cùng mục này); trước khi push vẫn chạy `node tools/leak-scan.mjs`.
+
