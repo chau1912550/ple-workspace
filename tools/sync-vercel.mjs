@@ -8,11 +8,14 @@
 // config.json (that file stays out of git). Prints counts and temporary passwords only, never the token.
 // Sends: skills/*.md, docs/tasks/_briefs/*.md + INDEX.tsv, the score fields of results/*/run-*/summary.json, the run
 // digests and catalog.json from team-web/prototype/data, and the team's run metrics (results/_compare/run-metrics.json,
-// known fields only: the Bảng điểm page). Never grader/, artifacts/ or anything else under results/.
+// known fields only: the Bảng điểm page), and the packs for the team from the project's dist/ (Harness & Tool page: the
+// harness zip, the tool groups, and each run's final message and delivered files; made by tools/pack_for_team.py of the
+// project). Never grader/, artifacts/ or anything else under results/.
 import { readFile } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fileBackend, redisBackend, redisEnv } from '../lib/backend.mjs';
+import { createHash } from 'node:crypto';
+import { fileBackend, redisBackend, redisEnv, DIST_KINDS } from '../lib/backend.mjs';
 import { USERS, newAccount } from '../lib/auth.mjs';
 
 const HERE = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -37,11 +40,40 @@ const KEEP = ['task', 'run', 'date', 'score', 'status', 'harness', 'model', 'jud
 const summaries = (await local.summaries()).map((s) => Object.fromEntries(KEEP.filter((k) => s[k] !== undefined).map((k) => [k, s[k]])));
 const digests = {};
 for (const name of await local.digestNames()) if (name !== 'catalog.json') digests[name] = await local.digest(name);
+// The packs for the team (dist/ of the project, made by its tools/pack_for_team.py): each zip that is new or changed
+// since the last push goes up first, checked against the hash in the index; then the bundle with the index; zips the
+// index no longer names are dropped last. So the index on the web never names a zip the store does not hold.
+const dist = await local.dist();
+const want = new Map();
+for (const kind of DIST_KINDS) for (const r of dist[kind]) want.set(`${kind}/${r.id}`, r.sha256);
+const have = (await web.kv.get('plews:distmap')) || {};
+let sent = 0; let sentBytes = 0;
+for (const [key, sha] of want) {
+  if (have[key] === sha) continue;
+  const [kind, id] = key.split('/');
+  const buf = await local.distZip(kind, id);
+  if (!buf || createHash('sha256').update(buf).digest('hex') !== sha) {
+    console.error(`Tệp dist/${kind}/${id}.zip thiếu hoặc không khớp mục lục: ở dự án mẹ chạy lại python tools/pack_for_team.py rồi chạy lại lệnh này.`);
+    process.exit(1);
+  }
+  await web.putDistZip(kind, id, buf);
+  have[key] = sha; sent++; sentBytes += buf.length;
+  if (sent % 10 === 0) await web.kv.set('plews:distmap', have);
+}
+await web.kv.set('plews:distmap', have);
 const bundle = { at: new Date().toISOString(), skills: Object.fromEntries(await local.skills()), briefs: Object.fromEntries(files), tsv,
-  summaries, digests, catalog: await local.catalog(), metrics: await local.metrics() };
+  summaries, digests, catalog: await local.catalog(), metrics: await local.metrics(), dist };
 const raw = Buffer.from(JSON.stringify(bundle), 'utf8');
 await web.putBig('plews:src', raw);
+let gone = 0;
+for (const key of Object.keys(have)) {
+  if (want.has(key)) continue;
+  const [kind, id] = key.split('/');
+  await web.dropDistZip(kind, id); delete have[key]; gone++;
+}
+if (gone) await web.kv.set('plews:distmap', have);
 console.log(`Đã đẩy dữ liệu dự án lên web: ${Object.keys(bundle.skills).length} note, ${files.length} đề, ${summaries.length} điểm, ${Object.keys(digests).length} bản tóm tắt log, ${bundle.metrics.runs.length} lượt có số liệu chi phí (${Math.round(raw.length / 1024)} KB).`);
+console.log(`Gói cho đội: ${dist.harness.length} bản harness, ${dist.tools.length} nhóm tool, ${dist.works.length} lượt có bài làm; lần này gửi ${sent} tệp zip (${Math.round(sentBytes / 1024)} KB), bỏ ${gone} tệp cũ.`);
 }
 
 // 2. Accounts: make the missing ones; --reset <name> gives one person a new temporary password.

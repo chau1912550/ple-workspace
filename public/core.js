@@ -34,6 +34,7 @@ export const HARNESS_TODO = ['Đẩy lessons-<ngành> cùng note ngành được
 const ICON = {
   ban: '<path d="M3 10.5 12 4l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   kanban: '<rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="11" rx="1"/><rect x="17" y="4" width="4" height="14" rx="1"/>',
+  harness: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
   luot: '<path d="M4 6h16M4 12h10M4 18h7"/><circle cx="18" cy="16" r="3"/>',
   do: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
   'bang-diem': '<path d="M9 20V6h6v14M3 20v-8h6M15 15h6v5M2 20h20"/>',

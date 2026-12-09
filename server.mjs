@@ -366,7 +366,8 @@ function seed() {
   ] };
 }
 // Collections added by the redesign (docs/REDESIGN.md); older state files get them empty.
-const EXTRA = () => ({ tickets: [], verdicts: {}, tests: [], activity: [], harnessTodo: {}, versions: [], engChecks: {}, comments: [], proposals: [], kanban: [] });
+// tools: what members post on the Harness & Tool page; toolRunners: who runs each tool (the project's groups too).
+const EXTRA = () => ({ tickets: [], verdicts: {}, tests: [], activity: [], harnessTodo: {}, versions: [], engChecks: {}, comments: [], proposals: [], kanban: [], tools: [], toolRunners: {} });
 // The sample data is written only when there is no state file yet. A file that exists but cannot be read or parsed
 // is never replaced: the request fails with a clear message, and the team's data stays on disk to be restored.
 // Which stored version each loaded state came from: a save on the web swaps only that version (lib/backend.mjs).
@@ -460,6 +461,50 @@ function zipRead(buf, e) {
   if (e.method === 8) return inflateRawSync(data);
   throw new Error(`${e.name}: kiểu nén ${e.method} chưa hỗ trợ`);
 }
+// ---------- Harness & Tool page: tools members post ----------
+// A tool is always sent back as a download (never shown inline), so scripts and zips are fine here. Before it is kept
+// it is searched for what must not go on the web: key files, grader/ or artifacts/ folders, and text that looks like a
+// key or token. A message names the file and the kind of secret, never the value.
+const TOOL_EXT = new Set(['zip', 'py', 'sh', 'mjs', 'js', 'ps1', 'md', 'txt', 'json', 'yaml', 'yml', 'toml', 'ipynb']);
+const TOOL_TEXT = /\.(py|sh|mjs|js|ps1|md|txt|json|ya?ml|toml|cfg|ini|ipynb)$/i;
+const TOOL_BANNED = /(^|\/)(\.env[^/]*|[^/]*\.env|[^/]*credential[^/]*|[^/]*\.pem|[^/]*\.key|[^/]*\.p12)$|(^|\/)(grader|artifacts)(\/|$)/i;
+const TOOL_SECRET = [
+  ['khóa Google API', /AIza[0-9A-Za-z_-]{30,}/],
+  ['khóa Anthropic', /sk-ant-[A-Za-z0-9_-]{16,}/],
+  ['khóa kiểu OpenAI', /\bsk-[A-Za-z0-9]{32,}/],
+  ['token Google OAuth', /ya29\.[A-Za-z0-9_-]{20,}/],
+  ['khóa riêng (private key)', /-----BEGIN [A-Z ]*PRIVATE KEY/],
+  ['token GitHub', /\bgh[pousr]_[A-Za-z0-9]{30,}/],
+  ['token Slack', /\bxox[abpr]-[A-Za-z0-9-]{10,}/],
+  ['token ghi thẳng trong tệp', /\b(?:token|secret|password|passwd|api[_-]?key)\b\s*[:=]\s*["'][A-Za-z0-9_\-+/=.]{28,}["']/i],
+  ['mã tài khoản thanh toán', /\b[0-9A-F]{6}-[0-9A-F]{6}-[0-9A-F]{6}\b/],
+];
+function toolProblems(fileName, ext, data) {
+  const out = [];
+  const scan = (name, buf) => {
+    const text = buf.toString('utf8');
+    const hit = TOOL_SECRET.filter(([, rx]) => rx.test(text)).map(([n]) => n);
+    if (hit.length) out.push(`${name} có đoạn giống ${hit.join(', ')}: bỏ khóa ra khỏi tệp rồi tải lại`);
+  };
+  if (ext !== 'zip') { scan(fileName, data); return out; }
+  let entries;
+  try { entries = zipEntries(data); } catch (e) { return [`Không đọc được tệp zip: ${e.message}`]; }
+  if (!entries.some((e) => !e.name.endsWith('/'))) return ['Gói zip không có tệp nào'];
+  for (const e of entries) {
+    if (e.name.endsWith('/')) continue;
+    if (TOOL_BANNED.test(e.name)) { out.push(`Gói có ${e.name}: không đưa tệp khóa, grader/ hay artifacts/ lên. Bỏ ra rồi nén lại`); continue; }
+    if (e.size <= 1024 * 1024 && TOOL_TEXT.test(e.name)) { try { scan(e.name, zipRead(data, e)); } catch { /* an entry that cannot be read is not searched */ } }
+  }
+  return out;
+}
+const teamList = (v) => [...new Set((Array.isArray(v) ? v : []).filter((u) => USERS.includes(u)))];
+// A download: the bytes as they are, under a plain ASCII file name.
+function sendDownload(res, buf, name, type = 'application/octet-stream') {
+  const safe = String(name).replace(/[^\w.-]/g, '_').replace(/^\.+/, '').slice(0, 160) || 'tep';
+  res.writeHead(200, { 'content-type': type, 'content-disposition': `attachment; filename="${safe}"`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+  res.end(buf);
+}
+
 // The common run format ("ple-run/1", made by the member's agent from any harness's log): fill what the run pages need
 // and cap free text, so a package from Hermes reads like a run_digest.py digest.
 const FLAG_CLASSES = ['ky_su', 'ha_tang', 'cong_cu', 'code_agent', 'nhip', 'ket_thuc'];
@@ -899,7 +944,34 @@ export async function handle(req, res) {
       // The team's own runs with cost metrics (Bảng điểm): read-only project data, no state needed. Shape and limits are
       // set in lib/backend.mjs (runMetrics); no run-metrics.json yet answers an empty list.
       if (path === '/api/metrics') return send(res, 200, await BE.metrics());
+      // What the hackathon project packed for the team (Harness & Tool page): harness versions, tool groups, the work
+      // of each run. Read-only project data; shape and limits are set in lib/backend.mjs (distIndex).
+      if (path === '/api/dist') return send(res, 200, await BE.dist());
+      const dz = path.match(/^\/api\/dist\/(harness|tools|works)\/([\w.-]{3,120})$/);
+      if (dz) {
+        const row = (await BE.dist())[dz[1]].find((r) => r.id === dz[2]);
+        const zip = row ? await BE.distZip(dz[1], dz[2]) : null;
+        if (!zip) return send(res, 404, { error: 'Không có gói này' });
+        return sendDownload(res, zip, `${dz[1] === 'works' ? `${row.task}__${row.run}` : row.id}.zip`, 'application/zip');
+      }
+      // One run's work, to read on the page: the final message out of its zip, and the row with its file list.
+      const wk = path.match(/^\/api\/work\/([\w.-]{3,120})$/);
+      if (wk) {
+        const row = (await BE.dist()).works.find((r) => r.id === wk[1]);
+        const zip = row ? await BE.distZip('works', wk[1]) : null;
+        if (!zip) return send(res, 404, { error: 'Không có bài làm của lượt này' });
+        let final = '';
+        try { const e = zipEntries(zip).find((x) => x.name === 'final_message.md'); if (e) final = zipRead(zip, e).toString('utf8').slice(0, 120000); } catch { /* the download still works */ }
+        return send(res, 200, { work: row, final });
+      }
       const state = await load();
+      const tf = path.match(/^\/api\/tool-file\/([\w-]{3,40})$/);
+      if (tf) {
+        const t = state.tools.find((x) => x.id === tf[1]);
+        const buf = t ? await BE.getFile(t.id) : null;
+        if (!buf) return send(res, 404, { error: 'Không có tool này' });
+        return sendDownload(res, buf, t.fileName);
+      }
       if (path === '/api/state') {
         const notes = await listNotes(state);
         const all = await scores();
@@ -1136,6 +1208,56 @@ export async function handle(req, res) {
       // A save that loses a race runs the step again with a new id: drop the bytes this attempt stored.
       try { await save(state); } catch (e) { await BE.delFile(id).catch(() => {}); throw e; }
       return send(res, 200, { file: row });
+    }
+    // Harness & Tool page: a member posts a tool (one file or a zip) and says who runs it.
+    if (path === '/api/tool') {
+      if (!USERS.includes(b.by)) return send(res, 400, { error: 'Chọn người ở ô "Xem như" trước' });
+      const data = Buffer.from(String(b.data || ''), 'base64');
+      if (!data.length) return send(res, 400, { error: 'Chưa chọn tệp' });
+      if (data.length > MAX_UPLOAD) return send(res, 413, { error: 'Tệp quá 3 MB: bỏ bớt tệp lớn rồi nén lại' });
+      const fileName = String(b.fileName || '').replace(/\\/g, '/').split('/').pop().replace(/[^\p{L}\p{N}._ -]/gu, '_').slice(0, 120);
+      const ext = fileName.includes('.') ? fileName.split('.').pop().toLowerCase() : '';
+      if (!TOOL_EXT.has(ext)) return send(res, 400, { error: `Không nhận tệp .${ext || '?'}. Tool là tệp ${[...TOOL_EXT].map((x) => `.${x}`).join(', ')}` });
+      const name = str(b.name, 80).trim();
+      const purpose = str(b.purpose, 400).trim();
+      if (name.length < 3) return send(res, 400, { error: 'Đặt tên tool, ít nhất 3 ký tự' });
+      if (purpose.length < 10) return send(res, 400, { error: 'Viết một câu: tool này dùng để làm gì' });
+      const found = toolProblems(fileName, ext, data);
+      if (found.length) return send(res, 422, { error: found.slice(0, 3).join(' · '), problems: found.slice(0, 20) });
+      const id = `t${Date.now().toString(36)}${randomBytes(2).toString('hex')}`;
+      await BE.putFile(id, data);
+      const row = { id, name, purpose, cmd: str(b.cmd, 300).trim(), fileName, ext, size: data.length, by: b.by, at: new Date().toISOString() };
+      state.tools.unshift(row);
+      const runners = teamList(b.runners);
+      if (runners.length) state.toolRunners[id] = runners;
+      log(state, b.by, `đăng tool ${name}`, '#/harness?tab=tool');
+      // A save that loses a race runs the step again with a new id: drop the bytes this attempt stored.
+      try { await save(state); } catch (e) { await BE.delFile(id).catch(() => {}); throw e; }
+      return send(res, 200, { tool: row, runners });
+    }
+    // Who runs a tool: Châu for any tool; the person who posted it for their own.
+    if (path === '/api/tool-runners') {
+      const id = String(b.id || '');
+      const own = state.tools.find((x) => x.id === id);
+      const packed = own ? null : (await BE.dist()).tools.find((x) => x.id === id);
+      if (!own && !packed) return send(res, 404, { error: 'Không có tool này' });
+      if (b.by !== 'chau' && own?.by !== b.by) return send(res, 403, { error: own ? 'Chỉ người đăng tool hay Châu đổi được người chạy' : 'Chỉ Châu đổi được người chạy của tool trong gói của đội' });
+      const runners = teamList(b.runners);
+      state.toolRunners[id] = runners;
+      log(state, b.by, `giao ${own?.name || packed.name} cho ${runners.map((u) => NAME[u]).join(', ') || 'chưa ai'}`, '#/harness?tab=tool');
+      await save(state);
+      return send(res, 200, { id, runners });
+    }
+    if (path === '/api/tool-delete') {
+      const t = state.tools.find((x) => x.id === String(b.id || ''));
+      if (!t) return send(res, 404, { error: 'Không có tool này' });
+      if (b.by !== 'chau' && t.by !== b.by) return send(res, 403, { error: 'Chỉ người đăng tool hay Châu xóa được' });
+      state.tools = state.tools.filter((x) => x.id !== t.id);
+      delete state.toolRunners[t.id];
+      log(state, b.by, `xóa tool ${t.name}`, '#/harness?tab=tool');
+      await save(state);
+      await BE.delFile(t.id).catch(() => {});
+      return send(res, 200, { deleted: true });
     }
     if (path === '/api/file-meta') {
       const f = state.files.find((x) => x.id === b.id);

@@ -47,6 +47,21 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
 - Lượt của đội: dự án mẹ ghi `results/_compare/run-metrics.json` (`python tools/export_run_metrics.py`); bản ở máy đọc
   thẳng tệp đó, bản trực tuyến nhận qua `tools/sync-vercel.mjs` (khóa `metrics` trong gói) và `GET /api/metrics`.
 
+## Trang Harness & Tool (`#/harness`, thêm 2026-12-09)
+- Ba tab: **Tải harness** (gói harness Hermes của đội và cách dùng), **Tool và người chạy** (nhóm tool của dự án mẹ và
+  tool thành viên tự đăng, mỗi tool ghi ai chạy), **Kết quả đã chạy** (bài làm của từng lượt: lời đáp cuối và tệp nộp,
+  chia theo đường API Vertex hay gói Antigravity). Mã: `public/harness.js`; test: `tests/harness.test.mjs`.
+- Menu có ba nhóm: Việc của tôi, Chạy bài (trang này đứng đầu), Kiến thức.
+- Dữ liệu gói do dự án mẹ tạo: `python tools/pack_for_team.py` ghi `dist/index.json` và các tệp zip trong
+  `dist/harness|tools|works/`. Bản ở máy đọc thẳng `dist/`; bản trực tuyến nhận qua `tools/sync-vercel.mjs` (mục lục nằm
+  trong gói `plews:src`, mỗi zip một khóa `plews:dist:<loại>:<id>`, chỉ gửi zip đổi mã băm). Đọc: `GET /api/dist`,
+  `/api/dist/<loại>/<id>`, `/api/work/<id>`.
+- **Gói harness và bài làm chỉ nằm trong kho của web (sau đăng nhập), không bao giờ commit vào kho GitHub công khai**
+  (Rules C.5d, C.6a: không chia sẻ mã riêng ra ngoài đội). Không có output bộ chấm trong gói.
+- Tool thành viên đăng: `POST /api/tool` (tệp script hay .zip, tối đa 3 MB; server từ chối tệp có mẫu giống khóa, tệp
+  `.env`, thư mục `grader/` hay `artifacts/`), luôn trả về dạng tải xuống. Người chạy: `state.toolRunners`, Châu đổi được
+  mọi tool, người đăng đổi được tool của mình (`POST /api/tool-runners`).
+
 ## Bối cảnh: dự án mẹ
 - **Dự án mẹ:** `D:\Local\Projects\Active\hackathon` (đường dẫn trong `config.json`).
   - Đó là cuộc thi Kaggle "Agent Harness on Physical-Engineering's Last Exam" (PLE). Hạn nộp 05/01/2027.

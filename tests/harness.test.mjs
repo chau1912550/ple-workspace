@@ -1,0 +1,228 @@
+// Harness & Tool (#/harness): the packs the hackathon project makes for the team (lib/backend.mjs dist(), distZip();
+// GET /api/dist, /api/dist/<kind>/<id>, /api/work/<id>) and the tools members post with the people who run them
+// (POST /api/tool, /api/tool-runners, /api/tool-delete; GET /api/tool-file/<id>).
+// The backend tests use a temporary project; the server tests boot server.mjs on a temporary data folder.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtemp, mkdir, rm, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { deflateRawSync, crc32 } from 'node:zlib';
+import { fileBackend, distIndex, DIST_KINDS } from '../lib/backend.mjs';
+
+const ROOT = join(import.meta.dirname, '..');
+let port = 5290;
+
+// What tools/pack_for_team.py writes, plus things that must not get through.
+const SAMPLE = {
+  made: '2026-12-09 16:29',
+  harness: [{ id: 'hermes-harness-doi-ple__20261209-1629__3fc5c82f', made: '2026-12-09 16:29', hash: 'a'.repeat(64), sha256: 'b'.repeat(64), commit: '216d358', bytes: 833831,
+    raw_bytes: 1835004, files: 261, hard_paths: 31, parts: [{ name: 'skills', files: 49, what: 'Note kiến thức', extra: 'no' }], howto: '# Hướng dẫn', grader: 'must not pass' },
+  { id: '../../etc/passwd', bytes: 1 }, { id: 'ok', bytes: 1 }, null, 'text'],
+  tools: [{ id: 'tool-hermes', name: 'Hermes', what: 'Chạy Hermes', runners: ['phuong', 'chau', 'nguoi-la', 7], paid: 'yes', bytes: '12', sha256: 'c'.repeat(64),
+    files: [{ name: 'sync_hermes.sh', what: 'Sync', hard_path: true, body: 'no' }, null] }],
+  works: [{ id: 'wc4d000b16305', task: 'fire-test-validation-memo', run: 'run-09__20261209-1209__hermes-harness__gemini-4-neon', date: '2026-12-09 12:09', harness: 'hermes-harness',
+    model: 'gemini-4-neon', route: 'api', score: 0.639423, status: 'ok', measured: true, minutes: 68.8, usd: 10.52, usd_is_estimate: false, final_chars: 23834, bytes: 70000,
+    sha256: 'd'.repeat(64), files: [{ name: 'memo.docx', bytes: 66000 }], grader_notes: 'must not pass' },
+  { id: 'w0000000000aa', task: 'x'.repeat(500), route: 'somewhere', score: Number.NaN, minutes: '12', usd: 'free', measured: false }],
+};
+
+test('distIndex keeps known fields only, drops rows with a bad id, and never lets text stand for a number', () => {
+  const d = distIndex(SAMPLE);
+  assert.deepEqual(Object.keys(d).sort(), ['harness', 'made', 'tools', 'works']);
+  assert.equal(d.harness.length, 1, 'only the row with a valid id (at least 3 characters, no slash)');
+  assert.equal(d.harness[0].grader, undefined);
+  assert.equal(d.harness[0].hash, undefined);
+  assert.deepEqual(d.harness[0].parts, [{ name: 'skills', files: 49, what: 'Note kiến thức' }]);
+  assert.deepEqual(d.tools[0].runners, ['phuong', 'chau'], 'only people of the team');
+  assert.equal(d.tools[0].paid, false);
+  assert.equal(d.tools[0].bytes, null);
+  assert.deepEqual(d.tools[0].files, [{ name: 'sync_hermes.sh', what: 'Sync', hard_path: true }]);
+  assert.equal(d.works[0].grader_notes, undefined);
+  assert.equal(d.works[0].usd, 10.52);
+  const w = d.works[1];
+  assert.equal(w.task.length, 120);
+  assert.equal(w.route, 'cu');
+  assert.equal(w.score, null);
+  assert.equal(w.minutes, null);
+  assert.equal(w.usd, null);
+  assert.equal(w.measured, false);
+  for (const bad of [null, undefined, 'x', [], 7, { harness: 'no', tools: {}, works: 3 }]) {
+    assert.deepEqual(distIndex(bad), { made: null, harness: [], tools: [], works: [] });
+  }
+});
+
+test('the file backend reads dist/ of the project and never leaves the dist folders', async () => {
+  const project = await mkdtemp(join(tmpdir(), 'ple-ws-dist-'));
+  try {
+    const be = fileBackend({ project, data: join(project, 'data') });
+    assert.deepEqual(await be.dist(), { made: null, harness: [], tools: [], works: [] }, 'no dist/ yet');
+    await mkdir(join(project, 'dist', 'works'), { recursive: true });
+    await writeFile(join(project, 'dist', 'index.json'), `\uFEFF${JSON.stringify(SAMPLE)}`);
+    await writeFile(join(project, 'dist', 'works', 'wc4d000b16305.zip'), Buffer.from('zip bytes'));
+    await writeFile(join(project, 'secret.zip'), 'outside');
+    assert.equal((await be.dist()).works.length, 2);
+    assert.equal(String(await be.distZip('works', 'wc4d000b16305')), 'zip bytes');
+    assert.equal(await be.distZip('works', 'no-such-pack'), null);
+    assert.equal(await be.distZip('works', '../secret'), null);
+    assert.equal(await be.distZip('..', 'secret'), null);
+    assert.equal(await be.distZip('results', 'wc4d000b16305'), null);
+    assert.deepEqual(DIST_KINDS, ['harness', 'tools', 'works']);
+    await writeFile(join(project, 'dist', 'index.json'), '{ half written');
+    await assert.rejects(be.dist(), /dist\/index\.json/);
+  } finally { await rm(project, { recursive: true, force: true }); }
+});
+
+async function boot() {
+  const p = ++port; const dir = await mkdtemp(join(tmpdir(), 'ple-harness-'));
+  const child = spawn(process.execPath, ['server.mjs'], { cwd: ROOT, env: { ...process.env, PORT: String(p), PLE_DATA_DIR: dir }, stdio: ['ignore', 'pipe', 'pipe'] });
+  await new Promise((ok, no) => {
+    const t = setTimeout(() => no(new Error('server did not start')), 9000);
+    child.stdout.on('data', (d) => { if (String(d).includes(`:${p}`)) { clearTimeout(t); ok(); } });
+    child.on('exit', (c) => no(new Error(`server exited ${c}`)));
+  });
+  const req = async (path, body, by = 'chau') => {
+    const r = await fetch(`http://localhost:${p}${path}`, body !== undefined ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, by }) } : {});
+    const type = r.headers.get('content-type') || '';
+    const buf = Buffer.from(await r.arrayBuffer());
+    return { status: r.status, type, disp: r.headers.get('content-disposition') || '', buf, json: type.includes('json') ? JSON.parse(buf.toString('utf8') || 'null') : null };
+  };
+  return { req, stop: async () => { child.kill(); await new Promise((r) => setTimeout(r, 300)); await rm(dir, { recursive: true, force: true }).catch(() => {}); } };
+}
+function makeZip(files) {
+  const locals = []; const centrals = []; let off = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const raw = Buffer.from(text, 'utf8'); const data = deflateRawSync(raw); const nb = Buffer.from(name, 'utf8');
+    const lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(8, 8);
+    lh.writeUInt32LE(crc32(raw), 14); lh.writeUInt32LE(data.length, 18); lh.writeUInt32LE(raw.length, 22); lh.writeUInt16LE(nb.length, 26);
+    const ch = Buffer.alloc(46); ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6); ch.writeUInt16LE(8, 10);
+    ch.writeUInt32LE(crc32(raw), 16); ch.writeUInt32LE(data.length, 20); ch.writeUInt32LE(raw.length, 24); ch.writeUInt16LE(nb.length, 28); ch.writeUInt32LE(off, 42);
+    locals.push(lh, nb, data); centrals.push(ch, nb); off += 30 + nb.length + data.length;
+  }
+  const cd = Buffer.concat(centrals); const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(centrals.length / 2, 8); end.writeUInt16LE(centrals.length / 2, 10);
+  end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(off, 16);
+  return Buffer.concat([...locals, cd, end]).toString('base64');
+}
+const b64 = (text) => Buffer.from(text, 'utf8').toString('base64');
+const TOOL = { name: 'Kiểm lớp bản vẽ', purpose: 'Đếm lớp và khối trong một tệp DXF trước khi nộp.', cmd: 'python check_dxf.py <tệp>', runners: ['tuan', 'nguoi-la'] };
+
+test('the packs: the index, a download that matches it, and nothing for an unknown or crafted name', async () => {
+  const { req, stop } = await boot();
+  try {
+    const ix = await req('/api/dist');
+    assert.equal(ix.status, 200);
+    for (const k of DIST_KINDS) assert.ok(Array.isArray(ix.json[k]), k);
+    for (const k of DIST_KINDS) {
+      const row = ix.json[k][0];
+      if (!row) continue; // the project has not been packed on this machine
+      const z = await req(`/api/dist/${k}/${row.id}`);
+      assert.equal(z.status, 200, `${k}/${row.id}`);
+      assert.match(z.type, /application\/zip/);
+      assert.match(z.disp, /^attachment; filename="[\w.-]+\.zip"$/);
+      assert.equal(z.buf.length, row.bytes);
+      assert.equal(z.buf.readUInt32LE(0), 0x04034b50, 'a zip');
+    }
+    const w = ix.json.works.find((x) => x.final_chars > 0);
+    if (w) {
+      const one = await req(`/api/work/${w.id}`);
+      assert.equal(one.status, 200);
+      assert.equal(one.json.work.id, w.id);
+      assert.ok(one.json.final.length > 0);
+    }
+    assert.equal((await req('/api/dist/works/khong-co-goi-nay')).status, 404);
+    assert.equal((await req('/api/dist/results/abc')).status, 404);
+    assert.equal((await req('/api/dist/works/..%2F..%2Fconfig')).status, 404);
+    assert.equal((await req('/api/work/khong-co')).status, 404);
+  } finally { await stop(); }
+});
+
+test('a member posts a tool, it is listed with its runners and downloads as the same bytes', async () => {
+  const { req, stop } = await boot();
+  try {
+    const code = '#!/usr/bin/env python3\n"""Count layers in a DXF file."""\nprint("ok")\n';
+    const up = await req('/api/tool', { ...TOOL, fileName: 'C:\\may\\check_dxf.py', data: b64(code) }, 'tuan');
+    assert.equal(up.status, 200, JSON.stringify(up.json));
+    assert.equal(up.json.tool.fileName, 'check_dxf.py', 'the folder of the sender is dropped');
+    assert.deepEqual(up.json.runners, ['tuan'], 'only people of the team');
+    const st = (await req('/api/state')).json.state;
+    assert.equal(st.tools.length, 1);
+    assert.equal(st.tools[0].by, 'tuan');
+    assert.deepEqual(st.toolRunners[up.json.tool.id], ['tuan']);
+    assert.ok(st.activity[0].what.includes('đăng tool'));
+    const got = await req(`/api/tool-file/${up.json.tool.id}`);
+    assert.equal(got.status, 200);
+    assert.equal(got.buf.toString('utf8'), code);
+    assert.equal(got.disp, 'attachment; filename="check_dxf.py"');
+    assert.match(got.type, /application\/octet-stream/, 'a download, never shown as a page');
+    // who may change the runners and delete: the person who posted it, or Châu
+    assert.equal((await req('/api/tool-runners', { id: up.json.tool.id, runners: ['hung'] }, 'hung')).status, 403);
+    assert.equal((await req('/api/tool-runners', { id: up.json.tool.id, runners: ['tuan', 'hung', 'hung'] }, 'chau')).status, 200);
+    assert.deepEqual((await req('/api/state')).json.state.toolRunners[up.json.tool.id], ['tuan', 'hung']);
+    assert.equal((await req('/api/tool-runners', { id: 'khong-co', runners: [] }, 'chau')).status, 404);
+    assert.equal((await req('/api/tool-delete', { id: up.json.tool.id }, 'hung')).status, 403);
+    assert.equal((await req('/api/tool-delete', { id: up.json.tool.id }, 'tuan')).status, 200);
+    const after = (await req('/api/state')).json.state;
+    assert.equal(after.tools.length, 0);
+    assert.equal(after.toolRunners[up.json.tool.id], undefined);
+    assert.equal((await req(`/api/tool-file/${up.json.tool.id}`)).status, 404);
+  } finally { await stop(); }
+});
+
+test('only Châu assigns the tool groups that came with the pack', async () => {
+  const { req, stop } = await boot();
+  try {
+    const g = (await req('/api/dist')).json.tools[0];
+    if (!g) return; // the project has not been packed on this machine
+    assert.equal((await req('/api/tool-runners', { id: g.id, runners: ['hoc'] }, 'hoc')).status, 403);
+    assert.equal((await req('/api/tool-runners', { id: g.id, runners: ['hoc'] }, 'chau')).status, 200);
+    assert.deepEqual((await req('/api/state')).json.state.toolRunners[g.id], ['hoc']);
+    assert.equal((await req('/api/tool-delete', { id: g.id }, 'chau')).status, 404, 'a packed group is not a posted tool');
+  } finally { await stop(); }
+});
+
+test('a tool with a key, a key file, grader/ or a wrong type is refused, and the answer never repeats the secret', async () => {
+  const { req, stop } = await boot();
+  try {
+    const key = `AIza${'Q'.repeat(35)}`;
+    const leak = await req('/api/tool', { ...TOOL, fileName: 'run.py', data: b64(`KEY = "${key}"\n`) }, 'hoc');
+    assert.equal(leak.status, 422);
+    assert.match(leak.json.error, /khóa Google API/);
+    assert.ok(!JSON.stringify(leak.json).includes(key), 'the value is not echoed');
+    const token = await req('/api/tool', { ...TOOL, fileName: 'run.sh', data: b64(`api_key = "${'z9'.repeat(20)}"\n`) }, 'hoc');
+    assert.equal(token.status, 422);
+    const inZip = await req('/api/tool', { ...TOOL, fileName: 'goi.zip', data: makeZip({ 'tool/a.py': 'print(1)\n', 'tool/conf.json': `{"k": "sk-ant-${'a'.repeat(30)}"}` }) }, 'hoc');
+    assert.equal(inZip.status, 422);
+    assert.match(inZip.json.error, /conf\.json/);
+    for (const name of ['tool/.env', 'tool/local.env', 'tool/grader/out.json', 'artifacts/x.txt', 'tool/service-credentials.json']) {
+      const r = await req('/api/tool', { ...TOOL, fileName: 'goi.zip', data: makeZip({ 'tool/a.py': 'print(1)\n', [name]: 'x' }) }, 'hoc');
+      assert.equal(r.status, 422, name);
+    }
+    assert.equal((await req('/api/tool', { ...TOOL, fileName: 'trang.html', data: b64('<script>1</script>') }, 'hoc')).status, 400);
+    assert.equal((await req('/api/tool', { ...TOOL, fileName: 'a.exe', data: b64('MZ') }, 'hoc')).status, 400);
+    assert.equal((await req('/api/tool', { ...TOOL, fileName: 'a.py', data: '' }, 'hoc')).status, 400);
+    assert.equal((await req('/api/tool', { ...TOOL, name: 'ab', fileName: 'a.py', data: b64('print(1)') }, 'hoc')).status, 400);
+    assert.equal((await req('/api/tool', { ...TOOL, purpose: 'ngắn', fileName: 'a.py', data: b64('print(1)') }, 'hoc')).status, 400);
+    assert.equal((await req('/api/tool', { ...TOOL, fileName: 'hong.zip', data: b64('not a zip at all') }, 'hoc')).status, 422);
+    const ok = await req('/api/tool', { ...TOOL, fileName: 'goi.zip', data: makeZip({ 'tool/a.py': 'print(1)\n', 'tool/README.md': '# Tool\n' }) }, 'hoc');
+    assert.equal(ok.status, 200, JSON.stringify(ok.json));
+    assert.equal((await req('/api/state')).json.state.tools.length, 1, 'nothing refused was kept');
+  } finally { await stop(); }
+});
+
+test('the page is wired in: module served, nav entry, view, area colour', async () => {
+  const ws = await readFile(join(ROOT, 'public', 'ws.js'), 'utf8');
+  assert.match(ws, /\['harness', 'Harness & Tool'\]/);
+  assert.match(ws, /harness: \(\) => viewHarness\(query\)/);
+  assert.match(ws, /harness: 'steel'/);
+  assert.match(ws, /href: '#\/harness'/);
+  assert.match(await readFile(join(ROOT, 'public', 'base.css'), 'utf8'), /--steel:/);
+  assert.match(await readFile(join(ROOT, 'public', 'core.js'), 'utf8'), /\n {2}harness: '<path/);
+  const { req, stop } = await boot();
+  try {
+    const js = await req('/harness.js');
+    assert.equal(js.status, 200);
+    assert.match(js.type, /javascript/);
+  } finally { await stop(); }
+});

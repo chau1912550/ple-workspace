@@ -36,7 +36,7 @@ export function viewRuns(trace, query) {
   </div>`;
   if (tab === 'bai') {
     const groups = [...new Set(tasks.map((t) => t.disc))];
-    return h`<div class="ph"><div><h1 tabindex="-1">Lượt chạy</h1><p>${seesAll() ? 'Mọi bài dev, chia theo ngành và người phụ trách.' : `Bạn phụ trách ${tasks.length} bài ngành ${myTaskDiscs().map((d) => DISC[d]).join(', ')}.`} Mở một bài để lấy Bộ chạy bài: chạy trên máy của bạn bằng Hermes, đọc log, rồi tải gói lên đây.</p></div></div>
+    return h`<div class="ph"><div><h1 tabindex="-1">Lượt chạy</h1><p>${seesAll() ? 'Mọi bài dev, chia theo ngành và người phụ trách.' : `Bạn phụ trách ${tasks.length} bài ngành ${myTaskDiscs().map((d) => DISC[d]).join(', ')}.`} Mở một bài để lấy Bộ chạy bài: chạy trên máy của bạn bằng Hermes, đọc log, rồi tải gói lên đây. Harness của đội tải ở trang <a href="#/harness">Harness &amp; Tool</a>.</p></div></div>
     ${tabs}${assignment()}
     ${tasks.length ? groups.map((d) => { const list = tasks.filter((t) => t.disc === d); const ran = list.filter((t) => S.d.runs.some((r) => r.task === t.id)).length;
       return h`<h2 class="sec-h">${DISC[d]} · ${who(OWNER_OF[d])} · ${list.length} bài · ${ran} đã có lượt</h2><div class="kit-grid">${list.map(taskCard)}</div>`; })
@@ -50,7 +50,7 @@ export function viewRuns(trace, query) {
   const keep = (task) => { const t = taskOf(task); return mineTask(task) && (!f.disc || t?.disc === f.disc) && (!f.mine || myD.includes(t?.disc)); };
   const runs = S.d.runs.filter((r) => keep(r.task));
   const scores = S.d.scores.filter((r) => keep(r.task));
-  return h`<div class="ph"><div><h1 tabindex="-1">Lượt chạy</h1><p>Agent đã làm gì trong từng lượt: bước nào, mở note nào, sai ở đâu. Bấm một cờ lỗi để mở phiếu cho đúng người sửa.</p></div></div>
+  return h`<div class="ph"><div><h1 tabindex="-1">Lượt chạy</h1><p>Agent đã làm gì trong từng lượt: bước nào, mở note nào, sai ở đâu. Bấm một cờ lỗi để mở phiếu cho đúng người sửa. Bài làm của từng lượt (lời đáp cuối, tệp nộp): <a href="#/harness?tab=ket-qua">Harness &amp; Tool, tab Kết quả đã chạy</a>.</p></div></div>
   ${tabs}
   ${seesAll() ? h`<div class="row" style="margin-bottom:16px"><select data-chg="runs-disc" aria-label="Lọc theo ngành"><option value="">Mọi ngành</option>${['E', 'M', 'C', 'S'].map((k) => h`<option value="${k}" ${f.disc === k ? 'selected' : ''}>${DISC[k]}</option>`)}</select>
     ${myD.length ? h`<label class="row small"><input type="checkbox" data-chg="runs-mine" ${f.mine ? 'checked' : ''}> Bài ngành của tôi</label>` : ''}</div>` : ''}
