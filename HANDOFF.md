@@ -1178,3 +1178,14 @@ chưa commit.
    có trang báo cáo riêng, cần quyết đăng ở đâu.
 5. Commit `HANDOFF.md` này (đã commit cùng mục này); trước khi push vẫn chạy `node tools/leak-scan.mjs`.
 
+
+### Ghi thêm 2026-12-08 22:04: đăng prompt giao diện lên trang Tài liệu (Claude)
+- Châu: "push cái promt lên giao diện web ple đi" (prompt dựng trang So sánh API ↔ gói, `hackathon/dashboard/compare-ui-prompt.md`).
+- Thêm `tools/post-file.mjs`: đăng một tệp lên trang Tài liệu từ máy Châu, ghi thẳng vào kho (cùng bản ghi và dòng hoạt
+  động như `/api/file`, lưu kiểu so-rồi-đổi, chặn bản trùng cùng tên cùng người, cùng giới hạn 3 MB và đuôi tệp).
+  Chạy: `node --env-file=.env.vercel tools/post-file.mjs <tệp> --topic "..." --kind mau`; `--local` cho bản ở máy.
+- [KQ] 22:04 · chạy thử trên bản sao `.data/` ở thư mục tạm: đúng dạng bản ghi, chặn bản trùng (mã 2), byte khớp.
+- [KQ] 22:04 · đã đăng lên web: `prompt-giao-dien-so-sanh-api-goi.md`, id `fmxflt5rx08a9`, người đăng chau, loại "Mẫu", ngành
+  G, 13.066 byte. Đọc lại từ kho: bản ghi có, byte khớp, web nay có 1 tài liệu. Link:
+  https://ple-workspace.vercel.app/#/tai-lieu?f=fmxflt5rx08a9 (cần đăng nhập; Claude không đăng nhập thay).
+- Gói so sánh `.zip` (có nội dung bài dev) **chưa** đăng: trang Tài liệu không nhận `.zip`; chờ Châu quyết.
