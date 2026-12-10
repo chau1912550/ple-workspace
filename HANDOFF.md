@@ -1308,3 +1308,49 @@ trên hết đúng từ 18:07. Ghi tiếp ở dưới.
 - `main` trùng GitHub ở `f01383e`, cộng 1 commit ghi sổ này ở máy (chỉ có `HANDOFF.md`, chưa push).
 - Châu đăng nhập, mở `#/harness?tab=ket-qua`, bấm "Xem bài" một lượt.
 - Chi tiết: `hackathon/HANDOFF.md`, "Bàn giao (2026-12-09 18:09)".
+
+### Ghi thêm 2026-12-09 23:50: bố cục gọn kiểu SaaS và hỗ trợ người đọc (Claude Fable 5.2, từ phiên hackathon)
+- Mục tiêu: Châu bảo "xem thử giao diện như v có đúng bố cục thông minh chưa chứ giao diện gì tùm lum, thêm tính năng hỗ
+  trợ người đọc với người dùng", rồi "làm cho nó chuẩn saas". Châu không chọn phạm vi ("tiếp tục công việc đi"), nên làm
+  theo phạm vi Claude đề xuất: cả web, một nguyên tắc bố cục.
+- 23:28 · `public/glossary.js` (mới): 33 thuật ngữ, hàm tách thuật ngữ trong câu, không dùng DOM.
+- 23:31–23:40 · `public/reader.js` (mới), `index.html`, `ws.css`, `ws.js`: mục lục "Trên trang này", giải thích thuật
+  ngữ, bảng Trợ giúp (nút `?`, phím `?`), menu Hiển thị (nút `Aa`).
+- 23:33 · `runs.js`, `scoreboard.js`: việc trước, tham khảo sau. Tab "Các bài": danh sách bài lên đầu, thẻ "Phân công"
+  xuống cuối. Trang bộ chạy bài: số liệu và 4 bước lên đầu, bảng mẫu của ban tổ chức xuống cuối. Bảng điểm: "Lượt của
+  đội" → "Bảng công khai" → "Cách chấm". Nhãn `Hermes (mẫu hermes-opus)` đổi thành `Hermes`, kèm một câu nói rõ
+  `hermes-opus` chỉ là tên thư mục mẫu trong bộ kit, đội chạy bằng Gemini 4 Neon.
+- 23:38 · `base.css`: khối đầu trang gọn (một dòng "số · nhóm · số liệu", tiêu đề 30px).
+- 23:43 · `tests/reader.test.mjs` (mới, 8 bài kiểm). 23:47 · sửa 6 câu trong từ điển cho khớp
+  `hackathon/docs/rules-verified.md`. 23:49 · `CLAUDE.md` thêm mục "Hỗ trợ người đọc và bố cục trang".
+- [KQ] 23:48 · `node --test tests/*.mjs`: 60/60 đạt (52 cũ + 8 mới). `node --check` mọi tệp `.js`, `.mjs`: không lỗi.
+  Lệnh grep viền màu một bên trên `base.css`, `ws.css`: không in dòng nào.
+- [KQ] đo trên trang ở máy, màn 1360×900, vai Châu: khối đầu trang trước cao 214–262 px với tiêu đề 53 px; nay 85–165 px
+  (Bảng điểm 238 → 142 px), tiêu đề 30 px. 15 đường dẫn không tràn ngang. "Trên trang này" hiện ở Bàn của tôi (7 mục),
+  Harness (3), tab Tool (3), Lượt chạy (5), Bảng điểm (3). Mỗi trang có 2–16 thuật ngữ được giải thích.
+- [KQ] thử ở máy: nền sáng và nền tối (chữ trên nền gợi ý 14,94:1); màn 1720 px (cột mục lục bên phải, rộng 216 px) và
+  375 px (không tràn, nút mục lục 177×36); cỡ chữ "Rất lớn" giữ `main` không tràn và bảng "Xem bài" vẫn cuộn bên trong;
+  tắt rồi bật giải thích thuật ngữ (16 → 0 → 16); Ctrl+K tìm "pareto" mở đúng mục trong từ điển; console lần tải mới
+  không có lỗi, mọi tệp trả 200.
+- [KQ] đường lui cho trình duyệt cũ, thử bằng cách ép tắt tạm trong mã rồi trả lại: không có popover kiểu gợi ý thì mở
+  kiểu thường; không có định vị theo neo thì `reader.js` tự đặt vị trí theo nút; không có `interestfor` thì bấm vẫn mở.
+- [KQ] `.data/state.json` trước và sau khi thử: SHA-256 bắt đầu `c50805163eefeca7`, không đổi.
+- [VĐ] 23:3x · thêm `reader.js`, `glossary.js` vào `public/` thì trang trả 404 cho hai tệp: `server.mjs` lập danh sách tệp
+  tĩnh một lần lúc khởi động. Khởi động lại máy chủ ở máy là hết (đã ghi vào `CLAUDE.md` và L69 của dự án mẹ).
+- [VĐ] 23:44 · bài kiểm "popover đóng thì phải ẩn" báo sai vì bắt cả luật `.term-pop b` (phần tử con). Sửa bài kiểm: chỉ
+  xét luật mà chính popover là đối tượng.
+- [VĐ] 23:46 · sáu câu trong từ điển nói về luật thi viết chưa sát: sửa theo `rules-verified.md` (giải trao cho 3 hệ
+  thống có điểm trung bình vòng 2 cao nhất nằm trên đường Pareto; container chỉ gọi được model đã khai báo; lượt hết hạn
+  mức là quy ước của đội khi so điểm). Câu "mỗi model chạy ở mức suy luận cao nhất" kiểm lại trên trang bảng xếp hạng
+  ple-bench lúc 23:46 và đã thêm vào `rules-verified.md`.
+- [QĐ] Claude, Châu đổi được: (1) cỡ chữ đổi bằng `zoom` trên vùng nội dung, không viết lại 175 chỗ cỡ chữ px sang rem;
+  (2) không polyfill, không CDN; (3) "vòng", "bước", "trần" chỉ nằm trong từ điển vì có nghĩa thường ngày khác trên web;
+  (4) mục lục chỉ hiện khi trang dài hơn 1,5 màn và có từ 3 mục (trang dài hơn 3 màn thì 2 mục).
+- Chưa kiểm: Firefox và Safari thật (chỉ thử nhánh đường lui trong Chromium); đọc bằng trình đọc màn hình.
+
+### Bàn giao 2026-12-09 23:50 (từ phiên hackathon, Claude Fable 5.2)
+- Mã mới nằm ở commit ở máy của phần này, **chưa push**: bản trực tuyến vẫn là giao diện cũ cho tới khi Châu cho push.
+  `main` đi trước GitHub 2 commit: `204e52c` (ghi sổ 18:09) và commit của phần này.
+- Bước tiếp: Châu xem trang ở máy (cấu hình `ple-workspace`, cổng 5182); đồng ý thì nói push. Trước khi push chạy
+  `node tools/leak-scan.mjs`; push xong so SHA-256 các tệp `public/` với bản trực tuyến.
+- Chi tiết: `hackathon/HANDOFF.md`, "Bàn giao (2026-12-09 23:50)".

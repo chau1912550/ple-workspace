@@ -11,6 +11,7 @@ import { viewProposals, newProposalDialog } from "./proposals.js";
 import { viewKanban, newKanbanDialog } from "./kanban.js";
 import { viewScoreboard, scoreboardFacts } from "./scoreboard.js";
 import { viewHarness, harnessFacts } from "./harness.js";
+import { enhancePage, openHelp, helpEntries } from "./reader.js";
 
 // ---------- zip, read in the browser without a library ----------
 async function readZip(file) {
@@ -667,9 +668,9 @@ function decorateHead() {
   ph.classList.add('hero');
   const c = counts();
   const facts = (HERO_FACTS[active]?.(c) || []).map(([n, l, href]) => (href ? h`<a class="fact" href="${href}"><b>${n}</b> ${l}</a>` : h`<span class="fact"><b>${n}</b> ${l}</span>`));
-  text.insertAdjacentHTML('afterbegin', h`<p class="eyebrow"><span class="no">${pageNo(active)}</span>${pg.grp}</p>`.s);
-  // Where data is written is said once, in the status bar; the hero keeps only this page's numbers.
-  text.insertAdjacentHTML('beforeend', h`<div class="facts">${facts}</div>`.s);
+  // One line above the title: where the page sits, then this page's numbers. Where data is written is said once, in the
+  // status bar.
+  text.insertAdjacentHTML('afterbegin', h`<p class="eyebrow"><span class="no">${pageNo(active)}</span>${pg.grp}${facts.length ? h`<span class="facts">${facts}</span>` : ''}</p>`.s);
   ph.insertAdjacentHTML('beforeend', h`<div class="hero-art" aria-hidden="true">${raw(icon(active))}</div>`.s);
 }
 function mapLegacyThu(query) {
@@ -691,6 +692,7 @@ function render() {
   const paint = () => {
     $('#main').innerHTML = view().s;
     decorateHead();
+    enhancePage(); // reader support, the same on every page: term hints and "Trên trang này"
     S.route = hash.split('?')[0].split('/').slice(0, 2).join('/');
     const drop = $('#drop');
     if (drop) {
@@ -815,6 +817,7 @@ function cmdEntries() {
     { grp: 'Thao tác nhanh', title: '+ Viết bài học mới', sub: 'Ghi quy tắc rút ra từ lỗi agent', href: '#/bai-hoc/moi' },
     { grp: 'Thao tác nhanh', title: '+ Mở phiếu lỗi mới', sub: 'Ghi lỗi và giao đúng người phụ trách', run: () => newTicketDialog({ owner: S.as }) },
     { grp: 'Thao tác nhanh', title: 'Đổi nền sáng / tối', sub: 'Bấm lần nữa để trở về theo máy', run: () => cycleTheme() },
+    { grp: 'Thao tác nhanh', title: 'Trợ giúp: bắt đầu từ đâu', sub: 'Việc đầu tiên của bạn, từ điển, phím tắt (phím ?)', run: () => openHelp() },
     { grp: 'Trang', title: 'Bàn của tôi', sub: 'Tổng quan KPI và việc mở', href: '#/ban' },
     { grp: 'Trang', title: 'Bảng việc (Kanban)', sub: 'Kéo thả theo dõi việc 5 thành viên', href: '#/kanban' },
     { grp: 'Trang', title: 'Lượt chạy', sub: 'Log tóm tắt, cờ lỗi, đối chiếu kỹ sư', href: '#/luot' },
@@ -835,6 +838,7 @@ function cmdEntries() {
   for (const l of (d.state.lessons || [])) out.push({ grp: 'Bài học', title: `${l.id} · ${lessonTitle(l)}`, sub: `${DISC[l.disc]} · ${who(l.by)}`, href: `#/bai-hoc/${l.id}` });
   for (const n of (d.notes || [])) out.push({ grp: 'Skill note', title: `${n.name}.md`, sub: `${DISC[n.disc]} · ${n.words}/${n.limit} chữ`, href: `#/skill/${n.name}` });
   for (const tk of (d.tasks || [])) out.push({ grp: 'Bài dev', title: tk.id, sub: `${DISC[tk.disc] || tk.disc} · ${tk.grading}`, href: `#/agent?tab=bai&task=${tk.id}` });
+  out.push(...helpEntries());
   return out;
 }
 // Search ignores Vietnamese marks and case: "bai hoc" finds "Bài học", "dong" finds "đóng".

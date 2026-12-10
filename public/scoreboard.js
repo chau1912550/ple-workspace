@@ -155,7 +155,7 @@ function sameCostAsOverall(lb, v) {
   return rows.length > 0 && rows.every((r) => { const o = all.find((x) => x.model === r.model); return !!o && Object.entries(r.cells).every(([k, c]) => c?.cost === o.cells[k]?.cost && c?.min === o.cells[k]?.min); });
 }
 
-// ---------- the three sections ----------
+// ---------- the three sections (shown in the order: team runs, public board, how scoring works) ----------
 function howCard() {
   return h`<section class="card stack"><dl class="bd-facts">
     <div><dt>Bộ bài</dt><dd><b>85 bài</b>: 29 bài dev công khai và 56 bài ẩn, thuộc 4 ngành (Kết cấu, Xây dựng, Điện, Cơ khí). Mỗi bài chạy trong container riêng, không có mạng, tối đa 6 giờ.</dd></div>
@@ -252,12 +252,12 @@ export function viewScoreboard() {
   const lb = leaderboard();
   // The one primary action copies the Neon table; while there is no leaderboard it is locked and says why.
   const locked = lb.data ? '' : lb.error ? 'Chưa tải được bảng công khai: bấm Thử lại ở mục Bảng công khai' : 'Chờ tải xong bảng công khai';
-  return h`<div class="ph"><div><h1 tabindex="-1">Bảng điểm</h1><p>Ban tổ chức chấm thế nào, bảng công khai của ple-bench, và từng lượt của đội kèm chi phí: xem ở một chỗ.</p></div>
+  return h`<div class="ph"><div><h1 tabindex="-1">Bảng điểm</h1><p>Từng lượt của đội kèm chi phí, bảng công khai của ple-bench, và cách ban tổ chức chấm: xem ở một chỗ.</p></div>
     <button class="btn primary" data-act="bd-copy" ${locked ? raw('disabled') : ''} title="${locked}">Chép bảng Neon theo harness</button></div>
   <div class="bd">
-    <h2 class="sec-h">Cách chấm</h2>${howCard()}
-    <h2 class="sec-h">Bảng công khai</h2>${boardSection()}
     <h2 class="sec-h">Lượt của đội</h2>${teamSection()}
+    <h2 class="sec-h">Bảng công khai</h2>${boardSection()}
+    <h2 class="sec-h">Cách chấm</h2>${howCard()}
   </div>`;
 }
 

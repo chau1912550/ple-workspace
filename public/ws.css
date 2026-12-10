@@ -573,7 +573,7 @@ kbd {
 .tbl.docs th, .tbl.docs td:not(:first-child) { white-space: nowrap; }
 
 /* ---------- Lượt chạy: assignment, Hermes benchmark, log next to its translation ---------- */
-.assign { margin-bottom: var(--s4); display: grid; gap: var(--s3); }
+.assign { margin-top: var(--s6); display: grid; gap: var(--s3); }
 .assign-rows { display: grid; gap: 6px; }
 .assign-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--s3); align-items: center; padding: 8px 10px; border-radius: var(--r-sm); }
 .assign-row:has(.av + .av) { grid-template-columns: auto auto minmax(0, 1fr) auto; }
@@ -734,3 +734,105 @@ a.chip.hz-f[aria-current="true"] { background: var(--ink); border-color: var(--i
 .hz-pick legend { padding: 0 4px; font-size: 13px; font-weight: 500; }
 .hz-pick .hz-opt, .form label.hz-opt { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; cursor: pointer; }
 @media (max-width: 860px) { .hz-chips { justify-content: flex-start; grid-column: 1 / -1; } .hz-sha { margin-left: 0; } .hz-filter select { margin-left: 0; width: 100%; } }
+
+/* ---------- reader support (reader.js): text size and width, "Trên trang này", term hints, Help ---------- */
+/* Text size: the Aa menu scales the reading surfaces (the page, the work viewer), not the frame around them. */
+html[data-size="s"] { --rz: .9; } html[data-size="l"] { --rz: 1.12; } html[data-size="xl"] { --rz: 1.25; }
+main, .wv-pane { zoom: var(--rz, 1); }
+html[data-width="narrow"] main { max-width: 1000px; }
+/* A heading that takes the focus after a jump (new page, a section of "Trên trang này") shows no ring: it is not a control. */
+h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
+#main h2 { scroll-margin-top: calc(var(--top) + var(--s4)); }
+.icon-btn.txt { font: 750 13px/1 var(--font); letter-spacing: -0.01em; }
+
+/* Popovers of the reader tools. No display rule here: a closed popover must stay display: none. */
+.pop {
+  max-width: min(340px, calc(100vw - 16px)); padding: var(--s3) var(--s4); border: 1px solid var(--edge-strong); border-radius: var(--r-md);
+  background: var(--surface); color: var(--ink); box-shadow: var(--shadow-lg);
+  font: 400 13.5px/1.5 var(--font); letter-spacing: 0; text-align: left; white-space: normal;
+}
+/* Next to its trigger where the browser has anchor positioning (the trigger is the implicit anchor); elsewhere reader.js
+   sets top and left. inset and margin are only reset inside each branch, so a popover is never stranded at 0,0. */
+@supports (position-area: block-end) {
+  .pop { inset: auto; margin: 6px 0; }
+  .term-pop { position-area: block-end span-inline-end; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; }
+  .view-pop { position-area: block-end span-inline-start; position-try-fallbacks: flip-block; }
+  .toc-pop { position-area: block-start span-inline-start; position-try-fallbacks: flip-block; }
+}
+@supports not (position-area: block-end) { .pop { position: fixed; inset: auto; margin: 0; } }
+.pop-h, .toc-h { margin: 0 0 var(--s2); font-size: 12px; font-weight: 700; color: var(--ink-3); }
+.pop-note { margin-top: var(--s3); font-size: 12px; color: var(--ink-3); }
+
+/* A term the page explains: dotted underline, same text colour. The hint opens on hover, focus or a click. */
+.term {
+  margin: 0; padding: 0; border: 0; border-radius: 3px; background: none; font: inherit; letter-spacing: inherit; color: inherit; cursor: help;
+  text-decoration: underline dotted color-mix(in oklab, currentColor 45%, transparent); text-decoration-thickness: 1.5px; text-underline-offset: 3px;
+}
+.term:hover, .term[aria-expanded="true"] { text-decoration-style: solid; text-decoration-color: currentColor; }
+.term-pop b { display: block; margin-bottom: 2px; font-weight: 750; }
+
+/* Display menu */
+.view-pop { width: 296px; }
+.view-g { display: grid; gap: 6px; margin-top: var(--s3); }
+.view-l { font-size: 12.5px; font-weight: 650; color: var(--ink-2); }
+.view-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; }
+.view-seg button {
+  min-height: 34px; padding: 0 6px; border: 1px solid var(--edge); border-radius: var(--r-sm); background: var(--surface); color: var(--ink-2);
+  font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap;
+}
+.view-seg button:hover { border-color: var(--edge-strong); color: var(--ink); }
+.view-seg button[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--paper); font-weight: 650; }
+
+/* "Trên trang này": a rail in the third column of the shell from 1600px, a button with a list below that. */
+.toc-rail {
+  grid-column: 3; grid-row: 2; align-self: start; position: sticky; top: calc(var(--top) + var(--s5)); width: 216px;
+  max-height: calc(100dvh - var(--top) - var(--statusbar) - var(--s7)); overflow: auto; scrollbar-width: thin;
+  margin: var(--s6) var(--s5) 0 0; padding-left: var(--s4); border-left: 1px solid var(--edge);
+}
+.toc-rail[hidden], .toc-pill[hidden] { display: none; }
+.toc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+.toc-item, .toc-top {
+  display: block; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: none; color: var(--ink-2);
+  font: inherit; font-size: 13px; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.toc-item:hover, .toc-top:hover { background: var(--hover); color: var(--ink); }
+.toc-item[aria-current="true"] { background: var(--hover); color: var(--ink); font-weight: 700; }
+.toc-top { margin-top: var(--s2); font-size: 12.5px; color: var(--ink-3); }
+.toc-pop { width: 280px; max-height: min(420px, calc(100dvh - 120px)); overflow: auto; }
+.toc-pill {
+  position: fixed; right: var(--s4); bottom: calc(var(--statusbar) + var(--s3)); z-index: 18;
+  display: inline-flex; align-items: center; gap: 8px; max-width: min(320px, calc(100vw - 32px)); min-height: 36px; padding: 0 12px;
+  border: 1px solid var(--edge-strong); border-radius: var(--r-sm); background: var(--surface); color: var(--ink);
+  box-shadow: var(--shadow-md); font: 650 13px/1 var(--font); cursor: pointer;
+}
+.toc-pill:hover { border-color: var(--ink-3); }
+.toc-pill .ico { width: 15px; height: 15px; flex: none; color: var(--ink-3); }
+.toc-pill .toc-cur { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toc-pill .toc-n { flex: none; font-weight: 500; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+@media (min-width: 1600px) { .toc-pill { display: none; } }
+@media (max-width: 1599px) {
+  .toc-rail { display: none; }
+  /* The toast shares the corner with the button: it moves up while the button is there. */
+  body:has(.toc-pill:not([hidden])) .toast { bottom: calc(var(--statusbar) + 60px); }
+}
+@media (max-width: 860px) {
+  #main h2 { scroll-margin-top: var(--s4); }
+  .toc-pill { right: var(--s3); bottom: var(--s3); }
+  body:has(.toc-pill:not([hidden])) .toast { bottom: 60px; }
+}
+
+/* Help dialog. One height for the three tabs, so the dialog does not jump while the dictionary is filtered. */
+.dlg:has([data-help]) .db { min-height: min(540px, calc(100dvh - 200px)); align-content: start; }
+.help-first { padding: var(--s3) var(--s4); border-radius: var(--r-sm); background: var(--surface-2); }
+.help-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.help-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s4); align-items: center; padding: 9px 12px; border-radius: var(--r-sm); color: inherit; text-decoration: none; }
+.help-row:hover { background: var(--hover); }
+.help-row > span:first-child { display: grid; gap: 1px; min-width: 0; }
+.help-row b { font-weight: 700; }
+.help-go { font-size: 13px; font-weight: 650; color: var(--accent); white-space: nowrap; }
+.dict { margin: 0; }
+.dict > div { padding: 10px 0; border-bottom: 1px solid var(--edge); }
+.dict > div:last-child { border-bottom: 0; }
+.dict dt { font-weight: 750; }
+.dict dd { margin: 2px 0 0; color: var(--ink-2); }
+@media (max-width: 560px) { .help-row { grid-template-columns: minmax(0, 1fr); gap: 2px; } }

@@ -4,7 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <script>try { document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem('ws.theme') || 'light dark'; } catch (e) {}</script>
+  <script>try { document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem('ws.theme') || 'light dark'; } catch (e) {}
+    // Text size, page width and term hints chosen in the Aa menu (reader.js), set before the first paint.
+    try { var v = JSON.parse(localStorage.getItem('ws.view') || '{}') || {}; ['size', 'width', 'terms'].forEach(function (k) { if (/^[a-z]{1,8}$/.test(v[k] || '')) document.documentElement.dataset[k] = v[k]; }); } catch (e) {}</script>
   <meta name="robots" content="noindex, nofollow">
   <title>Bản mẫu · Workspace kiến thức ngành · Đội PLE</title>
   <link rel="stylesheet" href="/base.css">
@@ -29,6 +31,8 @@
     <nav class="crumb" id="crumb" aria-label="Đường dẫn"></nav>
     <span class="spacer"></span>
     <span class="pill-status" title="Máy chủ chạy ở máy này; chỉ ghi vào .data/">Local</span>
+    <button id="help-btn" class="icon-btn txt" type="button" title="Trợ giúp: bắt đầu từ đâu, từ điển, phím tắt (phím ?)" aria-label="Trợ giúp">?</button>
+    <button id="view-btn" class="icon-btn txt" type="button" popovertarget="view-pop" title="Hiển thị: cỡ chữ, bề rộng trang, giải thích thuật ngữ" aria-label="Hiển thị: cỡ chữ, bề rộng trang, giải thích thuật ngữ">Aa</button>
     <button id="theme-btn" class="icon-btn" type="button" title="Đổi nền sáng / tối" aria-label="Đổi nền sáng / tối"></button>
     <!-- A native select, opted into the customizable picker (appearance: base-select) where the browser has it; elsewhere
          the OS list shows the plain text ("Châu. Điện, người duyệt"). The avatar letter comes from CSS, so it is not
@@ -47,6 +51,11 @@
     <button id="acct" class="acct" type="button" hidden aria-haspopup="dialog" title="Tài khoản: đổi mật khẩu, đăng xuất"></button>
   </header>
   <main id="main" tabindex="-1"><p class="muted">Đang tải…</p></main>
+  <!-- "Trên trang này" (reader.js): a rail beside the content on a wide screen, a button with a list on a narrower one. -->
+  <nav id="toc-rail" class="toc-rail" aria-label="Trên trang này" hidden></nav>
+  <button id="toc-pill" class="toc-pill" type="button" popovertarget="toc-pop" hidden></button>
+  <div id="toc-pop" class="pop toc-pop" popover aria-label="Trên trang này"></div>
+  <div id="view-pop" class="pop view-pop" popover aria-label="Hiển thị"></div>
   <footer class="statusbar" id="statusbar" aria-label="Trạng thái"></footer>
   <dialog id="dlg" class="dlg" closedby="any" aria-labelledby="dlg-title"></dialog>
   <dialog id="cmd-dlg" class="dlg cmd-dlg" closedby="any" aria-label="Tìm nhanh toàn cục"></dialog>

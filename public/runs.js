@@ -37,10 +37,11 @@ export function viewRuns(trace, query) {
   if (tab === 'bai') {
     const groups = [...new Set(tasks.map((t) => t.disc))];
     return h`<div class="ph"><div><h1 tabindex="-1">Lượt chạy</h1><p>${seesAll() ? 'Mọi bài dev, chia theo ngành và người phụ trách.' : `Bạn phụ trách ${tasks.length} bài ngành ${myTaskDiscs().map((d) => DISC[d]).join(', ')}.`} Mở một bài để lấy Bộ chạy bài: chạy trên máy của bạn bằng Hermes, đọc log, rồi tải gói lên đây. Harness của đội tải ở trang <a href="#/harness">Harness &amp; Tool</a>.</p></div></div>
-    ${tabs}${assignment()}
+    ${tabs}
     ${tasks.length ? groups.map((d) => { const list = tasks.filter((t) => t.disc === d); const ran = list.filter((t) => S.d.runs.some((r) => r.task === t.id)).length;
       return h`<h2 class="sec-h">${DISC[d]} · ${who(OWNER_OF[d])} · ${list.length} bài · ${ran} đã có lượt</h2><div class="kit-grid">${list.map(taskCard)}</div>`; })
-      : h`<p class="empty">Bạn chưa phụ trách ngành nào. Hỏi Châu để được giao bài.</p>`}`;
+      : h`<p class="empty">Bạn chưa phụ trách ngành nào. Hỏi Châu để được giao bài.</p>`}
+    ${assignment()}`;
   }
   if (tab === 'so-sanh') {
     return h`<div class="ph"><div><h1 tabindex="-1">Lượt chạy</h1><p>Đối chiếu điểm giữa hai mốc trên cả ${S.d.tasks.length} bài dev để biết bản sửa giúp tăng hay tụt điểm.</p></div>
@@ -121,7 +122,7 @@ const expectLine = (e) => (e.n ? `token khoảng ${fmtN(e.tokens)}, bước kho�
 // Public leaderboard ple-bench.com, Gemini 4 Neon on two generic harnesses (docs/harness-compare-hermes.md of the parent
 // project, checked 2026-12-07; 29 dev tasks, mean of 3 runs, judge Claude Opus 5.5). The team runs Hermes (Châu, 2026-12-08).
 const BENCH = {
-  hermes: { name: 'Hermes (mẫu hermes-opus)', dev: 0.599, min: 61, usd: 13.01, hid: 0.525, disc: { S: 0.350, C: 0.626, E: 0.703, M: 0.573 } },
+  hermes: { name: 'Hermes', dev: 0.599, min: 61, usd: 13.01, hid: 0.525, disc: { S: 0.350, C: 0.626, E: 0.703, M: 0.573 } },
   agy: { name: 'agy (mẫu của Google)', dev: 0.591, min: 44, usd: 8.84, hid: 0.507, disc: { S: 0.350, C: 0.642, E: 0.679, M: 0.550 } },
 };
 const dec = (n, d = 3) => (typeof n === 'number' ? n.toFixed(d).replace('.', ',') : '—');
@@ -131,7 +132,7 @@ function benchCard(t) {
     <p>Theo bảng công khai ple-bench (29 bài dev, trung bình 3 lượt, giám khảo Claude Opus 5.5, kiểm 07/12/2026), Neon trên Hermes có điểm cao nhất, với chi phí ở mức hợp lý.</p>
     <div style="overflow-x:auto"><table class="tbl"><tr><th>Harness, model Gemini 4 Neon</th><th class="num">Điểm dev</th><th class="num">Ngành ${DISC[t.disc]}</th><th class="num">Phút mỗi bài</th><th class="num">USD mỗi bài</th><th class="num">Điểm bộ ẩn</th></tr>
       ${['hermes', 'agy'].map((k) => { const b = BENCH[k]; return h`<tr class="${k === 'hermes' ? 'pick' : ''}"><td>${k === 'hermes' ? h`<b>${b.name}</b> · đội dùng` : b.name}</td><td class="num">${dec(b.dev)}</td><td class="num">${dec(b.disc[t.disc])}</td><td class="num">${b.min}</td><td class="num">${dec(b.usd, 2)}</td><td class="num">${dec(b.hid)}</td></tr>`; })}</table></div>
-    <p class="small muted">Hermes gọi model qua khóa API trả tiền (Gemini hay Vertex), không chạy trên gói Antigravity: mỗi lượt một bài dev khoảng 13 USD. Harness của đội (hermes-harness) vá Hermes để gọi Neon ở mức suy luận XHIGH qua đường Gemini gốc; mẫu Hermes gốc chỉ tới mức high. Bảng điểm đầy đủ: trang Bảng điểm.</p>
+    <p class="small muted">Hermes gọi model qua khóa API trả tiền (Gemini hay Vertex), không chạy trên gói Antigravity: mỗi lượt một bài dev khoảng 13 USD. Harness của đội (hermes-harness) vá Hermes để gọi Neon ở mức suy luận XHIGH qua đường Gemini gốc; mẫu Hermes gốc chỉ tới mức high. Trong bộ kit, mẫu Hermes nằm ở thư mục tên <span class="mono">hermes-opus</span>: đó chỉ là tên thư mục, đội chạy nó bằng model Gemini 4 Neon. Bảng điểm đầy đủ: <a href="#/bang-diem">trang Bảng điểm</a>.</p>
   </section>`;
 }
 const FOLDER = { E: 'dien', M: 'co-khi', C: 'xay-dung', S: 'ket-cau' };
@@ -244,7 +245,6 @@ function runKit(taskId) {
   const step = (n, title, text, acts) => h`<li class="kit-step"><span class="kit-no">${n}</span><div class="stack" style="gap:6px"><h3>${title}</h3><p class="small muted">${text}</p><div class="row">${acts}</div></div></li>`;
   return h`<div class="ph"><div><h1 tabindex="-1" class="mono">${t.id}</h1><p>Bộ chạy bài: ${owner === S.as ? 'bạn' : who(owner)} phụ trách bài này. Chạy trên máy của bạn theo 4 bước; tải gói lên là web đọc ngay.</p></div><a class="btn" href="#/luot">← Bài của tôi</a></div>
   <div class="kit">
-    ${benchCard(t)}
     <section class="card kit-facts">
       <dl class="kv"><dt>Ngành</dt><dd>${DISC[t.disc]}</dd>
         <dt>Phụ trách</dt><dd class="row" style="gap:6px">${avatar(owner)}${who(owner)}</dd>
@@ -271,6 +271,7 @@ function runKit(taskId) {
       ${runs.length ? h`<div class="runs">${runs.map((r) => h`<div class="kit-run">${runCard(r)}${r.uploaded ? h`<div class="row small muted" style="padding:4px 4px 0">Tải lên bởi ${who(r.uploaded.by)} · ${when(r.uploaded.at)} · <a href="/api/run-zip/${r.trace}" download>Tải gói (.zip)</a>${r.uploaded.by === S.as || S.as === 'chau' ? h` · <button class="quiet-act danger" data-act="run-up-del" data-trace="${r.trace}">Xóa lượt tải lên</button>` : ''}</div>` : ''}</div>`)}</div>`
         : h`<p class="empty">Chưa có lượt nào. Làm theo 4 bước trên rồi tải gói lên ở bước 4.</p>`}
     </section>
+    ${benchCard(t)}
   </div>`;
 }
 actions['kit-prompt'] = (t) => {

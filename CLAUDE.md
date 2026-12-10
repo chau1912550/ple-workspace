@@ -69,6 +69,26 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   mở một cấp); trang tự dựng HTML và escape mọi giá trị. PDF mở ở thẻ mới qua `/api/work/<id>/pdf/<n>`; bản vẽ CAD thì
   tải về. Đọc zip dùng chung ở `lib/zip.mjs`. Test: `tests/workview.test.mjs`.
 
+## Hỗ trợ người đọc và bố cục trang (thêm 2026-12-09)
+- Mã: `public/reader.js` (chạy sau mỗi lần vẽ trang, qua `enhancePage()` trong `ws.js`) và `public/glossary.js` (từ
+  điển, không dùng DOM nên test nhập thẳng). Test: `tests/reader.test.mjs`.
+- **Đầu trang gọn:** một dòng "số · nhóm · số liệu", tiêu đề 30px, một câu mô tả. Không đưa lại khối đầu trang cao.
+- **Thứ tự trong trang: việc trước, tham khảo sau.** Danh sách hay bảng người dùng đến để làm đứng đầu; phần giải thích,
+  phân công, bảng mẫu của ban tổ chức đứng cuối.
+- **"Trên trang này":** tự dựng từ các `h2` đang hiện của trang (trang dài hơn 1,5 màn và có từ 3 mục; trang dài hơn 3
+  màn thì 2 mục là đủ). Màn từ 1600px: cột bên phải; hẹp hơn: nút ở góc dưới phải. Trang mới chỉ cần đặt `h2`.
+- **Giải thích thuật ngữ:** lần đầu một thuật ngữ xuất hiện trong đoạn văn (`p`, `li`, `dd`) thành nút gạch chấm; bấm hay
+  rê chuột thì hiện giải thích. Thêm thuật ngữ: thêm một dòng vào `GLOSSARY`.
+  - `k` chỉ gồm chữ thường, số, gạch nối; giải thích tối đa 200 ký tự.
+  - `auto: true` chỉ đặt cho từ không có nghĩa thường ngày khác trên web ("vòng", "bước" chỉ nằm trong từ điển).
+  - Câu nào nói về luật thi phải khớp `hackathon/docs/rules-verified.md`. Kho công khai: không đưa nội dung đề vào.
+- **Trợ giúp** (nút `?` hay phím `?`): bắt đầu từ đâu theo vai, từ điển có ô tìm, phím tắt. **Hiển thị** (nút `Aa`): cỡ
+  chữ, bề rộng trang, tắt giải thích thuật ngữ; lưu ở `localStorage['ws.view']`, áp trước lần vẽ đầu trong `index.html`.
+- **Trình duyệt:** tính năng mới của nền tảng (popover gợi ý, `interestfor`, định vị theo neo) chỉ dùng khi có dò hỗ trợ
+  và có đường lui vẫn chạy được. Không thêm polyfill, không tải gì từ CDN.
+- Thêm tệp mới vào `public/` thì **khởi động lại máy chủ ở máy**: danh sách tệp tĩnh lập một lần lúc khởi động, không
+  khởi động lại thì tệp trả 404 (L69 của dự án mẹ).
+
 ## Bối cảnh: dự án mẹ
 - **Dự án mẹ:** `D:\Local\Projects\Active\hackathon` (đường dẫn trong `config.json`).
   - Đó là cuộc thi Kaggle "Agent Harness on Physical-Engineering's Last Exam" (PLE). Hạn nộp 05/01/2027.
@@ -237,8 +257,8 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   - chữ hiển thị tiếng Việt, tên trong code tiếng Anh.
 - **Kiểm sau khi sửa:**
   1. `node --check server.mjs` và `node --check` từng tệp `public/*.js`, `lib/*.mjs`.
-  2. `node --test tests/merge3.test.mjs tests/proposals.test.mjs tests/regressions.test.mjs tests/kanban.test.mjs tests/run-upload.test.mjs tests/hosted.test.mjs tests/scoreboard.test.mjs` (Node 22 không nhận tên
-     thư mục `tests/`; phải liệt kê tệp). Kiểm thử chạy máy chủ trên thư mục dữ liệu tạm (`PLE_DATA_DIR`).
+  2. `node --test tests/*.mjs` trong Git Bash (10 tệp, 60 bài kiểm ngày 2026-12-09; Node 22 không nhận tên thư mục
+     `tests/`, phải để shell liệt kê tệp). Kiểm thử chạy máy chủ trên thư mục dữ liệu tạm (`PLE_DATA_DIR`).
      `hosted.test.mjs` chạy bản trực tuyến trên một Upstash giả (giới hạn 1 MB mỗi lệnh) và hai máy chủ cùng ghi.
   3. Mở trang, chạy thử cả vòng (cờ lỗi → phiếu → bài học → gửi thử → Agent thấy gì → gửi duyệt → duyệt → xuất bản →
      phiếu chờ đo) và nhìn console.
