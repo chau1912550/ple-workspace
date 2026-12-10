@@ -1423,3 +1423,5 @@ trên hết đúng từ 18:07. Ghi tiếp ở dưới.
 - Khi web có phiên bản kiến thức đầu tiên: ở dự án mẹ chạy `python tools/pull_knowledge_web.py --dry-run`, rồi bỏ
   `--dry-run`, rồi làm 4 bước lệnh đó in ra.
 - Chi tiết: `hackathon/HANDOFF.md`, "Bàn giao (2026-12-10 01:19)".
+Đính chính 2026-12-10 01:28: dòng "Bản thật (cổng 5182) phải khởi động lại" ở bàn giao trên đã làm lúc 01:27, sau khi Châu
+báo web ở máy chưa chạy; `bell.js` và `/api/pulse` trả 200. Mã của phần này là commit `c4c47ad`.
