@@ -1526,3 +1526,19 @@ như dòng bàn giao trên.
   `tools/make_monitor_sample.py`).
 - [KQ] 11:54 · 86/86 test; leak-scan "sạch". Commit ở máy ngay sau dòng này, chưa push (`main` đi trước GitHub 7 commit).
 - Chưa kiểm: chưa cho một AI chạy prompt này trên máy khác.
+Đính chính 2026-12-10 11:54: khối "Ghi thêm 2026-12-10 11:55" ngay trên được ghi lúc 11:51 theo `date`, không phải 11:55.
+
+### Ghi thêm 2026-12-10 11:54 (Bảng theo dõi lượt chạy thành tab riêng, chi tiết hơn, làm đẹp theo skill taste)
+- Châu nhắn thêm hai ý trong lúc làm: "để chi tiết hơn", và "dùng skill taste để upgrade cái trang đó đẹp tí".
+- Mục ngắn ở tab Tải harness thành **tab 3** `#/harness?tab=theo-doi`: phần mở đầu (bảng để làm gì, ba con số, ảnh cả
+  bảng), "Đọc bảng thế nào" (ba phần, mỗi phần ảnh riêng và cách đọc), 4 bước dựng, prompt hiện sẵn có nút chép, mục
+  "Nếu bảng dựng xong mà không đúng". Thêm ba ảnh cắt `public/kit/monitor-chi-so|nhip|buoc.png`.
+- [QĐ] Claude chọn: skill taste viết cho trang giới thiệu, nên chỉ lấy luật hợp với công cụ làm việc: không chú thích
+  dưới ảnh, ảnh có link phóng 1,02 khi rê chuột, một hành động nhiều nhất hai lần một màn, lề trái phải bằng nhau. Bộ
+  kiểm của skill (`gate.mjs`) không cài trên máy nên không chạy.
+- [QĐ] Hai con số ở đầu trang (61 phút, 13,01 USD một bài) lấy từ `BENCH.hermes` của `runs.js` (bảng công khai), không
+  ghi cứng số lượt của đội vào mã.
+- [KQ] 11:54 · 86/86 test; grep chống viền màu trống; leak-scan "sạch" (67 tệp, 38 commit). Trình duyệt: 1440 px nền
+  tối, 375 px nền sáng không tràn ngang, console sạch, một nút chính.
+- Chưa kiểm: chưa cho một AI chạy prompt trên máy khác; chưa thử Firefox, Safari. Commit ở máy ngay sau dòng này, chưa
+  push (`main` đi trước GitHub 8 commit).

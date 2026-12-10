@@ -12,7 +12,7 @@
 // Every text from either source goes through h`` (escaped); the final message goes through md(), which escapes too.
 import { S, $, h, raw, api, toast, refresh, render, openDialog, copy, avatar, who, when, ago, scoreHtml, md, actions, changes, PEOPLE, DISC, OWNER_OF,
   taskOf, commentsOf, commentsHtml, sendComment, insertMention, pullCmd } from './core.js';
-import { newTicketDialog } from './runs.js';
+import { newTicketDialog, BENCH } from './runs.js';
 import { workHref, worksHref, taskHref } from './routes.js';
 
 const TEAM = ['chau', 'phuong', 'hoc', 'tuan', 'hung'];
@@ -65,7 +65,7 @@ export function viewHarness(query) {
   const q = new URLSearchParams(query || '');
   // The third tab of old, "Kết quả đã chạy", is now "Bài làm đã chạy" under 29 bài dev: its addresses move there
   // before this view is reached (routes.js, legacyTarget).
-  const tab = q.get('tab') === 'tool' ? 'tool' : 'tai';
+  const tab = ['tool', 'theo-doi'].includes(q.get('tab')) ? q.get('tab') : 'tai';
   packState();
   const d = packs();
   const latest = d?.harness[0];
@@ -79,16 +79,18 @@ export function viewHarness(query) {
   const lead = {
     tai: 'Harness Hermes đội đang dùng, đóng gói từ máy Châu. Tải về, kiểm offline miễn phí, rồi chạy bài trên máy của bạn.',
     tool: 'Các tool của đội và tool từng người tự viết. Mỗi tool ghi rõ ai chạy, để không ai chạy trùng và không việc nào bị bỏ sót.',
+    'theo-doi': 'Xem một lượt Hermes đang chạy trên máy bạn: từng lời gọi model, token, trúng cache và tiền đã tiêu so với trần.',
   }[tab];
   const main = tab === 'tai' ? (latest ? h`<a class="btn primary" href="/api/dist/harness/${latest.id}" download>Tải gói harness (.zip)</a>` : '')
-    : tab === 'tool' ? h`<button class="btn primary" data-act="hz-tool-new">Đăng tool</button>` : '';
-  const body = !DI || DI.loading ? h`<p class="empty" role="status">Đang tải danh sách gói…</p>`
+    : tab === 'tool' ? h`<button class="btn primary" data-act="hz-tool-new">Đăng tool</button>` : h`<button class="btn primary" data-act="hz-monitor-copy">Chép prompt dựng bảng</button>`;
+  const body = tab === 'theo-doi' ? tabMonitor() : !DI || DI.loading ? h`<p class="empty" role="status">Đang tải danh sách gói…</p>`
     : DI.error ? h`<div class="empty stack"><p>Không tải được danh sách gói: ${DI.error}</p><div><button class="btn" data-act="hz-reload">Tải lại</button></div></div>`
       : tab === 'tai' ? tabDownload(d) : tabTools(d);
   return h`<div class="ph"><div><h1 tabindex="-1">Harness &amp; Tool</h1><p>${lead}</p></div>${main}</div>
   <div class="tabs page-tabs" role="tablist" style="margin-bottom:16px">
     <a role="tab" href="#/harness" aria-selected="${tab === 'tai'}">1 · Tải harness</a>
     <a role="tab" href="#/harness?tab=tool" aria-selected="${tab === 'tool'}">2 · Tool và người chạy${d ? ` · ${d.tools.length + (S.d.state.tools || []).length}` : ''}</a>
+    <a role="tab" href="#/harness?tab=theo-doi" aria-selected="${tab === 'theo-doi'}">3 · Bảng theo dõi lượt chạy</a>
   </div>${body}`;
 }
 
@@ -129,10 +131,9 @@ function tabDownload(d) {
       ${step(1, 'Tải gói và giải nén', h`Đặt ở <span class="mono">D:\\Local\\Projects\\Active\\hackathon</span> thì các lệnh trong <span class="mono">tools/</span> chạy được ngay. ${v.hard_paths ?? 'Một số'} lệnh ghi cứng đường dẫn máy Châu: đặt chỗ khác thì đổi các đường dẫn đó (danh sách ở cuối DOC-TRUOC.md).`)}
       ${step(2, 'Kiểm offline, miễn phí', h`Chạy <span class="mono">python tools/test_hermes_harness.py</span> và <span class="mono">python tools/test_hermes_toolkit.py</span>. Hai lệnh này không cần khóa và không gọi model.`)}
       ${step(3, 'Sửa kiến thức hay prompt', h`Sửa <span class="mono">skills/*.md</span> hoặc <span class="mono">prompts/task-agent.md</span>, rồi chạy <span class="mono">python tools/build_hermes_team.py</span> để sinh lại skill và prompt của Hermes. Không sửa lõi Hermes.`)}
-      ${step(4, 'Chạy một bài (trả tiền, có trần)', h`Trong WSL: <span class="mono">bash tools/run_hermes_vertex.sh &lt;bài&gt; &lt;trần USD&gt;</span>. Mỗi lượt gọi Gemini 4 Neon qua API trả tiền: hỏi Châu trước và luôn đặt trần. Muốn xem lượt đang chạy thì dựng bảng theo dõi ở mục dưới.`)}
+      ${step(4, 'Chạy một bài (trả tiền, có trần)', h`Trong WSL: <span class="mono">bash tools/run_hermes_vertex.sh &lt;bài&gt; &lt;trần USD&gt;</span>. Mỗi lượt gọi Gemini 4 Neon qua API trả tiền: hỏi Châu trước và luôn đặt trần. Muốn xem lượt đang chạy: tab <a href="#/harness?tab=theo-doi">Bảng theo dõi lượt chạy</a>.`)}
       ${step(5, 'Gửi kết quả lên web', h`Vào <a href="#/luot">29 bài dev</a>, mở hồ sơ bài vừa chạy, làm bước 2 đến 4 (đọc log, đóng gói, tải lên). Có bản sửa harness thì báo Châu hoặc Phương: đội giữ một bản harness duy nhất.`)}
     </ol>
-    ${monitorCard()}
     <section class="card stack"><h2>Luật khi dùng gói</h2>
       <ul class="hz-rules"><li>Gói chỉ dùng trong đội Kaggle. Không gửi ra ngoài đội, không đưa lên kho công khai.</li>
         <li>Harness và skill không đọc grader, đáp án hay <span class="mono">artifacts/</span>; không rẽ nhánh theo tên bài.</li>
@@ -142,7 +143,7 @@ function tabDownload(d) {
         ${d.harness.slice(1).map((o) => h`<tr><td class="mono small">${o.id}</td><td>${when(o.made)}${o.commit ? ` · ${o.commit}` : ''}</td><td>${knowledgeOf(o) ? `v${knowledgeOf(o)}` : h`<span class="muted">chưa mang</span>`}</td><td class="num">${size(o.bytes)}</td><td><a href="/api/dist/harness/${o.id}" download>Tải về</a></td></tr>`)}</table></div></section>` : ''}
   </div>`;
 }
-// ---------- Bảng theo dõi lượt chạy: a sample picture and a prompt for the member's own AI ----------
+// ---------- 3 · Bảng theo dõi lượt chạy: sample pictures, how to read the board, and a prompt for the member's AI ----------
 // The monitor (http://localhost:8791) reads the logs of a run on the machine that runs it, so the web cannot show a
 // member's run. What the web gives instead: what the board looks like (public/kit/monitor.png, made from sample words
 // by tools/make_monitor_sample.py of the project) and a prompt that has the member's AI build the same board over the
@@ -185,25 +186,74 @@ f) Tiền lấy từ usd và usd_total của log, không tự tính lại. Khi t
 - Với một lượt có thật: chi phí và số lời gọi trên trang khớp state.json; số khối ở "Từng bước" khớp số dòng của calls.jsonl.
 
 Xong thì báo tôi: các tệp đã tạo (đặt trong thư mục dashboard/ của dự án), lệnh bật và lệnh tắt bảng, và những gì chưa kiểm được.`;
-function monitorCard() {
-  return h`<h2 class="sec-h">Bảng theo dõi lượt chạy</h2>
-    <section class="card hz-mon">
+// One part of the board: its picture, what it shows, and what to do about what it shows.
+const MONITOR_PARTS = [
+  ['monitor-chi-so', 1440, 756, 'Bảng chỉ số', 'Các tổng của lượt đang chọn, cập nhật 6 giây một lần.',
+    [['Chi phí so với trần', 'Số quan trọng nhất khi lượt đang chạy. Chạm trần thì proxy chặn các lời gọi tiếp theo: lượt vẫn kết thúc và được chấm, nhưng agent không làm thêm được gì.'],
+      ['Tỉ lệ đọc từ cache', 'Trên 80% là tốt, 50 đến 80% cần xem, dưới 50% là kém: mỗi lời gọi trượt cache trả giá đầy đủ cho cả ngữ cảnh.'],
+      ['Thời gian và chờ model', 'Phần lớn thời gian của một lượt Hermes là chờ model. Lượt đứng lâu mà số lời gọi không tăng thì xem nhật ký bộ kit ở cuối bảng.'],
+      ['Lời gọi tool theo loại', 'Đọc, lệnh, sửa, ghi. Nhiều lần "sửa" trên cùng một tệp là dấu hiệu agent làm lại việc.']]],
+  ['monitor-nhip', 1440, 176, 'Nhịp làm việc theo thời gian', 'Mỗi vạch là một lời gọi tool, tô màu theo loại; vạch vàng là bước có suy nghĩ của Neon.',
+    [['Khoảng trống dài', 'Agent đang chờ model, hoặc một lệnh chạy lâu. Rê chuột lên vạch ngay trước đó để biết lệnh nào.'],
+      ['Cụm vạch dày ở cuối', 'Thường là vòng soát và sửa tệp nộp. Bấm một vạch để nhảy tới đúng bước ở phần dưới.']]],
+  ['monitor-buoc', 1440, 560, 'Từng bước', 'Mỗi lời gọi model một khối: giờ, token vào và phần trăm cache, token ra, tiền của bước và tổng.',
+    [['Hộp "Neon nghĩ"', 'Suy nghĩ tóm tắt của model ở bước đó. Đây là chỗ thấy agent hiểu đề thế nào và vì sao chọn cách làm.'],
+      ['Các ô gập tool', 'Tên tool và tham số; mở ra để xem lệnh hay nội dung ghi. "Nhận vào" là kết quả tool gửi lại cho model.'],
+      ['Ô lọc', 'Gõ tên tệp hay một chữ trong lệnh để chỉ còn các bước liên quan.']]],
+];
+// The page follows the team's layout rules and three of the taste skill's that fit a work tool: no caption under a
+// picture (what a picture is stands beside it), a linked picture answers the pointer (it grows a little inside its
+// frame), and one action is offered at most twice on a screen.
+function tabMonitor() {
+  // A picture of the board, in a frame that reads as the page it is: its address on top, the picture linked to full size.
+  const shot = (name, w, hgt, alt) => h`<a class="mo-win" href="/kit/${name}.png" target="_blank" rel="noopener" aria-label="${alt} Mở ảnh cỡ thật ở thẻ mới.">
+      <span class="mo-bar" aria-hidden="true">localhost:8791</span>
+      <span class="mo-pic"><img src="/kit/${name}.png" width="${w}" height="${hgt}" loading="lazy" alt=""></span></a>`;
+  const step = (n, title, body) => h`<li class="mo-step"><span class="kit-no">${n}</span><h3>${title}</h3>${body}</li>`;
+  const b = BENCH.hermes;
+  return h`<div class="hz mo">
+    <section class="mo-top">
       <div class="stack">
-        <p>Khi một lượt Hermes đang chạy, bảng này cho thấy từng lời gọi model: Neon nghĩ gì, gọi tool nào, tốn bao nhiêu token, trúng cache bao nhiêu và đã tiêu bao nhiêu tiền so với trần. Bảng đọc log trên máy đang chạy bài, nên mỗi người dựng bảng trên máy mình.</p>
-        <ol class="hz-rules"><li>Tải ảnh mẫu về.</li><li>Chép prompt.</li><li>Dán prompt kèm ảnh mẫu vào Claude Code, hoặc AI nào chạy được lệnh trên máy bạn. Nó dựng bảng ở <span class="mono">http://localhost:8791</span>.</li></ol>
-        <div class="row"><button class="btn" data-act="hz-monitor">Xem và chép prompt</button><a class="btn" href="/kit/monitor.png" download="bang-theo-doi-mau.png">Tải ảnh mẫu (.png)</a></div>
-        <p class="small muted">Ảnh mẫu dùng chữ mẫu thay cho nội dung bài; các con số là số đo thật của một lượt của đội. Dựng bảng không tốn tiền API.</p>
+        <h2 class="mo-h">Thấy agent đang làm gì khi lượt còn chạy</h2>
+        <p>Trong lúc một lượt Hermes chạy, bộ kit chỉ in vài dòng. Bảng theo dõi đọc log của proxy trên máy bạn và cho thấy từng lời gọi model: Neon nghĩ gì, gọi tool nào, đã tiêu bao nhiêu. Bạn dừng sớm được một lượt đi sai hướng, không phải chờ tới điểm số.</p>
+        <dl class="mo-facts">
+          <div><dt>${b.min} phút</dt><dd>một bài dev, trung bình công khai của Neon trên Hermes</dd></div>
+          <div><dt>$${b.usd.toFixed(2).replace('.', ',')}</dt><dd>tiền API một bài, cùng nguồn</dd></div>
+          <div><dt>6 giây</dt><dd>bảng tự làm mới một lần</dd></div>
+        </dl>
+        <p class="small muted">Bảng đọc log trên máy đang chạy bài, nên web này không hiện được lượt của bạn: mỗi người dựng bảng trên máy mình. Dựng bảng không gọi model, không tốn tiền API.</p>
+        <p class="small muted">Ảnh bên là ảnh mẫu: chữ mẫu thay cho nội dung bài, con số là số đo thật của một lượt của đội. Hai cột "Gói" và "API" là của máy Châu; bảng trên máy bạn chỉ có cột API.</p>
       </div>
-      <a class="hz-shot" href="/kit/monitor.png" target="_blank" rel="noopener"><img src="/kit/monitor.png" width="1440" height="1500" loading="lazy" alt="Ảnh mẫu bảng theo dõi: bảng chỉ số của lượt, làn thời gian, rồi từng bước với suy nghĩ của Neon và các lời gọi tool."></a>
-    </section>`;
+      ${shot('monitor', 1440, 1500, 'Ảnh mẫu cả bảng theo dõi: bảng chỉ số, làn thời gian, rồi từng bước với suy nghĩ của Neon và các lời gọi tool.')}
+    </section>
+    <h2 class="sec-h">Đọc bảng thế nào</h2>
+    <ol class="mo-parts">${MONITOR_PARTS.map(([name, w, hgt, title, what, rows], i) => h`<li class="card mo-part">
+      <div class="stack"><div class="mo-pt"><span class="kit-no">${i + 1}</span><h3>${title}</h3></div><p>${what}</p>
+        <dl class="mo-read">${rows.map(([k, v]) => h`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl></div>
+      ${shot(name, w, hgt, `Ảnh mẫu phần ${title}.`)}</li>`)}</ol>
+    <h2 class="sec-h">Dựng trên máy bạn · 4 bước</h2>
+    <ol class="mo-steps">
+      ${step(1, 'Chuẩn bị', h`<p>Gói harness của đội đã giải nén (tab <a href="#/harness">Tải harness</a>), WSL nơi bạn chạy <span class="mono">run_hermes_vertex.sh</span>, và một AI chạy được lệnh trên máy bạn, như Claude Code. AI chỉ chat trong trình duyệt không đọc được log trên máy.</p>`)}
+      ${step(2, 'Tải ảnh mẫu', h`<p>AI nhìn ảnh để làm đúng bố cục.</p><a class="btn" href="/kit/monitor.png" download="bang-theo-doi-mau.png">Tải ảnh mẫu (.png)</a>`)}
+      ${step(3, 'Dán prompt kèm ảnh', h`<p>Mở AI trong thư mục dự án, nơi có <span class="mono">tools/</span>. Chép prompt ở khung bên dưới, dán vào và đính ảnh mẫu. AI viết một server Python nhỏ và một trang HTML trong <span class="mono">dashboard/</span>, rồi báo lệnh bật và tắt.</p>`)}
+      ${step(4, 'Chạy bài, mở bảng', h`<p>Bật bảng, mở <span class="mono">localhost:8791</span>, rồi chạy bài như thường: mỗi lượt cần Châu đồng ý và có trần. Lượt mới hiện sau lời gọi model đầu tiên.</p>`)}
+    </ol>
+    <section class="mo-prompt" aria-labelledby="mo-prompt-h">
+      <div class="mo-ph"><div><h2 id="mo-prompt-h">Prompt</h2>
+          <p class="small muted">${MONITOR_PROMPT.length.toLocaleString('vi-VN')} ký tự · chỉ đọc log · chỉ nghe trên máy bạn · không đọc grader hay khóa · không gọi API trả tiền · không nhắc tên bài nào</p></div>
+        <button class="btn" data-act="hz-monitor-copy">Chép prompt</button></div>
+      <textarea class="mo-text" readonly rows="18" aria-label="Nội dung prompt dựng bảng theo dõi">${MONITOR_PROMPT}</textarea>
+    </section>
+    <h2 class="sec-h">Nếu bảng dựng xong mà không đúng</h2>
+    <dl class="mo-fix">
+      <div><dt>Không thấy lượt nào</dt><dd>Hỏi AI thư mục <span class="mono">/root/ple/api-trace/</span> có trên máy bạn không. Lượt chỉ có log khi chạy qua <span class="mono">run_hermes_vertex.sh</span>.</dd></div>
+      <div><dt>Số tiền lệch</dt><dd>Số đúng là <span class="mono">spent_usd</span> trong <span class="mono">state.json</span> của lượt. Bảo AI lấy thẳng số đó, không tự tính.</dd></div>
+      <div><dt>Bố cục khác ảnh</dt><dd>Mở ảnh của đúng phần bị lệch ở mục "Đọc bảng thế nào", lưu về, dán cho AI và nói rõ khác chỗ nào.</dd></div>
+      <div><dt>Muốn đội xem lượt của bạn</dt><dd>Bảng chỉ ở máy bạn. Làm bước 2 đến 4 trong hồ sơ bài (đọc log, đóng gói, tải lên) để lượt hiện trên web.</dd></div>
+    </dl>
+  </div>`;
 }
-actions['hz-monitor'] = () => {
-  const dlg = openDialog('Prompt dựng bảng theo dõi', h`<p>Dán vào Claude Code hay AI chạy được lệnh trên máy bạn, kèm ảnh mẫu.</p>
-    <p class="small muted">${MONITOR_PROMPT.length.toLocaleString('vi-VN')} ký tự. Prompt không chứa khóa và không nhắc tên bài nào.</p>
-    <textarea class="p" readonly rows="14" aria-label="Nội dung prompt">${MONITOR_PROMPT}</textarea>`,
-  h`<a class="btn" href="/kit/monitor.png" download="bang-theo-doi-mau.png">Tải ảnh mẫu (.png)</a><button class="btn primary" data-copy-prompt>Chép prompt</button>`);
-  dlg.querySelector('[data-copy-prompt]').onclick = () => copy(MONITOR_PROMPT);
-};
+actions['hz-monitor-copy'] = () => copy(MONITOR_PROMPT);
 actions['hz-reload'] = () => { DI = null; render(); };
 actions['hz-copy'] = (t) => copy(t.dataset.text || '', 'Đã chép.');
 actions['hz-howto'] = () => {

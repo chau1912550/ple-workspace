@@ -250,11 +250,14 @@ test('the page is wired in: module served, nav entry, view, area colour', async 
     assert.equal(js.status, 200);
     assert.match(js.type, /javascript/);
     // The run monitor: a sample picture the page shows and offers to download, next to the prompt.
-    const shot = await req('/kit/monitor.png');
-    assert.equal(shot.status, 200);
-    assert.match(shot.type, /image\/png/);
-    assert.equal(shot.buf.readUInt32BE(0), 0x89504e47, 'a PNG');
-    assert.ok(shot.buf.length < 400e3, 'small enough to sit in the repo');
+    for (const name of ['monitor', 'monitor-chi-so', 'monitor-nhip', 'monitor-buoc']) {
+      const shot = await req(`/kit/${name}.png`);
+      assert.equal(shot.status, 200, name);
+      assert.match(shot.type, /image\/png/);
+      assert.equal(shot.buf.readUInt32BE(0), 0x89504e47, 'a PNG');
+      assert.ok(shot.buf.length < 400e3, 'small enough to sit in the repo');
+    }
+    assert.match(js.buf.toString('utf8'), /href="#\/harness\?tab=theo-doi"/, 'the monitor has its own tab');
   } finally { await stop(); }
 });
 

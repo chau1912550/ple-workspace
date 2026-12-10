@@ -95,7 +95,7 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   `hackathon/docs/web-plans/2026-12-10-ban-do-ho-so-bai.md`.
 
 ## Trang Harness & Tool (`#/harness`, thêm 2026-12-09)
-- Hai tab (đổi 2026-12-10): **Tải harness** (gói harness Hermes của đội và cách dùng), **Tool và người chạy** (nhóm tool
+- Ba tab (tab thứ ba là Bảng theo dõi lượt chạy, xem dưới); hai tab đầu (đổi 2026-12-10): **Tải harness** (gói harness Hermes của đội và cách dùng), **Tool và người chạy** (nhóm tool
   của dự án mẹ và tool thành viên tự đăng, mỗi tool ghi ai chạy). Tab thứ ba cũ, **Kết quả đã chạy** (bài làm của từng
   lượt: lời đáp cuối và tệp nộp, chia theo đường API Vertex hay gói Antigravity), nay là tab "Bài làm đã chạy" của trang
   29 bài dev (`#/luot?tab=bai-lam`) và tab "Bài làm & Soát" của hồ sơ bài. Mã: `public/harness.js`; test:
@@ -129,11 +129,15 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   câu "bản này đổi gì") tăng số bản, giữ người chạy và bình luận; 5 bản gần nhất còn tệp (`TOOL_KEEP`), tải lại bằng
   `GET /api/tool-file/<id>?v=<n>`. Dưới mỗi tool (cả nhóm tool của dự án mẹ) có ô "Hướng dẫn nhanh & trao đổi" (bình
   luận loại `tool`). Link tới một tool: `#/harness?tab=tool&t=<id>`.
-- **Bảng theo dõi lượt chạy** (thêm 2026-12-10, ý của Châu): tab Tải harness có mục riêng gồm ảnh mẫu
-  `public/kit/monitor.png` và nút "Xem và chép prompt" (`MONITOR_PROMPT` trong `harness.js`). Thành viên dán prompt kèm
-  ảnh vào AI trên máy mình để dựng bảng `http://localhost:8791` đọc log của `tools/trace_proxy.py`. Web không hiện được
-  lượt đang chạy trên máy người khác. Ảnh do dự án mẹ tạo bằng `python tools/make_monitor_sample.py` (chữ mẫu thay nội
-  dung bài, số đo thật), rồi chép vào `public/kit/`. Prompt không được nhắc tên bài hay chứa khóa (có bài kiểm).
+- **Tab 3 · Bảng theo dõi lượt chạy** (`#/harness?tab=theo-doi`, thêm 2026-12-10, ý của Châu; `tabMonitor` trong
+  `harness.js`, lớp CSS `.mo-*` trong `ws.css`): bảng `http://localhost:8791` đọc log trên máy đang chạy bài nên web
+  không hiện được lượt của người khác. Trang đưa ảnh mẫu cả bảng, cách đọc ba phần của bảng (mỗi phần một ảnh), 4 bước
+  dựng trên máy mình, và prompt (`MONITOR_PROMPT`) để dán kèm ảnh vào AI chạy được lệnh trên máy.
+  - Ảnh ở `public/kit/monitor*.png`, do dự án mẹ tạo bằng `python tools/make_monitor_sample.py` (chữ mẫu thay nội dung
+    bài, số đo thật) rồi chép sang. Không chụp bảng thật để đưa lên: kho này công khai.
+  - Prompt không được nhắc tên bài hay chứa khóa (có bài kiểm trong `tests/harness.test.mjs`).
+  - Ba luật của skill taste áp ở trang này: không có chú thích dưới ảnh (chữ về ảnh đứng bên cạnh), ảnh có link thì
+    phóng 1,02 trong khung khi rê chuột, một hành động xuất hiện nhiều nhất hai lần trên một màn.
 - **Gói nào mang phiên bản kiến thức nào** (thêm 2026-12-10): mỗi dòng gói có `knowledge_version` và `knowledge_pulled`
   (dự án mẹ ghi khi đóng gói, xem mục "Kéo kiến thức về harness"). Trang Tải harness, thanh trạng thái và bảng phiên bản
   ở Đơn & Duyệt nói "bản vN đã đóng vào gói harness <commit>", hoặc nói chưa và in lệnh cần chạy.
