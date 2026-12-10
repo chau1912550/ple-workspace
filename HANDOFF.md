@@ -1564,3 +1564,10 @@ như dòng bàn giao trên.
   hiện; không tràn ngang; console sạch.
 - Chưa kiểm: Firefox, Safari, trình đọc màn hình; chưa cho AI nào chạy thử prompt. Commit ở máy ngay sau dòng này, chưa
   push (`main` đi trước GitHub 9 commit).
+
+### Ghi thêm 2026-12-10 12:11 (đã push)
+- Châu nói "Push đi" lúc 12:10. Trước khi push: cây làm việc sạch, leak-scan "sạch" (68 tệp, 40 commit), 87/87 test.
+- [KQ] 12:11 · `git push origin main`: `f01383e..398d5a3`, 9 commit. Bản trực tuyến đã nhận mã mới: `/routes.js` có
+  `SUBNAV`, `/map.js`, `/progress.js`, `/dossier.js`, `/kit/monitor.png`, `/kit/monitor-tong-quan.png` đều trả 200.
+  `/api/state` trả 401 khi chưa đăng nhập (đúng). Chưa kiểm các trang sau đăng nhập trên bản trực tuyến.
+- Dòng này nằm ở một commit chỉ có sổ, push ngay sau.
