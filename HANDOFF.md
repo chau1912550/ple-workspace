@@ -1354,3 +1354,72 @@ trên hết đúng từ 18:07. Ghi tiếp ở dưới.
 - Bước tiếp: Châu xem trang ở máy (cấu hình `ple-workspace`, cổng 5182); đồng ý thì nói push. Trước khi push chạy
   `node tools/leak-scan.mjs`; push xong so SHA-256 các tệp `public/` với bản trực tuyến.
 - Chi tiết: `hackathon/HANDOFF.md`, "Bàn giao (2026-12-09 23:50)".
+
+### Ghi thêm 2026-12-10 01:19: năm ý của Châu về phối hợp đội và vòng "viết trên web → vào harness thật" (Claude Fable 5.2, từ phiên hackathon)
+- Mục tiêu: 00:12 Châu nói "bạn để tôi đưa idea rồi bạn code nhé", rồi dán danh sách ý:
+  - Nhóm 1: (1) việc ngay trong bảng "Xem bài" (nhận xét kỹ sư, mở phiếu lỗi, viết bài học, đề bên cạnh bài làm);
+    (2) nhận chạy bài và dòng tiến độ đội; (3) chuông thông báo và bảng tin "Chốt mới nhất của đội".
+  - Nhóm 2: (4) phiên bản kiến thức nào đã vào gói harness nào, kèm lệnh kéo về; (5) cập nhật tool và ô bình luận tool.
+  - Nhóm 3 (không làm): phòng chat dài; nút chạy API trả tiền từ trình duyệt.
+- Nhật ký (giờ lấy từ `hackathon/tools/session_timeline.py`):
+  - 00:30–00:32 · `lib/backend.mjs`, `server.mjs`, `tools/export-published.mjs` (mới): đường `GET /api/pulse`,
+    `GET /api/task-brief/<bài>`, `GET /api/tool-file/<id>?v=<n>`, `POST /api/claim`, `/api/pin`, `/api/bell-seen`,
+    `/api/tool-update`; bình luận loại `work` và `tool`; phiếu giữ `work`, `harness`; `/api/state` thêm `tag`, `builds`,
+    `spend`, `claims`.
+  - 00:33–00:50 · `public/core.js`, `harness.js`, `runs.js`, `ws.js`, `ws.css`, `bell.js` (mới), `index.html`, `desks.js`,
+    `proposals.js`.
+  - 00:51–01:02 · `tools/try-server.mjs` (mới) và thử trên bản sao tạm của `.data/` (cổng 5183); sửa các lỗi ở mục [VĐ].
+  - 01:08–01:10 · phía dự án mẹ: `hackathon/tools/pull_knowledge_web.py` (mới), `pack_for_team.py` (đọc dấu phiên bản),
+    `test_pull_knowledge_web.py` (mới).
+  - 01:12–01:15 · `tests/team-flow.test.mjs` (mới, 7 bài kiểm); `tests/reader.test.mjs` thêm `bell-pop`.
+  - 01:16 · `CLAUDE.md`: mục "Phối hợp đội", "Kéo kiến thức về harness", ngoại lệ thứ hai về đề, `try-server.mjs`.
+- [KQ] 01:15 · `node --test tests/*.mjs`: 67/67 đạt (60 cũ + 7 mới). `node --check` mọi tệp `.js`, `.mjs`: không lỗi. Lệnh
+  grep viền màu một bên trên `public/*.css`: không in dòng nào. `node tools/leak-scan.mjs`: "sạch" (55 tệp, 33 commit).
+- [KQ] 01:10 · `python tools/test_pull_knowledge_web.py` ở dự án mẹ: 22/22 đạt. `python tools/test_hermes_harness.py`:
+  71/71 đạt (harness không đổi).
+- [KQ] thử trên trang ở bản dữ liệu tạm, vai Châu và Phương, màn 1360×860, nền tối và nền sáng, và màn 375 px:
+  - Xem bài: đề nằm cạnh bài làm; gửi nhận xét có `@Châu` thì chuông của Châu báo và mở đúng phần nhận xét; "Mở phiếu
+    lỗi từ lượt này" điền sẵn bài, người giữ ngành, lượt, harness, lưu thành phiếu rồi trả lại bảng bài làm; "Viết bài
+    học từ lượt này" mở mẫu bài học đúng ngành.
+  - Nhận chạy bài: Châu nhận thì Phương thấy "Đang chạy bởi Châu · giữ tới …"; Phương nhận một bài từ lệnh gọi riêng thì
+    khoảng một phút sau trang của Châu tự hiện, không tải lại (kiểm nhẹ qua `/api/pulse`).
+  - Dòng tiến độ đội trên bản sao dữ liệu thật: còn 26 ngày tới 05/01/2027; 1/29 bài có lượt Hermes hợp lệ; 0/29 bài kỹ
+    sư đã soát (trước khi tôi gửi nhận xét thử); API đã đo 29,92 USD / 300 USD credit (3 lượt, giá niêm yết).
+  - Chuông: số đếm, bảng neo dưới nút, mở ra thì hết số đếm; ghim 2 dòng thì mọi bàn hiện.
+  - Tool: đăng bản 2 có ghi "bản này đổi gì"; bản 1 tải lại đúng nội dung; bình luận dưới tool nhắc `@Hưng`; link
+    `&t=<id>` cuộn tới tool.
+  - Nhãn kiến thức: ba trạng thái (chưa xuất bản; đã xuất bản v1 nhưng gói chưa mang, kèm lệnh; "bản v1 đã đóng vào gói
+    harness 216d358"). Trạng thái thứ ba xem bằng cách sửa dữ liệu trong bộ nhớ trang, vì chưa đóng gói mới nào.
+- [KQ] 01:14 · `.data/state.json` thật sau khi thử: SHA-256 vẫn bắt đầu `c50805163eefeca7`, 3027 byte. Kho của web chỉ bị
+  đọc một lần (chạy thử lệnh kéo, kết quả: chưa có phiên bản nào được xuất bản).
+- [VĐ] 00:52 · chấm trạng thái vẽ thành khối to: lớp `dot run` đụng lớp `.run` (thẻ lượt chạy) có sẵn. Đổi thành
+  `dot dot-new`.
+- [VĐ] 00:53 · chữ trên nút chân bảng có hai dấu cách: nút là hộp flex nên phần chữ ẩn trên màn hẹp thành một ô riêng.
+  Bọc cả nhãn trong một `span`.
+- [VĐ] 01:01 · màn 375 px: bảng chuông dính mép trái; ba tab của bảng Xem bài tràn một hàng. Thêm lề hai bên cho bảng
+  chuông dưới 440 px; tên tab rút còn "Bài làm", "Đề", "Nhận xét · n" (tên đầy đủ vẫn là nhãn đọc màn hình).
+- [VĐ] 01:14 · bài kiểm `workview.test.mjs` trượt: `innerHTML = briefHtml(b).s` không đi qua khuôn `h` ngay tại chỗ gán.
+  Sửa thành `h` bọc kết quả; 67/67 đạt.
+- [VĐ] trong khung xem thử, sự kiện `close` của hộp thoại đến chậm khoảng 0,4 giây, nên địa chỉ bỏ `&xem=…` chậm theo.
+  Không phải lỗi của trang.
+- [QĐ] Claude, Châu đổi được:
+  1. Nhận chạy bài giữ 4 giờ, nhận lại là gia hạn; mỗi bài một người; kỹ sư chỉ nhận bài ngành mình.
+  2. Chuông không có kênh đẩy: trang hỏi một mã ngắn 2,5 phút một lần; trang đang đọc chỉ vẽ lại khi là trang danh sách và
+     không có gì đang gõ hay đang mở.
+  3. Bảng tin ghim: chỉ Châu, tối đa 3 dòng, 400 ký tự.
+  4. Lệnh kéo mặc định đọc kho của web; một cảnh báo của `check_skill_drafts.py` là dừng, chưa ghi gì; tệp bị thay được
+     cất vào `_archive/` trước; gói chỉ mang nhãn phiên bản khi mọi tệp đã kéo còn nguyên.
+  5. Tool giữ tệp của 5 bản gần nhất.
+  6. Đề hiện trong bảng Xem bài qua `GET /api/task-brief/<bài>`: ngoại lệ mới của luật "không gửi chữ của đề xuống trình
+     duyệt", làm theo ý 1c của Châu (Châu đã nói 08/12 đề là công khai). Chữ đề vẫn không vào kho GitHub.
+- Chưa làm, chưa kiểm: chưa push; chưa kéo bản kiến thức thật nào (web chưa xuất bản phiên bản nào); chưa đóng gói harness
+  mới; harness chưa đẩy `lessons-<ngành>` và chưa chép `resources/`; chưa thử Firefox, Safari, trình đọc màn hình.
+
+### Bàn giao 2026-12-10 01:19 (từ phiên hackathon, Claude Fable 5.2)
+- Mã của phần này nằm ở commit ở máy ngay sau dòng này, **chưa push**: bản trực tuyến chưa có tính năng nào ở trên.
+  `main` đi trước GitHub 3 commit (`204e52c`, `9f279a2`, và commit của phần này).
+- Bước tiếp: Châu xem ở máy. Bản thật (cấu hình `ple-workspace`, cổng 5182) phải khởi động lại mới có `bell.js`. Đồng ý
+  thì nói push; trước khi push chạy `node tools/leak-scan.mjs`.
+- Khi web có phiên bản kiến thức đầu tiên: ở dự án mẹ chạy `python tools/pull_knowledge_web.py --dry-run`, rồi bỏ
+  `--dry-run`, rồi làm 4 bước lệnh đó in ra.
+- Chi tiết: `hackathon/HANDOFF.md`, "Bàn giao (2026-12-10 01:19)".

@@ -554,6 +554,22 @@ kbd {
   background: var(--surface); color: inherit; text-decoration: none; transition: transform var(--dur) var(--ease), border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
 @media (hover: hover) and (pointer: fine) { .kit-card:hover { transform: translateY(-2px); border-color: var(--edge-strong); box-shadow: var(--shadow-md); } }
 .kit-id { font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+/* The task card is one link (the task's name, stretched over the card); the claim controls sit above it. */
+article.kit-card { position: relative; }
+.kit-link { color: inherit; text-decoration: none; }
+.kit-link::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.kit-link:focus-visible { outline: none; }
+.kit-card:has(.kit-link:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.kit-claim { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 30px; margin-top: 2px; font-size: 13px; }
+.kit-card .kit-claim > * { position: relative; z-index: 1; }
+.kit-busy { display: inline-flex; align-items: baseline; gap: 7px; }
+.dot.dot-new { background: var(--accent); }
+.kit-busy .dot { translate: 0 -1px; }
+/* "Tiến độ đội": one line of counts above the task list. */
+.team-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 22px; margin: 0 0 var(--s4); padding: 10px 14px; border: 1px solid var(--edge); border-radius: var(--r-md);
+  background: var(--surface); font-size: 13.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.team-line b { color: var(--ink); font-weight: 750; }
+.team-line .team-k { font-size: 12.5px; font-weight: 700; color: var(--ink-3); }
 .kit-go { margin-top: 4px; font-size: 13px; font-weight: 650; color: var(--ink-2); }
 .kit { display: grid; gap: var(--s5); max-width: 980px; }
 .kit-facts .kv { grid-template-columns: 130px minmax(0, 1fr); }
@@ -697,13 +713,40 @@ a.chip.hz-f[aria-current="true"] { background: var(--ink); border-color: var(--i
 .chip.hz-r-api { background: color-mix(in oklab, var(--orange) 34%, var(--surface)); border-color: transparent; }
 .chip.hz-r-plan { background: color-mix(in oklab, var(--mint) 34%, var(--surface)); border-color: transparent; }
 .tbl.hz-works td:first-child { overflow-wrap: anywhere; min-width: 150px; }
-/* The panel "Xem bài" opens: the work of one run to read at once. The head, the facts and the parts stay put; only
-   the reading pane scrolls. */
-.dlg:has(.wv-pane) { width: min(1180px, calc(100vw - 24px)); }
+/* The panel "Xem bài" opens: the work of one run to read at once, with the task and the engineers' remarks beside it.
+   The head, the facts and the tabs stay put; the work and the side panel each scroll on their own.
+   Narrow: one of the three (work, task, remarks) at a time. From 980px: the work on the left, the side panel on the right. */
+.dlg:has(.wv-pane) { width: min(1480px, calc(100vw - 24px)); }
 .dlg[open]:has(.wv-pane) { display: flex; flex-direction: column; height: calc(100dvh - 48px); }
-.dlg:has(.wv-pane) .db { flex: 1; min-height: 0; max-height: none; overflow: hidden; grid-template-rows: auto auto minmax(0, 1fr); align-content: stretch; }
+.dlg:has(.wv-pane) .db { flex: 1; min-height: 0; max-height: none; overflow: hidden; grid-template-rows: auto minmax(0, 1fr); align-content: stretch; }
 .dlg:has(.wv-pane) .df { flex-wrap: wrap; }
 .wv-meta { gap: 6px 12px; }
+.wv-split { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); gap: var(--s2) var(--s4); min-height: 0; min-width: 0; }
+.wv-side-tabs { display: flex; gap: 4px; min-width: 0; overflow-x: auto; padding: 2px; }
+.wv-st { flex: none; min-height: 36px; padding: 0 12px; border: 1px solid var(--edge); border-radius: var(--r-sm); background: var(--surface); color: var(--ink-2);
+  font: inherit; font-size: 13px; font-weight: 650; white-space: nowrap; cursor: pointer; }
+.wv-st:hover { border-color: var(--edge-strong); color: var(--ink); }
+.wv-st:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wv-st[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.wv-side-body { min-height: 0; min-width: 0; overflow: auto; padding: var(--s4); border: 1px solid var(--edge); border-radius: var(--r-sm); }
+.wv-side-body .cmts { border-top: 0; padding-top: 0; }
+.wv-brief { display: grid; gap: 10px; font-size: 14px; line-height: 1.55; }
+.wv-brief .wv-h1 { margin-top: 0; }
+.wv-brief .wv-doc { font-size: 14px; }
+.wv-in > summary { font-size: 13.5px; font-weight: 650; cursor: pointer; }
+.wv-in[open] > summary { margin-bottom: var(--s2); }
+@media (max-width: 979px) {
+  .wv-split[data-front="side"] > .wv-nav, .wv-split[data-front="side"] > .wv-pane, .wv-split[data-front="work"] > .wv-side-body { display: none; }
+  .wv-split[data-front="side"] { grid-template-rows: auto minmax(0, 1fr); }
+}
+@media (min-width: 980px) {
+  .wv-split { grid-template-columns: minmax(0, 1.35fr) minmax(340px, .65fr); grid-template-rows: auto minmax(0, 1fr); }
+  .wv-split > .wv-nav { grid-column: 1; grid-row: 1; }
+  .wv-split > .wv-pane { grid-column: 1; grid-row: 2; }
+  .wv-split > .wv-side-tabs { grid-column: 2; grid-row: 1; align-self: end; padding-bottom: 6px; }
+  .wv-split > .wv-side-body { grid-column: 2; grid-row: 2; }
+  .wv-st[data-side-tab="work"] { display: none; }
+}
 .wv-nav { display: flex; gap: 6px; overflow-x: auto; padding: 2px 2px 6px; min-width: 0; }
 .wv-tab { display: grid; gap: 1px; flex: none; max-width: 300px; min-height: 44px; padding: 6px 12px; text-align: left; font: inherit; cursor: pointer;
   border: 1px solid var(--edge); border-radius: var(--r-sm); background: var(--surface); color: var(--ink-2); }
@@ -729,7 +772,16 @@ a.chip.hz-f[aria-current="true"] { background: var(--ink); border-color: var(--i
 .wv-pre { margin: 0; font-size: 12.5px; line-height: 1.5; white-space: pre; tab-size: 4; }
 .wv-pre.wv-code { padding: var(--s3); background: var(--surface-2); border-radius: var(--r-sm); overflow-x: auto; }
 .wv-note { margin-top: var(--s2); }
-@media (max-width: 560px) { .dlg[open]:has(.wv-pane) { height: calc(100dvh - 24px); } .wv-pane { padding: var(--s3); } .wv-tab { max-width: 200px; } .dlg:has(.wv-pane) .df .btn { flex: 1 1 auto; } }
+@media (max-width: 560px) { .dlg[open]:has(.wv-pane) { height: calc(100dvh - 24px); } .wv-pane, .wv-side-body { padding: var(--s3); } .wv-tab { max-width: 200px; }
+  .dlg:has(.wv-pane) .df { gap: 6px; padding: var(--s2) var(--s3) var(--s3); } .dlg:has(.wv-pane) .df .btn { flex: 1 1 auto; min-height: 36px; padding-inline: 10px; font-size: 13px; } .wv-long { display: none; } }
+/* Tools: the box said when the newest knowledge is not in the pack, and the earlier versions of a member's tool. */
+.hz-kn { gap: 6px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--warn-soft); font-size: 13.5px; }
+.hz-tool h3:focus { outline: none; }
+.hz-tool:has(h3:focus) { border-color: var(--edge-strong); box-shadow: var(--shadow-md); }
+.hz-hist > summary { font-size: 13px; font-weight: 500; color: var(--ink-3); cursor: pointer; }
+.hz-hist > summary:hover { color: var(--ink); }
+.hz-hist ul { list-style: none; margin: var(--s2) 0 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.hz-hist li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s3); align-items: start; padding: 6px 8px; border-radius: var(--r-xs); background: var(--surface-2); overflow-wrap: anywhere; }
 .hz-pick { display: grid; gap: 8px; margin: 0; padding: var(--s3); border: 1px solid var(--edge); border-radius: var(--r-sm); min-width: 0; }
 .hz-pick legend { padding: 0 4px; font-size: 13px; font-weight: 500; }
 .hz-pick .hz-opt, .form label.hz-opt { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; cursor: pointer; }
@@ -738,7 +790,7 @@ a.chip.hz-f[aria-current="true"] { background: var(--ink); border-color: var(--i
 /* ---------- reader support (reader.js): text size and width, "Trên trang này", term hints, Help ---------- */
 /* Text size: the Aa menu scales the reading surfaces (the page, the work viewer), not the frame around them. */
 html[data-size="s"] { --rz: .9; } html[data-size="l"] { --rz: 1.12; } html[data-size="xl"] { --rz: 1.25; }
-main, .wv-pane { zoom: var(--rz, 1); }
+main, .wv-pane, .wv-side-body { zoom: var(--rz, 1); }
 html[data-width="narrow"] main { max-width: 1000px; }
 /* A heading that takes the focus after a jump (new page, a section of "Trên trang này") shows no ring: it is not a control. */
 h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
@@ -757,6 +809,9 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
   .pop { inset: auto; margin: 6px 0; }
   .term-pop { position-area: block-end span-inline-end; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; }
   .view-pop { position-area: block-end span-inline-start; position-try-fallbacks: flip-block; }
+  .bell-pop { position-area: block-end span-inline-start; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; }
+  /* On a phone the list is as wide as the screen allows: the same gap on both sides instead of touching the left edge. */
+  @media (max-width: 440px) { .bell-pop { margin-inline: 8px; } }
   .toc-pop { position-area: block-start span-inline-start; position-try-fallbacks: flip-block; }
 }
 @supports not (position-area: block-end) { .pop { position: fixed; inset: auto; margin: 0; } }
@@ -770,6 +825,32 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
 }
 .term:hover, .term[aria-expanded="true"] { text-decoration-style: solid; text-decoration-color: currentColor; }
 .term-pop b { display: block; margin-bottom: 2px; font-weight: 750; }
+
+/* The bell (bell.js): a count on the button, and the list of what waits for this person. */
+.bell-btn { position: relative; }
+.bell-n { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: var(--accent-fg);
+  font: 750 10.5px/18px var(--font); text-align: center; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--paper); }
+.bell-pop { width: 380px; max-width: calc(100vw - 16px); max-height: min(540px, calc(100dvh - 96px)); overflow: auto; overscroll-behavior: contain; padding: var(--s3); }
+.bell-pop .pop-h, .bell-pop .pop-note, .bell-none { padding: 0 var(--s2); }
+.bell-none { margin: var(--s2) 0; color: var(--ink-2); }
+.bell-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.bell-row { display: grid; gap: 1px; padding: 8px var(--s2); border-radius: var(--r-sm); color: inherit; text-decoration: none; }
+.bell-row:hover { background: var(--hover); }
+.bell-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.bell-k { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 650; color: var(--ink-3); }
+.bell-at { margin-left: auto; font-weight: 400; white-space: nowrap; }
+.bell-t { font-size: 13.5px; overflow-wrap: anywhere; }
+.bell-row[data-new] .bell-t { font-weight: 700; }
+.bell-s { font-size: 12.5px; color: var(--ink-3); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+/* "Chốt mới nhất của đội": the two or three lines Châu pins at the top of every desk. */
+.pin-box { display: grid; gap: 6px; margin-bottom: var(--s4); padding: 12px var(--s4); border-radius: var(--r-md); background: var(--accent-soft); }
+.pin-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s3); font-size: 12.5px; color: var(--ink-3); }
+.pin-h b { font-weight: 700; color: var(--ink-2); }
+.pin-h .quiet-act { margin-left: auto; }
+.pin-box p { margin: 0; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+.pin-box code { padding: 1px 5px; border-radius: 5px; background: var(--surface); font-size: .92em; }
+.pin-empty { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s3); margin: 0 0 var(--s4); font-size: 13px; color: var(--ink-3); }
+.pin-count { font-variant-numeric: tabular-nums; }
 
 /* Display menu */
 .view-pop { width: 296px; }

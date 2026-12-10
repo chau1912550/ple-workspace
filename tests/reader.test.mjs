@@ -68,7 +68,7 @@ test('shell: the reader controls exist, have names, and run after every paint', 
   assert.match(html, /<button id="view-btn"[^>]*popovertarget="view-pop"[^>]*aria-label="[^"]+"/);
   assert.match(html, /<nav id="toc-rail"[^>]*aria-label="Trên trang này"[^>]*hidden/);
   assert.match(html, /<button id="toc-pill"[^>]*popovertarget="toc-pop"[^>]*hidden/);
-  for (const id of ['toc-pop', 'view-pop']) assert.match(html, new RegExp(`<div id="${id}"[^>]* popover[ >]`), `${id} is a popover`);
+  for (const id of ['toc-pop', 'view-pop', 'bell-pop']) assert.match(html, new RegExp(`<div id="${id}"[^>]* popover[ >]`), `${id} is a popover`);
   // The display choice is applied before the first paint, with the same key reader.js writes.
   assert.match(html, /localStorage\.getItem\('ws\.view'\)/);
   const reader = await src('reader.js');
@@ -100,15 +100,15 @@ test('css: a closed popover stays closed, and the head is the compact one', asyn
   // An author "display" on a popover class would show it while closed (the UA rule is not !important).
   // Only a selector whose subject is the popover itself counts (".term-pop b" styles a child and is fine).
   let seen = 0;
-  for (const rule of css.matchAll(/(?:^|[{}])\s*([^{}@]*\.(?:pop|term-pop|view-pop|toc-pop)\b[^{}]*)\{([^}]*)\}/g)) {
+  for (const rule of css.matchAll(/(?:^|[{}])\s*([^{}@]*\.(?:pop|term-pop|view-pop|toc-pop|bell-pop)\b[^{}]*)\{([^}]*)\}/g)) {
     for (const sel of rule[1].split(',')) {
       const subject = sel.trim().split(/[\s>+~]+/).pop();
-      if (!/\.(?:pop|term-pop|view-pop|toc-pop)(?![\w-])/.test(subject) || /:popover-open/.test(subject)) continue;
+      if (!/\.(?:pop|term-pop|view-pop|toc-pop|bell-pop)(?![\w-])/.test(subject) || /:popover-open/.test(subject)) continue;
       seen++;
       assert.doesNotMatch(rule[2], /(?:^|;)\s*display\s*:/, `display on ${sel.trim()}`);
     }
   }
-  assert.ok(seen >= 4, `popover rules found: ${seen}`);
+  assert.ok(seen >= 5, `popover rules found: ${seen}`);
   // inset and margin are reset only inside a branch that also places the popover.
   assert.match(css, /@supports \(position-area: block-end\) \{[\s\S]*?\.pop \{ inset: auto; margin: 6px 0; \}/);
   assert.match(css, /@supports not \(position-area: block-end\) \{ \.pop \{ position: fixed; inset: auto; margin: 0; \} \}/);

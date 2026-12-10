@@ -31,6 +31,8 @@
     <nav class="crumb" id="crumb" aria-label="Đường dẫn"></nav>
     <span class="spacer"></span>
     <span class="pill-status" title="Máy chủ chạy ở máy này; chỉ ghi vào .data/">Local</span>
+    <!-- The bell (bell.js): who wrote @Tên to me, what Châu returned, what waits for review, a new harness pack. -->
+    <button id="bell-btn" class="icon-btn bell-btn" type="button" popovertarget="bell-pop" title="Thông báo" aria-label="Thông báo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/></svg></button>
     <button id="help-btn" class="icon-btn txt" type="button" title="Trợ giúp: bắt đầu từ đâu, từ điển, phím tắt (phím ?)" aria-label="Trợ giúp">?</button>
     <button id="view-btn" class="icon-btn txt" type="button" popovertarget="view-pop" title="Hiển thị: cỡ chữ, bề rộng trang, giải thích thuật ngữ" aria-label="Hiển thị: cỡ chữ, bề rộng trang, giải thích thuật ngữ">Aa</button>
     <button id="theme-btn" class="icon-btn" type="button" title="Đổi nền sáng / tối" aria-label="Đổi nền sáng / tối"></button>
@@ -56,6 +58,7 @@
   <button id="toc-pill" class="toc-pill" type="button" popovertarget="toc-pop" hidden></button>
   <div id="toc-pop" class="pop toc-pop" popover aria-label="Trên trang này"></div>
   <div id="view-pop" class="pop view-pop" popover aria-label="Hiển thị"></div>
+  <div id="bell-pop" class="pop bell-pop" popover aria-label="Thông báo"></div>
   <footer class="statusbar" id="statusbar" aria-label="Trạng thái"></footer>
   <dialog id="dlg" class="dlg" closedby="any" aria-labelledby="dlg-title"></dialog>
   <dialog id="cmd-dlg" class="dlg cmd-dlg" closedby="any" aria-label="Tìm nhanh toàn cục"></dialog>

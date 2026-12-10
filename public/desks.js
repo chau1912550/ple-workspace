@@ -3,7 +3,7 @@
 // engineering calls on their own tasks.
 import { S, h, raw, api, toast, refresh, render, copy, PEOPLE, DISC, OWNER_OF, STATUS, NEXT, TSTATUS, JUDGE, VERDICT, HARNESS_TODO, who, when, ago, scoreHtml, avatar, discDot,
   allItems, testsOf, taskOf, myTaskDiscs, bestRecent, runInfo, verdictOf, ticketOfFlag, flagMeta, clsChip, st, meter, actions, changes,
-  unreadMentions, hrefOfItem, labelOfItem } from './core.js';
+  unreadMentions, hrefOfItem, labelOfItem, openDialog, esc } from './core.js';
 import { newTicketDialog, ownerFor } from './runs.js';
 
 const ORDER = { tra_lai: 0, dang_thu: 2, nhap: 3, cho_duyet: 4, da_duyet: 5 };
@@ -26,8 +26,42 @@ export function viewDesk() {
     : role === 'harness' ? [myWork(), toolFlags(), routing(), harnessTodo(), myNotes(), activity()]
       : role === 'infra' ? [machineCard(), myWork(), infraFlags(), recentRuns(), testQueue(), myNotes(), activity()]
         : [myWork(), coverageCard(), engReview(), engTasks(), myNotes(), activity()];
-  return h`${head}${kpiStrip(role)}${flowStrip()}<div class="desk">${mentionsCard()}${cols}</div>`;
+  return h`${head}${pinBox()}${kpiStrip(role)}${flowStrip()}<div class="desk">${mentionsCard()}${cols}</div>`;
 }
+// "Chốt mới nhất của đội": two or three lines Châu pins at the top of every desk (which harness the team runs, what
+// this week is for). Not a chat: one short notice, replaced when the decision changes. `text` in backticks is code.
+const PIN_LINES = 3; const PIN_CHARS = 400;
+const pinLine = (t) => raw(esc(t).replace(/`([^`]+)`/g, '<code>$1</code>'));
+function pinBox() {
+  const pin = S.d.state.pin;
+  const chau = S.as === 'chau';
+  if (!pin?.text) return chau ? h`<p class="pin-empty"><span>Chưa ghim chốt nào cho đội.</span><button class="quiet-act" data-act="pin-edit">Ghim chốt của đội</button></p>` : '';
+  return h`<section class="pin-box" aria-label="Chốt mới nhất của đội">
+    <div class="pin-h"><b>Chốt mới nhất của đội</b><span>${who(pin.by)} ghim ${ago(pin.at)}</span>${chau ? h`<button class="quiet-act" data-act="pin-edit">Sửa</button>` : ''}</div>
+    ${pin.text.split('\n').map((l) => h`<p>${pinLine(l)}</p>`)}</section>`;
+}
+actions['pin-edit'] = () => {
+  const cur = S.d.state.pin?.text || '';
+  const dlg = openDialog('Chốt mới nhất của đội', h`<p class="small muted">Hiện ở đầu Bàn của tôi của cả 5 người. Giữ thật ngắn: đang dùng bản harness nào, tuần này tập trung việc gì. Chữ trong dấu \`…\` hiện thành mã.</p>
+    <label class="f">Nội dung, tối đa ${PIN_LINES} dòng<textarea rows="4" maxlength="${PIN_CHARS}" data-pin placeholder="Đang dùng bản harness \`216d358\`.&#10;Tuần này tập trung soát 4 bài Điện và Cơ khí.">${cur}</textarea></label>
+    <p class="small muted pin-count" data-count></p>`,
+  h`<span class="small tag-bad" data-msg role="alert"></span>${cur ? h`<button class="btn" data-drop>Gỡ bảng tin</button>` : ''}<button class="btn primary" data-yes>Ghim</button>`);
+  const ta = dlg.querySelector('[data-pin]');
+  const lines = () => ta.value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const count = () => { dlg.querySelector('[data-count]').textContent = `${lines().length}/${PIN_LINES} dòng · ${lines().join('\n').length}/${PIN_CHARS} ký tự`; };
+  const say = (m) => { dlg.querySelector('[data-msg]').textContent = m; };
+  const send = async (text) => {
+    try { S.d.state.pin = (await api('/api/pin', { text })).pin; dlg.close(); toast(text ? 'Đã ghim chốt của đội' : 'Đã gỡ bảng tin'); render(); } catch (e) { say(e.message); }
+  };
+  dlg.oninput = count; count();
+  dlg.querySelector('[data-yes]').onclick = () => {
+    if (!lines().length) { say('Viết ít nhất một dòng, hoặc bấm Gỡ bảng tin.'); ta.focus(); return; }
+    if (lines().length > PIN_LINES) { say(`Tối đa ${PIN_LINES} dòng: giữ lại điều cả đội cần nhớ trong tuần này.`); ta.focus(); return; }
+    send(lines().join('\n'));
+  };
+  const drop = dlg.querySelector('[data-drop]'); if (drop) drop.onclick = () => send('');
+  ta.focus();
+};
 function kpiStrip(role) {
   const myKb = (S.d.state.kanban || []).filter((k) => k.owner === S.as && k.col !== 'done').length;
   const mineTotal = myItems().length + myTickets().length + myKb;
@@ -71,7 +105,7 @@ function mentionsCard() {
   const list = unreadMentions();
   if (!list.length) return '';
   return h`<section class="card stack wide attn-card"><h2>Nhắc tên bạn · ${list.length}</h2>
-    <div class="list-rows">${list.slice().reverse().map((c) => h`<a class="lrow attn" href="${hrefOfItem(c.type, c.item)}"><div><div><b>${who(c.by)}</b> nhắc bạn ở ${labelOfItem(c.type, c.item)}</div><div class="sub clamp">${c.text}</div></div><span class="small muted">${ago(c.at)}</span></a>`)}</div></section>`;
+    <div class="list-rows">${list.slice().reverse().map((c) => h`<a class="lrow attn" href="${hrefOfItem(c.type, c.item)}"><div><div><b>${who(c.by)}</b> nhắc bạn ở ${labelOfItem(c.type, c.item, c.ref)}</div><div class="sub clamp">${c.text}</div></div><span class="small muted">${ago(c.at)}</span></a>`)}</div></section>`;
 }
 const myTickets = () => S.d.state.tickets.filter((t) => t.owner === S.as && ['mo', 'dang_sua'].includes(t.status));
 

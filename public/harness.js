@@ -3,11 +3,15 @@
 //   1 Tải harness        the team's Hermes harness, packed on Châu's machine, with how to use it;
 //   2 Tool và người chạy  the project's tool groups and the tools members post, each with the people who run it;
 //   3 Kết quả đã chạy     the work of the runs worth opening (valid, finished, score above 0), read on the page itself:
-//                         "Xem" opens the delivered file (Word, workbook, code) and the final message in a wide panel.
+//                         "Xem bài" opens the delivered file (Word, workbook, code) and the final message in a wide
+//                         panel, with the task ("Đề & yêu cầu") and the engineers' remarks beside it, and two buttons
+//                         that start a ticket or a lesson from that run.
 // Sources: GET /api/dist (read-only project data, made by tools/pack_for_team.py of the hackathon project), and the
 // team's own data in S.d.state.tools and S.d.state.toolRunners. Never grader output.
 // Every text from either source goes through h`` (escaped); the final message goes through md(), which escapes too.
-import { S, h, raw, api, toast, refresh, render, openDialog, copy, avatar, who, when, ago, scoreHtml, md, actions, changes, PEOPLE, OWNER_OF } from './core.js';
+import { S, $, h, raw, api, toast, refresh, render, openDialog, copy, avatar, who, when, ago, scoreHtml, md, actions, changes, PEOPLE, DISC, OWNER_OF,
+  taskOf, commentsOf, commentsHtml, sendComment, insertMention, pullCmd } from './core.js';
+import { newTicketDialog } from './runs.js';
 
 const TEAM = ['chau', 'phuong', 'hoc', 'tuan', 'hung'];
 const ROUTE = { api: 'API Vertex (trả tiền)', plan: 'Gói Antigravity', cu: 'Harness cũ' };
@@ -20,11 +24,15 @@ const dec = (x, d = 1) => (isNum(x) ? x.toFixed(d).replace('.', ',') : '—');
 const size = (n) => (!isNum(n) ? '—' : n >= 1048576 ? `${dec(n / 1048576, 1)} MB` : `${Math.max(1, Math.round(n / 1024)).toLocaleString('vi-VN')} KB`);
 const here = () => (location.hash || '').split('?')[0] === '#/harness';
 
-// The packs, loaded once per page load: null → { loading } → { data } or { error } ("Tải lại" loads again).
+// The packs: null → { loading } → { data } or { error } ("Tải lại" loads again). They are loaded once, and again when
+// the page's data names a newer pack (the bell's light check brings that in): the list on screen stays until the new
+// one has arrived.
 let DI = null;
+const newestPack = () => { const b = S.d.builds?.[0]; return b ? `${b.id}|${b.made}` : ''; };
 function load() {
-  DI = { loading: true };
-  api('/api/dist').then((d) => { DI = { data: d }; }, (e) => { DI = { error: e.message }; }).then(() => { if (here()) render(); });
+  const key = newestPack();
+  DI = { data: DI?.data, loading: !DI?.data, busy: true, key };
+  api('/api/dist').then((d) => { DI = { data: d, key }; }, (e) => { DI = DI.data ? { data: DI.data, key } : { error: e.message, key }; }).then(() => { if (here()) render(); });
 }
 const packs = () => DI?.data || null;
 // Who runs a tool: what the team set on the web, else the default that came with the pack.
@@ -43,9 +51,16 @@ export function harnessFacts() {
 export function viewHarness(query) {
   const q = new URLSearchParams(query || '');
   const tab = ['tool', 'ket-qua'].includes(q.get('tab')) ? q.get('tab') : 'tai';
-  if (!DI) load();
+  if (!DI || (!DI.busy && DI.key !== newestPack())) load();
   const d = packs();
   const latest = d?.harness[0];
+  // ?xem=<lượt> opens that run's work and ?t=<tool> goes to that tool, once per arrival at the address (a link from a
+  // mention or the bell): repaints after a save do not open it again.
+  const target = tab === 'ket-qua' ? q.get('xem') : tab === 'tool' ? q.get('t') : '';
+  if (target && d && S.hzHash !== location.hash) {
+    S.hzHash = location.hash;
+    setTimeout(() => (tab === 'ket-qua' ? openWork(target, ['de', 'nx'].includes(q.get('o')) ? q.get('o') : '') : goToTool(target)), 0);
+  }
   const lead = {
     tai: 'Harness Hermes đội đang dùng, đóng gói từ máy Châu. Tải về, kiểm offline miễn phí, rồi chạy bài trên máy của bạn.',
     tool: 'Các tool của đội và tool từng người tự viết. Mỗi tool ghi rõ ai chạy, để không ai chạy trùng và không việc nào bị bỏ sót.',
@@ -65,6 +80,18 @@ export function viewHarness(query) {
 }
 
 // ---------- 1 · Tải harness ----------
+// Which knowledge version of the web a pack carries: tools/pull_knowledge_web.py of the project records the version it
+// pulled, and the pack copies that mark. When the newest published version is not in the pack yet the box says so,
+// with the commands that put it there.
+export const knowledgeOf = (v) => Number(v?.knowledge_version) || 0;
+function knowledgeHtml(v) {
+  const pub = S.d.state.published?.version || 0;
+  const kv = knowledgeOf(v);
+  if (!pub && !kv) return h`<p class="small muted"><b>Kiến thức từ web:</b> chưa có phiên bản nào được xuất bản. Gói này chỉ có kiến thức viết ở máy Châu.</p>`;
+  if (kv >= pub) return h`<p class="small"><b>Kiến thức từ web:</b> <span class="tag-ok">bản v${kv} đã đóng vào gói này</span>${v.knowledge_pulled ? h`<span class="muted"> · kéo về ${when(v.knowledge_pulled)}</span>` : ''}</p>`;
+  return h`<div class="hz-kn stack"><p><b>Web đã xuất bản kiến thức v${pub}</b>, ${kv ? `gói này mới mang v${kv}` : 'gói này chưa mang bản nào'}: bài học và note vừa duyệt chưa vào harness thật.</p>
+    <p class="small">Châu chạy trên máy chạy bài: <span class="mono">${pullCmd()}</span>, kiểm xong thì <span class="mono">python tools/pack_for_team.py</span> rồi đồng bộ lên web.</p></div>`;
+}
 function tabDownload(d) {
   const v = d.harness[0];
   if (!v) {
@@ -77,6 +104,7 @@ function tabDownload(d) {
       <div class="row" style="justify-content:space-between;gap:12px"><h2>Bản mới nhất</h2><span class="chip">Đóng gói ${when(v.made)}${v.commit ? ` · commit ${v.commit}` : ''}</span></div>
       <p class="mono hz-id">${v.id}.zip</p>
       <p class="small muted">${size(v.bytes)} nén · ${size(v.raw_bytes)} sau khi giải nén · ${v.files ?? '—'} tệp</p>
+      ${knowledgeHtml(v)}
       <div style="overflow-x:auto"><table class="tbl"><tr><th>Trong gói</th><th class="num">Số tệp</th><th>Để làm gì</th></tr>
         <tr><td class="mono">DOC-TRUOC.md</td><td class="num">1</td><td>Hướng dẫn dùng gói. Đọc tệp này trước tiên.</td></tr>
         ${v.parts.map((p) => h`<tr><td class="mono">${p.name}/</td><td class="num">${p.files ?? '—'}</td><td>${p.what}</td></tr>`)}</table></div>
@@ -96,8 +124,8 @@ function tabDownload(d) {
         <li>Harness và skill không đọc grader, đáp án hay <span class="mono">artifacts/</span>; không rẽ nhánh theo tên bài.</li>
         <li>Không dán khóa hay token vào chat, vào tệp trong gói hay lên web. Khóa do mỗi người tự nhập trên máy mình.</li></ul></section>
     ${d.harness.length > 1 ? h`<section class="card stack"><h2>Các bản trước · ${d.harness.length - 1}</h2>
-      <div style="overflow-x:auto"><table class="tbl"><tr><th>Bản</th><th>Đóng gói</th><th class="num">Dung lượng</th><th></th></tr>
-        ${d.harness.slice(1).map((o) => h`<tr><td class="mono small">${o.id}</td><td>${when(o.made)}${o.commit ? ` · ${o.commit}` : ''}</td><td class="num">${size(o.bytes)}</td><td><a href="/api/dist/harness/${o.id}" download>Tải về</a></td></tr>`)}</table></div></section>` : ''}
+      <div style="overflow-x:auto"><table class="tbl"><tr><th>Bản</th><th>Đóng gói</th><th>Kiến thức từ web</th><th class="num">Dung lượng</th><th></th></tr>
+        ${d.harness.slice(1).map((o) => h`<tr><td class="mono small">${o.id}</td><td>${when(o.made)}${o.commit ? ` · ${o.commit}` : ''}</td><td>${knowledgeOf(o) ? `v${knowledgeOf(o)}` : h`<span class="muted">chưa mang</span>`}</td><td class="num">${size(o.bytes)}</td><td><a href="/api/dist/harness/${o.id}" download>Tải về</a></td></tr>`)}</table></div></section>` : ''}
   </div>`;
 }
 actions['hz-reload'] = () => { DI = null; render(); };
@@ -126,20 +154,44 @@ function tabTools(d) {
   ${own.length ? h`<div class="hz-tools">${own.map(toolCard)}</div>`
     : h`<p class="empty">Chưa ai đăng tool riêng. Có script tự viết (tính toán, đọc bản vẽ, kiểm tệp nộp) thì bấm <b>Đăng tool</b> ở đầu trang để cả đội dùng và biết ai chạy.</p>`}`;
 }
+// A member's tool keeps its id across versions ("Cập nhật bản mới"), so its runners, its remarks and the earlier
+// versions stay on the card. The last few earlier versions can still be downloaded (the server keeps their bytes).
 function toolCard(t) {
   const rs = runnersOf(t);
-  const href = t.kind === 'doi' ? `/api/dist/tools/${t.id}` : `/api/tool-file/${t.id}`;
-  return h`<article class="card stack hz-tool">
-    <div class="row" style="justify-content:space-between;gap:8px"><h3>${t.name}</h3>${t.paid ? h`<span class="chip hz-paid">Trả tiền · cần Châu đồng ý</span>` : ''}</div>
+  const own = t.kind === 'tv';
+  const href = own ? `/api/tool-file/${t.id}` : `/api/dist/tools/${t.id}`;
+  const hist = own ? t.history || [] : [];
+  const v = t.v || 1;
+  return h`<article class="card stack hz-tool" id="tool-${t.id}">
+    <div class="row" style="justify-content:space-between;gap:8px"><h3 tabindex="-1">${t.name}</h3>${t.paid ? h`<span class="chip hz-paid">Trả tiền · cần Châu đồng ý</span>` : ''}</div>
     <p class="small">${t.what}</p>
     ${t.cmd ? h`<p class="mono small hz-cmd">${t.cmd}</p>` : ''}
-    <p class="small muted">${t.kind === 'doi' ? `${t.files.length} tool · ${size(t.bytes)}` : `${t.fileName} · ${size(t.size)} · ${who(t.by)} đăng ${ago(t.at)}`}</p>
+    <p class="small muted">${own ? `Bản ${v} · ${t.fileName} · ${size(t.size)} · ${t.updatedAt ? `${who(t.updatedBy)} cập nhật ${ago(t.updatedAt)}` : `${who(t.by)} đăng ${ago(t.at)}`}` : `${t.files.length} tool · ${size(t.bytes)}`}</p>
+    ${own && v > 1 && t.note ? h`<p class="small"><b>Bản ${v} đổi gì:</b> ${t.note}</p>` : ''}
     <div class="row hz-run"><span class="small muted">Người chạy:</span>${rs.length ? rs.map((u) => h`<span class="row hz-who">${avatar(u)}${who(u)}</span>`) : h`<b class="small">chưa giao ai</b>`}</div>
     <div class="row"><a class="btn sm" href="${href}" download>Tải về</a>
-      ${t.kind === 'doi' ? h`<button class="btn sm" data-act="hz-files" data-id="${t.id}">Xem ${t.files.length} tool</button>` : ''}
+      ${own ? '' : h`<button class="btn sm" data-act="hz-files" data-id="${t.id}">Xem ${t.files.length} tool</button>`}
+      ${own && canAssign(t) ? h`<button class="btn sm" data-act="hz-tool-up" data-id="${t.id}">Cập nhật bản mới</button>` : ''}
       ${canAssign(t) ? h`<button class="btn sm" data-act="hz-runners" data-id="${t.id}">Đổi người chạy</button>` : ''}
-      ${t.kind === 'tv' && canAssign(t) ? h`<button class="quiet-act danger" data-act="hz-tool-del" data-id="${t.id}">Xóa</button>` : ''}</div>
+      ${own && canAssign(t) ? h`<button class="quiet-act danger" data-act="hz-tool-del" data-id="${t.id}">Xóa</button>` : ''}</div>
+    ${hist.length ? h`<details class="hz-hist"><summary>${hist.length} bản trước</summary>
+      <ul>${hist.map((x) => h`<li><span><b>Bản ${x.v}</b> · ${x.fileName} · ${size(x.size)} · ${who(x.by)} · ${when(x.at)}${x.note ? h`<br><span class="muted">${x.note}</span>` : ''}</span>
+        ${x.file ? h`<a href="/api/tool-file/${t.id}?v=${x.v}" download aria-label="Tải bản ${x.v} của ${t.name}">Tải bản ${x.v}</a>` : h`<span class="muted">không còn giữ tệp</span>`}</li>`)}</ul></details>` : ''}
+    ${commentsHtml('tool', t.id)}
   </article>`;
+}
+// A link to one tool (#/harness?tab=tool&t=<id>, from a mention or the activity log): bring its card into view.
+function goToTool(id) {
+  const card = document.getElementById(`tool-${id}`);
+  if (!card) return toast('Tool này không còn trên web.', 'bad');
+  card.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  card.querySelector('h3')?.focus({ preventScroll: true });
+}
+// The bytes of a chosen file as base64, in chunks (a spread over the whole file overflows the call stack).
+async function fileB64(f) {
+  const bytes = new Uint8Array(await f.arrayBuffer());
+  let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
 }
 actions['hz-files'] = (el) => {
   const t = toolById(el.dataset.id); if (!t) return;
@@ -177,16 +229,39 @@ actions['hz-tool-new'] = () => {
     if (val('purpose').length < 10) return say('Viết một câu: tool này dùng để làm gì.');
     const btn = ev.currentTarget; btn.disabled = true; say('');
     try {
-      const bytes = new Uint8Array(await f.arrayBuffer());
-      let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-      await api('/api/tool', { name: val('name'), purpose: val('purpose'), cmd: val('cmd'), runners: pickedIn(dlg), fileName: f.name, data: btoa(bin) });
+      await api('/api/tool', { name: val('name'), purpose: val('purpose'), cmd: val('cmd'), runners: pickedIn(dlg), fileName: f.name, data: await fileB64(f) });
       dlg.close(); toast(`Đã đăng tool ${val('name')}`); await refresh();
+    } catch (e) { say(e.message); btn.disabled = false; }
+  };
+};
+actions['hz-tool-up'] = (el) => {
+  const t = toolById(el.dataset.id); if (!t) return;
+  const v = (t.v || 1) + 1;
+  const dlg = openDialog(`Cập nhật ${t.name} lên bản ${v}`, h`<p class="small muted">Bản đang dùng: bản ${v - 1} · ${t.fileName} · ${size(t.size)}. Người chạy, phần trao đổi và các bản trước được giữ nguyên; bản ${v - 1} vẫn tải lại được ở mục "bản trước".</p>
+    <form class="form" style="padding:0" novalidate>
+    <label>Tệp của bản mới<input type="file" name="file" accept="${TOOL_ACCEPT}"><span class="help">Một tệp script hoặc một gói .zip, tối đa 3 MB. Không để khóa, token hay tệp .env trong gói: web kiểm và từ chối.</span></label>
+    <label>Bản này đổi gì<textarea name="note" rows="2" maxlength="300" placeholder="Ví dụ: sửa lỗi đọc lớp có dấu cách; thêm cột đơn vị"></textarea></label>
+    <label>Dùng để làm gì<textarea name="purpose" rows="3" maxlength="400">${t.purpose || ''}</textarea></label>
+    <label>Lệnh chạy (không bắt buộc)<input name="cmd" maxlength="300" autocomplete="off" value="${t.cmd || ''}"></label></form>`,
+  h`<span class="small tag-bad" data-msg role="alert"></span><button class="btn primary" data-yes>Đăng bản ${v}</button>`);
+  const say = (m) => { dlg.querySelector('[data-msg]').textContent = m; };
+  dlg.querySelector('[data-yes]').onclick = async (ev) => {
+    const f = dlg.querySelector('input[name="file"]').files[0];
+    const val = (n) => dlg.querySelector(`[name="${n}"]`).value.trim();
+    if (!f) return say('Chọn tệp của bản mới trước.');
+    if (f.size > MAX_TOOL) return say('Tệp quá 3 MB: bỏ bớt tệp lớn rồi nén lại.');
+    if (val('note').length < 5) return say('Viết một câu: bản này đổi gì so với bản trước.');
+    if (val('purpose').length < 10) return say('Viết một câu: tool này dùng để làm gì.');
+    const btn = ev.currentTarget; btn.disabled = true; say('');
+    try {
+      const r = await api('/api/tool-update', { id: t.id, note: val('note'), purpose: val('purpose'), cmd: val('cmd'), fileName: f.name, data: await fileB64(f) });
+      dlg.close(); toast(`${t.name} đã lên bản ${r.tool.v}`); await refresh();
     } catch (e) { say(e.message); btn.disabled = false; }
   };
 };
 actions['hz-tool-del'] = (el) => {
   const t = toolById(el.dataset.id); if (!t) return;
-  const dlg = openDialog('Xóa tool?', h`<p>Xóa <b>${t.name}</b> (${t.fileName}) khỏi web. Không lấy lại được; muốn có lại thì đăng lần nữa.</p>`,
+  const dlg = openDialog('Xóa tool?', h`<p>Xóa <b>${t.name}</b> (${t.fileName}) khỏi web, cùng các bản trước và phần trao đổi của nó. Không lấy lại được; muốn có lại thì đăng lần nữa.</p>`,
     h`<span class="small tag-bad" data-msg role="alert"></span><button class="btn primary" data-yes>Xóa hẳn</button>`);
   dlg.querySelector('[data-yes]').onclick = async () => {
     try { await api('/api/tool-delete', { id: t.id }); dlg.close(); toast('Đã xóa tool'); await refresh(); } catch (e) { dlg.querySelector('[data-msg]').textContent = e.message; }
@@ -262,18 +337,105 @@ function viewHtml(w, it, n) {
   return h`<div class="empty stack"><p><b>${it.name}</b> · ${size(it.bytes)}</p><p>${v.why || 'Tệp này chưa xem được trên web.'}</p></div>`;
 }
 const KIND_LABEL = { doc: 'Word', sheets: 'Bảng tính', md: 'Markdown', text: 'Chữ, mã', pdf: 'PDF', none: 'Tải về để mở' };
-actions['hz-work'] = async (el) => {
-  const w = packs()?.works.find((x) => x.id === el.dataset.id); if (!w) return;
+// What the panel has asked the server for, kept for this page load: the work of the last few runs opened (going back
+// to a run from its ticket form does not load it again) and each task's brief.
+const WORKS = new Map(); const BRIEFS = new Map();
+function cached(map, key, path, keep) {
+  if (!map.has(key)) {
+    const p = api(path);
+    p.catch(() => map.delete(key));
+    map.set(key, p);
+    if (map.size > keep) map.delete(map.keys().next().value);
+  }
+  return map.get(key);
+}
+// The task next to the agent's work: what is asked, what must be delivered, what went in. Text as the agent gets it.
+function briefHtml(b) {
+  const rows = b.inputs || [];
+  return h`<div class="wv-brief">
+    <h3 class="wv-h1">${b.title || b.task}</h3>
+    ${b.summary ? h`<p class="small muted">${b.summary}</p>` : ''}
+    ${b.limits ? h`<p class="small"><b>Giới hạn thời gian:</b> ${b.limits}</p>` : ''}
+    ${b.deliver ? h`<h4 class="wv-h2">Phải nộp</h4><div class="doc wv-doc">${mdHtml(b.deliver)}</div>` : ''}
+    ${rows.length ? h`<details class="wv-in"><summary>Tài liệu đầu vào · ${rows.length} tệp</summary>
+      <div class="wv-tw"><table class="tbl wv-t"><tr><th>Tệp</th><th>Loại</th><th>Dung lượng</th></tr>
+      ${rows.map((f) => h`<tr><td class="mono">${f.path}</td><td>${f.format || '—'}</td><td>${size(f.bytes)}</td></tr>`)}</table></div></details>` : ''}
+    <h4 class="wv-h2">Đề bài agent nhận</h4>
+    ${b.instruction ? h`<div class="doc wv-doc">${mdHtml(b.instruction)}</div>` : h`<p class="small muted">Hồ sơ bài này không có phần đề.</p>`}
+    <p class="small muted wv-note">Nguyên văn tiếng Anh từ hồ sơ bài của bộ dữ liệu, đúng như agent nhận.</p></div>`;
+}
+const WIDE = matchMedia('(min-width: 980px)'); // from here the work and the side panel sit next to each other
+actions['hz-work'] = (el) => openWork(el.dataset.id);
+// side: '' opens on the work; 'de' or 'nx' opens with that side panel in front (a link from a mention uses 'nx').
+async function openWork(id, side = '') {
+  const w = packs()?.works.find((x) => x.id === id);
+  if (!w) return toast('Bài làm này không còn trên web: lượt đã bị thay khi đóng gói lại.', 'bad');
+  const disc = taskOf(w.task)?.disc || '';
   const t0 = Date.parse(String(w.date).replace(' ', 'T'));
   const log = S.d.runs.find((r) => r.task === w.task && Math.abs(Date.parse(String(r.started).replace(' ', 'T')) - t0) < 6 * 60e3);
+  $('#dlg').addEventListener('close', () => {
+    S.hzHash = null;
+    if (here() && /&xem=/.test(location.hash)) history.replaceState(null, '', location.hash.replace(/&(xem|o)=[^&]*/g, ''));
+  }, { once: true });
   const dlg = openDialog(`Bài làm · ${w.task}`, h`<div class="row hz-run wv-meta"><span class="chip hz-r-${w.route}">${ROUTE[w.route]}</span><span class="small">Điểm ${scoreHtml(w.score, w.measured)}</span>
       <span class="small muted">${when(w.date)}${isNum(w.minutes) ? ` · ${dec(w.minutes, 1)} phút` : ''}${isNum(w.usd) ? ` · $${dec(w.usd, 2)}${w.usd_is_estimate ? ' (ước)' : ''}` : ''} · <span class="mono">${w.harness}</span> · ${w.model}</span></div>
-    <div class="wv-nav" data-nav role="group" aria-label="Chọn phần của bài làm để xem"></div>
-    <div class="wv-pane" data-pane><p class="muted" role="status">Đang mở bài làm…</p></div>`,
-  h`${log ? h`<a class="btn" href="#/luot/${log.trace}" data-close>Xem từng bước của lượt này</a>` : ''}<a class="btn primary" href="/api/dist/works/${w.id}" download>Tải bài làm (.zip)</a>`);
+    <div class="wv-split" data-split>
+      <div class="wv-side-tabs" data-tabs role="group" aria-label="Chọn phần để xem"></div>
+      <div class="wv-nav" data-nav role="group" aria-label="Chọn tệp của bài làm để xem"></div>
+      <div class="wv-pane" data-pane><p class="muted" role="status">Đang mở bài làm…</p></div>
+      <div class="wv-side-body" data-side><div data-de><p class="muted" role="status">Đang mở đề…</p></div><div data-nx hidden>${commentsHtml('work', w.id)}</div></div>
+    </div>`,
+  h`${log ? h`<a class="btn" href="#/luot/${log.trace}" data-close><span>Xem từng bước<span class="wv-long"> của lượt này</span></span></a>` : ''}
+    <button class="btn" data-act="wv-ticket"><span>Mở phiếu lỗi<span class="wv-long"> từ lượt này</span></span></button>
+    <a class="btn" href="#/bai-hoc/moi?disc=${disc}&work=${w.id}&bai=${w.task}" data-close><span>Viết bài học<span class="wv-long"> từ lượt này</span></span></a>
+    <a class="btn primary" href="/api/dist/works/${w.id}" download>Tải bài làm (.zip)</a>`);
   const pane = dlg.querySelector('[data-pane]'); const nav = dlg.querySelector('[data-nav]');
+  const split = dlg.querySelector('[data-split]'); const tabs = dlg.querySelector('[data-tabs]');
+  const de = dlg.querySelector('[data-de]'); const nx = dlg.querySelector('[data-nx]');
+  // Wide: the work stays on the left and the side panel shows "Đề & yêu cầu" or the remarks. Narrow: one of the three
+  // at a time. Both side panels stay in the page, so a remark being typed survives a look at the task.
+  let cur = side === 'nx' ? 'nx' : 'de';
+  let front = side ? 'side' : 'work';
+  const paintTabs = () => {
+    const n = commentsOf('work', w.id).length;
+    const on = (k) => (k === 'work' ? front === 'work' : cur === k && (WIDE.matches || front === 'side'));
+    // On a phone the three names are cut to their first words (.wv-long is hidden there), so all three fit in one row;
+    // the full name stays as the button's label for a screen reader.
+    const count = n ? ` · ${n}` : '';
+    tabs.innerHTML = h`${[['work', 'Bài làm', h`Bài làm`], ['de', 'Đề & yêu cầu', h`Đề<span class="wv-long"> &amp; yêu cầu</span>`], ['nx', `Nhận xét kỹ sư${count}`, h`Nhận xét<span class="wv-long"> kỹ sư</span>${count}`]]
+      .map(([k, name, label]) => h`<button class="wv-st" data-side-tab="${k}" aria-pressed="${on(k)}" aria-label="${name}">${label}</button>`)}`.s;
+    split.dataset.front = front;
+    de.hidden = cur !== 'de'; nx.hidden = cur !== 'nx';
+  };
+  paintTabs();
+  WIDE.onchange = () => { if (split.isConnected) paintTabs(); };
+  cached(BRIEFS, w.task, `/api/task-brief/${w.task}`, 40).then((b) => { if (de.isConnected) de.innerHTML = h`${briefHtml(b)}`.s; },
+    (e) => { if (de.isConnected) de.innerHTML = h`<p class="empty">Không mở được đề của bài này: ${e.message}</p>`.s; });
+  // Set before the work loads, so the side panel and the buttons answer while it does.
+  let showPart = () => {};
+  dlg.onclick = async (e) => {
+    const part = e.target.closest('[data-part]');
+    if (part) { showPart(part.dataset.part); dlg.querySelector(`[data-part="${part.dataset.part}"]`)?.focus(); return; }
+    const tab = e.target.closest('[data-side-tab]');
+    if (tab) {
+      const k = tab.dataset.sideTab;
+      if (k === 'work') front = 'work'; else { cur = k; front = 'side'; }
+      paintTabs(); dlg.querySelector(`[data-side-tab="${k}"]`)?.focus(); return;
+    }
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    if (b.dataset.act === 'cmt-at') { insertMention(b.dataset.target, b.dataset.name, dlg); return; }
+    if (b.dataset.act === 'cmt-send') { try { if (await sendComment(b.dataset.target, dlg)) paintTabs(); } catch (err) { toast(err.message, 'bad'); } return; }
+    if (b.dataset.act === 'wv-ticket') {
+      const build = S.d.builds?.[0];
+      newTicketDialog({ task: w.task, disc, owner: OWNER_OF[disc] || S.as, work: w.id, harness: `${w.harness} · ${w.model}`,
+        note: `Lượt ${when(w.date)} · ${ROUTE[w.route]} · ${w.harness} · ${w.model}${isNum(w.score) ? ` · điểm ${w.score.toFixed(3)}` : ''}.${build ? ` Gói harness mới nhất trên web lúc mở phiếu: ${build.commit ? `commit ${build.commit}` : build.id}.` : ''}\nSai hay thiếu ở: ` },
+      `Phiếu gắn với bài làm của ${w.task}${disc ? ` (${DISC[disc]})` : ''}. Ghi rõ agent sai hay thiếu chỗ nào so với đề.`);
+      // Saved or closed, the ticket form gives the screen back to the work it came from.
+      $('#dlg').addEventListener('close', () => openWork(w.id, front === 'side' ? cur : ''), { once: true });
+    }
+  };
   let r;
-  try { r = await api(`/api/work/${w.id}`); } catch (e) { if (pane.isConnected) pane.innerHTML = h`<p class="empty">Không mở được bài làm: ${e.message}</p>`.s; return; }
+  try { r = await cached(WORKS, w.id, `/api/work/${w.id}`, 4); } catch (e) { if (pane.isConnected) pane.innerHTML = h`<p class="empty">Không mở được bài làm: ${e.message}</p>`.s; return; }
   if (!pane.isConnected) return;
   // The parts to read: each delivered file and the final message, the readable ones first. Opened at once: the file a
   // person reads (a Word memo, a Markdown report), else a workbook, else text; the final message when no file reads.
@@ -282,11 +444,12 @@ actions['hz-work'] = async (el) => {
   const RANK = ['doc', 'md', 'sheets', 'text', 'pdf', 'final', 'none']; // files that only download come last
   parts.sort((a, b) => RANK.indexOf(a.kind) - RANK.indexOf(b.kind));
   const first = parts[0];
-  const show = (key) => {
+  showPart = (key) => {
     const p = parts.find((x) => x.key === key) || first;
     nav.innerHTML = h`${parts.map((x) => h`<button class="wv-tab" data-part="${x.key}" aria-pressed="${x.key === p.key}"><span class="wv-tab-n">${x.label}</span><span class="small">${x.sub}</span></button>`)}`.s;
     pane.innerHTML = p.html().s; pane.scrollTop = 0;
   };
-  dlg.onclick = (e) => { const b = e.target.closest('[data-part]'); if (b) { show(b.dataset.part); dlg.querySelector(`[data-part="${b.dataset.part}"]`)?.focus(); } };
-  show(first.key);
-};
+  showPart(first.key);
+}
+// Leaving the page forgets the opened address, so a link to the same run or tool opens it again.
+window.addEventListener('hashchange', () => { if (!here()) S.hzHash = null; });

@@ -102,17 +102,22 @@ export const setRender = (fn) => { painter = fn; };
 export const render = () => painter();
 let hostPainter = () => {};
 export const setHostPainter = (fn) => { hostPainter = fn; };
-export async function refresh() {
+// Load the data again. quiet = true: keep the page as it is (someone is reading or typing) and repaint only the nav
+// and the bell (bell.js uses it for its light check).
+export async function refresh(quiet) {
   S.d = await api('/api/state'); S.routes = null; S.routeCache = {}; S.propCache = {};
   // Logged in on the web: the person is the account, not the "Xem như" choice.
   if (S.d.host?.hosted && S.d.host.me) S.as = S.d.host.me;
   hostPainter();
-  render();
+  if (quiet === true) paintNav(); else render();
 }
 export async function copy(text, msg = 'Đã chép prompt. Dán vào AI của bạn.') {
   try { await navigator.clipboard.writeText(text); } catch { const t = Object.assign(document.createElement('textarea'), { value: text }); document.body.append(t); t.select(); document.execCommand('copy'); t.remove(); }
   toast(msg);
 }
+// The command, in the hackathon project, that brings the published knowledge version into skills/ and resources/.
+// It reads the web's store by default; a page served from this machine publishes into .data/, hence --local.
+export const pullCmd = () => `python tools/pull_knowledge_web.py${S.d?.host?.hosted ? '' : ' --local'}`;
 // Click handlers of the new views, keyed by data-act (ws.js dispatches); change handlers keyed by data-chg.
 export const actions = {};
 export const changes = {};
@@ -245,12 +250,12 @@ export function allItems() {
   const pm = d.proposalMeta || {};
   return [
     ...(d.state.proposals || []).map((p) => ({ type: 'proposal', id: p.id, kind: 'Đơn sửa', title: `${p.id} · ${p.title} (${p.targetType === 'note' ? `${p.targetId}.md` : p.targetId})`,
-      disc: pm[p.id]?.disc || 'G', by: p.by, status: p.status, review: p.review, text: p.reason || '', href: `#/don/${p.id}`,
+      disc: pm[p.id]?.disc || 'G', by: p.by, status: p.status, review: p.review, sentAt: p.sentAt || p.updatedAt || p.at, text: p.reason || '', href: `#/don/${p.id}`,
       ticket: p.ticket, targetType: p.targetType, targetId: p.targetId, contentUpdatedAt: p.contentUpdatedAt, mergeLessons: p.mergeLessons })),
-    ...d.state.lessons.map((l) => ({ type: 'lesson', id: l.id, kind: 'Bài học', title: lessonTitle(l), disc: l.disc, by: l.by, status: l.status, review: l.review,
+    ...d.state.lessons.map((l) => ({ type: 'lesson', id: l.id, kind: 'Bài học', title: lessonTitle(l), disc: l.disc, by: l.by, status: l.status, review: l.review, sentAt: l.sentAt || l.updatedAt || l.at,
       text: l.en || [l.khi, l.lam, l.kiem].join(' · '), href: `#/bai-hoc/${l.id}`, seed: l.seed, ticket: l.ticket, mergeInto: l.mergeInto, mergedIn: l.mergedIn, live: l.live })),
-    ...d.notes.filter((n) => n.draft && !(n.draft.status === 'da_duyet' && n.draft.proposals?.length)).map((n) => ({ type: 'note', id: n.name, kind: 'Note', title: `${n.name}.md`, disc: n.disc, by: n.draft.by, status: n.draft.status, review: n.draft.review, href: `#/skill/${n.name}` })),
-    ...d.state.files.filter((f) => f.target === 'harness').map((f) => ({ type: 'file', id: f.id, kind: 'Tài nguyên', title: f.name, disc: f.disc, by: f.by, status: f.status, review: f.review, text: f.use, href: `#/tai-lieu?f=${f.id}` })),
+    ...d.notes.filter((n) => n.draft && !(n.draft.status === 'da_duyet' && n.draft.proposals?.length)).map((n) => ({ type: 'note', id: n.name, kind: 'Note', title: `${n.name}.md`, disc: n.disc, by: n.draft.by, status: n.draft.status, review: n.draft.review, sentAt: n.draft.sentAt || n.draft.at, href: `#/skill/${n.name}` })),
+    ...d.state.files.filter((f) => f.target === 'harness').map((f) => ({ type: 'file', id: f.id, kind: 'Tài nguyên', title: f.name, disc: f.disc, by: f.by, status: f.status, review: f.review, sentAt: f.sentAt || f.at, text: f.use, href: `#/tai-lieu?f=${f.id}` })),
   ];
 }
 export const itemOf = (type, id) => allItems().find((x) => x.type === type && x.id === id);
@@ -328,8 +333,12 @@ export function similarHtml(list) {
 }
 
 // ---------- comments (#5): talk on the item itself; @Tên nhắc người, thông báo hiện trên Bàn của tôi ----------
-export const hrefOfItem = (type, id) => (type === 'ticket' ? `#/phieu?p=${id}` : type === 'lesson' ? `#/bai-hoc/${id}` : type === 'file' ? `#/tai-lieu?f=${id}` : type === 'proposal' ? `#/don/${id}` : type === 'kanban' ? `#/kanban?k=${id}` : `#/skill/${id}`);
-export function labelOfItem(type, id) {
+export const hrefOfItem = (type, id) => (type === 'ticket' ? `#/phieu?p=${id}` : type === 'lesson' ? `#/bai-hoc/${id}` : type === 'file' ? `#/tai-lieu?f=${id}` : type === 'proposal' ? `#/don/${id}` : type === 'kanban' ? `#/kanban?k=${id}`
+  : type === 'work' ? `#/harness?tab=ket-qua&xem=${id}&o=nx` : type === 'tool' ? `#/harness?tab=tool&t=${id}` : `#/skill/${id}`);
+// ref: the name a comment carries for a target the team's data does not hold (the task of a run's work, a tool's name).
+export function labelOfItem(type, id, ref = '') {
+  if (type === 'work') return `bài làm ${ref || id}`;
+  if (type === 'tool') return `tool ${ref || id}`;
   if (type === 'ticket') { const t = S.d.state.tickets.find((x) => x.id === id); return `phiếu ${id}${t ? `: ${t.title}` : ''}`; }
   if (type === 'kanban') { const k = (S.d.state.kanban || []).find((x) => x.id === id); return `thẻ ${id}${k ? `: ${k.title}` : ''}`; }
   if (type === 'proposal') { const p = (S.d.state.proposals || []).find((x) => x.id === id); return `đơn sửa ${id}${p ? `: ${p.title}` : ''}`; }
@@ -351,21 +360,29 @@ function markRead(type, id) {
   }).catch(() => {}).finally(() => reading.delete(k));
 }
 const withMentions = (t) => esc(t).replace(/@([\p{L}]+)/gu, '<b class="at">@$1</b>');
+// The words of the comment box by what it hangs on. open: the box is the point of its panel, so the form always
+// shows (an empty thread elsewhere folds into one line).
+const CMT_TEXT = {
+  work: { title: 'Nhận xét kỹ sư', ph: 'Bài làm đúng, sai hay thiếu chỗ nào; cần sửa gì (gõ @Tên để nhắc người)…', none: 'Chưa ai nhận xét bài làm này. Viết điều bạn thấy khi đối chiếu với đề.', open: true },
+  tool: { title: 'Hướng dẫn nhanh & trao đổi', ph: 'Cách chạy, lưu ý khi dùng, hay câu hỏi (gõ @Tên để nhắc người)…' },
+};
 export function commentsHtml(type, id) {
   if (!id) return h`<p class="small muted" data-cmts="">Lưu mục này trước để viết trao đổi.</p>`;
   const list = commentsOf(type, id);
+  const tx = { title: 'Trao đổi', ph: 'Viết câu hỏi hay ý kiến (gõ @Tên để nhắc người)…', ...CMT_TEXT[type] };
   if (list.some((c) => c.mentions.includes(S.as) && !c.read?.[S.as])) setTimeout(() => markRead(type, id), 0);
   const target = `${type}:${id}`;
   const mentions = Object.entries(PEOPLE).filter(([k]) => k !== S.as)
     .map(([, p]) => h`<button type="button" class="at-link" data-act="cmt-at" data-name="${p.name}" data-target="${target}">@${p.name}</button>`)
     .reduce((a, b) => [...a, ' · ', b], []).slice(1);
   const form = h`<div class="stack" style="gap:8px">
-    <textarea rows="2" data-cmt="${target}" placeholder="Viết câu hỏi hay ý kiến (gõ @Tên để nhắc người)…" aria-label="Viết trao đổi"></textarea>
+    <textarea rows="2" data-cmt="${target}" placeholder="${tx.ph}" aria-label="Viết: ${tx.title}"></textarea>
     <div class="step-foot"><span class="small muted">Nhắc: ${mentions}</span><button type="button" class="btn sm" data-act="cmt-send" data-target="${target}">Gửi</button></div></div>`;
-  if (!list.length) {
-    return h`<details class="cmt-fold" data-cmts="${target}"><summary>Trao đổi (0) · Viết bình luận</summary>${form}</details>`;
+  if (!list.length && !tx.open) {
+    return h`<details class="cmt-fold" data-cmts="${target}"><summary>${tx.title} (0) · Viết bình luận</summary>${form}</details>`;
   }
-  return h`<section class="cmts" data-cmts="${target}" aria-label="Trao đổi"><h3>Trao đổi · ${list.length}</h3>
+  if (!list.length) return h`<section class="cmts" data-cmts="${target}" aria-label="${tx.title}"><h3>${tx.title}</h3><p class="small muted">${tx.none}</p>${form}</section>`;
+  return h`<section class="cmts" data-cmts="${target}" aria-label="${tx.title}"><h3>${tx.title} · ${list.length}</h3>
     <ul class="cmt-list">${list.map((c) => h`<li class="${c.mentions.includes(S.as) ? 'me' : ''}"><div class="row small"><b>${who(c.by)}</b><span class="muted">${ago(c.at)}</span></div><p>${raw(withMentions(c.text))}</p></li>`)}</ul>
     ${form}</section>`;
 }

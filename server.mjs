@@ -14,7 +14,7 @@ import { execFile } from 'node:child_process';
 import { zipEntries, zipRead } from './lib/zip.mjs';
 import { workViews, workPdf } from './lib/workview.mjs';
 import { normalizeText, textHash, diffHunks, threeWayMerge, resolveBlocks, lessonSnapshot, lessonHash, mergeLessonFields, createWriteQueue } from './lib/merge3.mjs';
-import { fileBackend, redisBackend, redisEnv, storeEnvNames } from './lib/backend.mjs';
+import { fileBackend, redisBackend, redisEnv, storeEnvNames, DIST_ID } from './lib/backend.mjs';
 import { authRoute, sessionUser } from './lib/auth.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -60,7 +60,23 @@ const WORD = /[A-Za-z0-9][A-Za-z0-9'.-]*/g;
 const words = (t) => (String(t).match(WORD) || []).map((w) => w.toLowerCase());
 const grams = (ws, n = 9) => { const s = new Set(); for (let i = 0; i + n <= ws.length; i++) s.add(ws.slice(i, i + n).join(' ')); return s; };
 let BRIEF = null;
-const OUT_TYPES = new Set(['pdf', 'xlsx', 'xls', 'csv', 'docx', 'doc', 'md', 'txt', 'json', 'png', 'jpg', 'jpeg', 'svg', 'dxf', 'dwg', 'ifc', 'zip', 'py', 'html', 'pptx']);
+// One task's brief laid out for the "Đề & yêu cầu" side of the work panel (GET /api/task-brief/<bài>): what the task
+// asks, what goes in, where the answer goes. Châu asked for it on 2026-12-10 so an engineer reads the task next to
+// the agent's work; it is sent one task at a time, only to a logged-in member, and never rides in /api/state.
+function briefView(full, sections) {
+  const head = sections[0] || '';
+  const body = (name) => { const s = sections.find((x) => x.startsWith(name)); return s ? s.slice(s.indexOf('\n') + 1).trim() : ''; };
+  const meta = (label) => ((head.match(new RegExp(`^- ${label}:\\s*(.+)$`, 'm')) || [])[1] || '').trim().slice(0, 400);
+  const at = full.search(/^## Instruction.*$/m);
+  const inputs = body('Input files').split(/\r?\n/).filter((l) => l.startsWith('- ')).slice(0, 300).map((l) => {
+    const m = l.match(/^- path: (.+?), format: ([\w.+-]+), bytes: (\d+)\s*$/);
+    return m ? { path: m[1].slice(0, 300), format: m[2].slice(0, 20), bytes: Number(m[3]) } : { path: l.slice(2, 302), format: '', bytes: null };
+  });
+  return { title: ((head.match(/^# [^:\n]+:\s*(.+)$/m) || [])[1] || '').trim().slice(0, 300), summary: meta('Summary'), limits: meta('Time limit'),
+    deliver: body('Deliverables').slice(0, 2000), inputs,
+    instruction: (at < 0 ? '' : full.slice(at).replace(/^## Instruction.*\r?\n/, '')).trim().slice(0, 60000) };
+}
+const OUT_TYPES =new Set(['pdf', 'xlsx', 'xls', 'csv', 'docx', 'doc', 'md', 'txt', 'json', 'png', 'jpg', 'jpeg', 'svg', 'dxf', 'dwg', 'ifc', 'zip', 'py', 'html', 'pptx']);
 async function briefs() {
   if (BRIEF) return BRIEF;
   const ids = []; const g = new Set(); const names = new Set(); const tasks = []; const byId = {};
@@ -77,7 +93,7 @@ async function briefs() {
     const fromOut = sections.filter((s) => /^(Deliverable|What to deliver|Where to put your answer)/.test(s)).join('\n');
     const typesIn = (t) => [...new Set((t.match(/\.([a-z0-9]{2,4})\b/gi) || []).map((x) => x.slice(1).toLowerCase()).filter((x) => OUT_TYPES.has(x)))].sort();
     const outTypes = typesIn(fromOut).length ? typesIn(fromOut) : typesIn(instr);
-    byId[id] = { instr, hasApps: /^- \S/m.test(mcp), inputs, outTypes, outFrom: typesIn(fromOut).length ? 'deliverable' : outTypes.length ? 'instruction' : '' };
+    byId[id] = { instr, hasApps: /^- \S/m.test(mcp), inputs, outTypes, outFrom: typesIn(fromOut).length ? 'deliverable' : outTypes.length ? 'instruction' : '', view: briefView(full, sections) };
     for (const x of grams(words(instr))) g.add(x);
     for (const m of instr.matchAll(/\b([A-Z][a-z]{2,}(?: [A-Z][a-z]{2,}){1,2})\b/g)) names.add(m[1]);
   }
@@ -281,10 +297,10 @@ async function listNotes(state) {
   for (const [name, text] of await BE.skills()) {
     const draft = state.drafts[name];
     const cur = draft?.text ?? text;
-    out.push({ name, ...noteInfo(name), ...header(cur), words: cur.split(/\s+/).filter(Boolean).length, draft: draft ? { by: draft.by, status: draft.status, at: draft.at, review: draft.review, proposals: draft.proposals } : null });
+    out.push({ name, ...noteInfo(name), ...header(cur), words: cur.split(/\s+/).filter(Boolean).length, draft: draft ? { by: draft.by, status: draft.status, at: draft.at, sentAt: draft.sentAt, review: draft.review, proposals: draft.proposals } : null });
   }
   for (const [name, d] of Object.entries(state.drafts)) {
-    if (!out.some((n) => n.name === name)) out.push({ name, ...noteInfo(name), ...header(d.text), words: d.text.split(/\s+/).filter(Boolean).length, draft: { by: d.by, status: d.status, at: d.at, review: d.review, proposals: d.proposals }, isNew: true });
+    if (!out.some((n) => n.name === name)) out.push({ name, ...noteInfo(name), ...header(d.text), words: d.text.split(/\s+/).filter(Boolean).length, draft: { by: d.by, status: d.status, at: d.at, sentAt: d.sentAt, review: d.review, proposals: d.proposals }, isNew: true });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -368,7 +384,19 @@ function seed() {
 }
 // Collections added by the redesign (docs/REDESIGN.md); older state files get them empty.
 // tools: what members post on the Harness & Tool page; toolRunners: who runs each tool (the project's groups too).
-const EXTRA = () => ({ tickets: [], verdicts: {}, tests: [], activity: [], harnessTodo: {}, versions: [], engChecks: {}, comments: [], proposals: [], kanban: [], tools: [], toolRunners: {} });
+// claims: who is running which task right now (#/luot); pin: the team's latest decisions, pinned by Châu on the desk;
+// bellSeen: what each person has already seen in the bell.
+const EXTRA = () => ({ tickets: [], verdicts: {}, tests: [], activity: [], harnessTodo: {}, versions: [], engChecks: {}, comments: [], proposals: [], kanban: [], tools: [], toolRunners: {},
+  claims: [], pin: null, bellSeen: {} });
+// A claim ("Tôi nhận chạy bài này") tells the others to stay off a task for a few hours: it ends by itself, when the
+// person drops it, or when their run of the task is uploaded.
+const CLAIM_HOURS = 4;
+const liveClaims = (state, now = Date.now()) => (state.claims || []).filter((c) => Date.parse(c.until) > now);
+// The credit the paid Hermes runs draw on (Google Cloud, about 300 USD: Châu, 2026-12-08). The page shows the measured
+// cost of the team's API runs against it.
+const CREDIT_USD = 300;
+// A member's tool keeps the bytes of this many earlier versions (the list of versions itself is kept longer).
+const TOOL_KEEP = 5;
 // The sample data is written only when there is no state file yet. A file that exists but cannot be read or parsed
 // is never replaced: the request fails with a clear message, and the team's data stays on disk to be restored.
 // Which stored version each loaded state came from: a save on the web swaps only that version (lib/backend.mjs).
@@ -726,14 +754,24 @@ const fold = (s) => String(s).normalize('NFD').replace(/\p{M}/gu, '').replace(/�
 const USERS = ['chau', 'phuong', 'hoc', 'tuan', 'hung'];
 const NAME = { chau: 'Châu', phuong: 'Phương', hoc: 'Học', tuan: 'Tuấn', hung: 'Hưng' };
 const mentionsIn = (text, by) => [...new Set([...String(text).matchAll(/@([\p{L}]+)/gu)].map((m) => fold(m[1])).filter((u) => USERS.includes(u) && u !== by))];
+// What a comment may hang on: null when there is no such thing, else { ref }. ref is the name to show for a target
+// the team's data does not hold: the work of a run ("Nhận xét kỹ sư" in the work panel) and a tool of the project's
+// packs come from dist/, so the comment carries the task or the tool's name itself.
 async function commentTarget(state, type, id) {
-  if (type === 'ticket') return !!state.tickets.find((t) => t.id === id);
-  if (type === 'lesson') return !!state.lessons.find((l) => l.id === id);
-  if (type === 'file') return !!state.files.find((f) => f.id === id);
-  if (type === 'proposal') return !!(state.proposals || []).find((p) => p.id === id);
-  if (type === 'kanban') return !!(state.kanban || []).find((k) => k.id === id);
-  if (type === 'note') return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) && (!!state.drafts[id] || (await BE.skills()).has(id));
-  return false;
+  const ok = (x) => (x ? {} : null);
+  if (typeof id !== 'string') return null;
+  if (type === 'ticket') return ok(state.tickets.find((t) => t.id === id));
+  if (type === 'lesson') return ok(state.lessons.find((l) => l.id === id));
+  if (type === 'file') return ok(state.files.find((f) => f.id === id));
+  if (type === 'proposal') return ok((state.proposals || []).find((p) => p.id === id));
+  if (type === 'kanban') return ok((state.kanban || []).find((k) => k.id === id));
+  if (type === 'note') return ok(/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) && (!!state.drafts[id] || (await BE.skills()).has(id)));
+  if (type === 'work') { const w = DIST_ID.test(id) && (await BE.dist()).works.find((x) => x.id === id); return w ? { ref: w.task, task: w.task } : null; }
+  if (type === 'tool') {
+    const t = state.tools.find((x) => x.id === id) || (DIST_ID.test(id) && (await BE.dist()).tools.find((x) => x.id === id));
+    return t ? { ref: t.name } : null;
+  }
+  return null;
 }
 const str = (v, n) => String(v ?? '').slice(0, n);
 
@@ -853,8 +891,10 @@ const find = (state, type, id) => (type === 'lesson' ? state.lessons.find((x) =>
     : type === 'proposal' ? (state.proposals || []).find((x) => x.id === id)
       : type === 'kanban' ? (state.kanban || []).find((x) => x.id === id)
         : type === 'note' ? state.drafts[id] : null);
-function titleOf(state, type, id) {
+function titleOf(state, type, id, ref = '') {
   if (type === 'ticket') return `phiếu ${id}`;
+  if (type === 'work') return `bài làm ${ref || id}`;
+  if (type === 'tool') return `tool ${ref || id}`;
   const x = find(state, type, id);
   if (type === 'kanban') return `thẻ ${id} (${x?.title || ''})`;
   if (type === 'proposal') return `đơn sửa ${id} (${x?.targetType === 'note' ? `${x.targetId}.md` : x?.targetId || ''})`;
@@ -876,7 +916,8 @@ async function redIssues(state, type, id) {
   }
   return issues.filter((i) => i.level === 'bad');
 }
-const hrefOf = (type, id) => (type === 'lesson' ? `#/bai-hoc/${id}` : type === 'file' ? `#/tai-lieu?f=${id}` : type === 'ticket' ? `#/phieu?p=${id}` : type === 'proposal' ? `#/don/${id}` : type === 'kanban' ? `#/kanban?k=${id}` : `#/skill/${id}`);
+const hrefOf = (type, id) => (type === 'lesson' ? `#/bai-hoc/${id}` : type === 'file' ? `#/tai-lieu?f=${id}` : type === 'ticket' ? `#/phieu?p=${id}` : type === 'proposal' ? `#/don/${id}` : type === 'kanban' ? `#/kanban?k=${id}`
+  : type === 'work' ? `#/harness?tab=ket-qua&xem=${id}&o=nx` : type === 'tool' ? `#/harness?tab=tool&t=${id}` : `#/skill/${id}`);
 const FLOW = { nhap: ['dang_thu'], tra_lai: ['dang_thu', 'nhap'], dang_thu: ['cho_duyet', 'nhap'], cho_duyet: ['da_duyet', 'tra_lai', 'nhap'], da_duyet: ['tra_lai'], trong_harness: [], da_gop: [] };
 const FLOW_PROPOSAL = { nhap: ['dang_thu'], tra_lai: ['dang_thu', 'nhap'], dang_thu: ['cho_duyet', 'nhap'], cho_duyet: ['da_duyet', 'tra_lai', 'nhap'], da_duyet: [], trong_harness: [] };
 const isToday = (iso) => new Date(iso).toDateString() === new Date().toDateString();
@@ -950,22 +991,44 @@ export async function handle(req, res) {
         try { view = workViews(zip); } catch { /* the download still works */ }
         return send(res, 200, { work: row, ...view });
       }
+      // The page's light check (the bell asks every few minutes): one short tag that changes when the team's data or
+      // the project's packs change. No state is loaded; the page loads /api/state again only when the tag moved.
+      if (path === '/api/pulse') return send(res, 200, { tag: await BE.pulseTag() });
+      // One task's brief for the work panel ("Đề & yêu cầu" next to the agent's work): see briefView().
+      const tb = path.match(/^\/api\/task-brief\/([a-z0-9][a-z0-9-]{2,80})$/);
+      if (tb) {
+        const x = (await briefs()).byId[tb[1]];
+        return x ? send(res, 200, { task: tb[1], ...x.view }) : send(res, 404, { error: 'Không có bài này' });
+      }
+      // Read before the state: a save that lands in between leaves the page with an older tag, so its next check
+      // loads again (never the other way round).
+      const tag = path === '/api/state' ? await BE.pulseTag() : '';
       const state = await load();
       const tf = path.match(/^\/api\/tool-file\/([\w-]{3,40})$/);
       if (tf) {
+        // ?v=<n> is an earlier version of the tool, while its bytes are kept (TOOL_KEEP).
         const t = state.tools.find((x) => x.id === tf[1]);
-        const buf = t ? await BE.getFile(t.id) : null;
+        const want = Number(url.searchParams.get('v') || 0);
+        const old = t && want && want !== (t.v || 1) ? (t.history || []).find((x) => x.v === want) : null;
+        if (t && want && want !== (t.v || 1) && !old?.file) return send(res, 404, { error: 'Bản này không còn giữ tệp' });
+        const buf = t ? await BE.getFile(old ? old.file : t.file || t.id) : null;
         if (!buf) return send(res, 404, { error: 'Không có tool này' });
-        return sendDownload(res, buf, t.fileName);
+        return sendDownload(res, buf, old ? old.fileName : t.fileName);
       }
       if (path === '/api/state') {
         const notes = await listNotes(state);
         const all = await scores();
         const proposalMeta = await proposalMetaAll(state);
         const proposals = (state.proposals || []).map(({ baseText, afterText, appliedText, ...rest }) => rest);
-        return send(res, 200, { host: { hosted: HOSTED, me }, state: { ...state, drafts: undefined, proposals }, proposalMeta, notes, coverage: await coverage(state, notes),
-          tasks: (await briefs()).tasks, runs: await runsNotes(all), scores: all, flagCatalog: await flagCatalog(),
-          limits: { lesson: LESSON_BUDGET, resFile: RES_MAX_FILE, resTotal: RES_MAX_TOTAL, resCount: RES_MAX_COUNT, upload: MAX_UPLOAD, testsPerDay: 2 } });
+        // The harness packs with the knowledge version each one carries (newest first), and what the team's API runs
+        // have cost so far. Both are extras: a pack index or a metrics file caught half-written must not stop the page.
+        const packs = await BE.dist().catch(() => null);
+        const builds = (packs?.harness || []).map(({ id, made, commit, knowledge_version, knowledge_pulled }) => ({ id, made, commit, knowledge_version, knowledge_pulled }));
+        const paid = ((await BE.metrics().catch(() => null))?.runs || []).filter((r) => typeof r.usd === 'number' && !r.usd_is_estimate);
+        const spend = { usd: Math.round(paid.reduce((s, r) => s + r.usd, 0) * 100) / 100, runs: paid.length, credit: CREDIT_USD };
+        return send(res, 200, { host: { hosted: HOSTED, me }, tag, state: { ...state, drafts: undefined, proposals, claims: liveClaims(state) }, proposalMeta, notes, coverage: await coverage(state, notes),
+          tasks: (await briefs()).tasks, runs: await runsNotes(all), scores: all, flagCatalog: await flagCatalog(), builds, spend,
+          limits: { lesson: LESSON_BUDGET, resFile: RES_MAX_FILE, resTotal: RES_MAX_TOTAL, resCount: RES_MAX_COUNT, upload: MAX_UPLOAD, testsPerDay: 2, claimHours: CLAIM_HOURS } });
       }
       const pm = path.match(/^\/api\/proposal\/([\w-]+)$/);
       if (pm) {
@@ -1234,16 +1297,98 @@ export async function handle(req, res) {
       await save(state);
       return send(res, 200, { id, runners });
     }
+    // A new version of a member's tool, in place: the id stays, so the people who run it, its comments and the list of
+    // earlier versions stay with it. The bytes of the last TOOL_KEEP earlier versions can still be downloaded.
+    if (path === '/api/tool-update') {
+      const t = state.tools.find((x) => x.id === String(b.id || ''));
+      if (!t) return send(res, 404, { error: 'Không có tool này' });
+      if (b.by !== 'chau' && t.by !== b.by) return send(res, 403, { error: 'Chỉ người đăng tool hay Châu cập nhật được' });
+      const data = Buffer.from(String(b.data || ''), 'base64');
+      if (!data.length) return send(res, 400, { error: 'Chưa chọn tệp của bản mới' });
+      if (data.length > MAX_UPLOAD) return send(res, 413, { error: 'Tệp quá 3 MB: bỏ bớt tệp lớn rồi nén lại' });
+      const fileName = String(b.fileName || '').replace(/\\/g, '/').split('/').pop().replace(/[^\p{L}\p{N}._ -]/gu, '_').slice(0, 120);
+      const ext = fileName.includes('.') ? fileName.split('.').pop().toLowerCase() : '';
+      if (!TOOL_EXT.has(ext)) return send(res, 400, { error: `Không nhận tệp .${ext || '?'}. Tool là tệp ${[...TOOL_EXT].map((x) => `.${x}`).join(', ')}` });
+      const note = str(b.note, 300).trim();
+      if (note.length < 5) return send(res, 400, { error: 'Viết một câu: bản này đổi gì so với bản trước' });
+      const purpose = b.purpose === undefined ? t.purpose : str(b.purpose, 400).trim();
+      if (purpose.length < 10) return send(res, 400, { error: 'Viết một câu: tool này dùng để làm gì' });
+      const found = toolProblems(fileName, ext, data);
+      if (found.length) return send(res, 422, { error: found.slice(0, 3).join(' · '), problems: found.slice(0, 20) });
+      const now = new Date().toISOString();
+      const v = (t.v || 1) + 1;
+      const key = `${t.id}-v${v}-${randomBytes(2).toString('hex')}`;
+      await BE.putFile(key, data);
+      const history = [{ v: t.v || 1, fileName: t.fileName, size: t.size, by: t.updatedBy || t.by, at: t.updatedAt || t.at, note: t.note || '', file: t.file || t.id }, ...(t.history || [])].slice(0, 20);
+      const gone = history.slice(TOOL_KEEP).filter((x) => x.file).map((x) => x.file);
+      for (const x of history.slice(TOOL_KEEP)) delete x.file;
+      Object.assign(t, { v, fileName, ext, size: data.length, file: key, note, purpose, cmd: b.cmd === undefined ? t.cmd : str(b.cmd, 300).trim(), updatedAt: now, updatedBy: b.by, history });
+      log(state, b.by, `cập nhật tool ${t.name} lên bản ${v}: ${note}`, `#/harness?tab=tool&t=${t.id}`);
+      // A save that loses a race runs the step again with a new key: drop the bytes this attempt stored.
+      try { await save(state); } catch (e) { await BE.delFile(key).catch(() => {}); throw e; }
+      for (const k of gone) await BE.delFile(k).catch(() => {});
+      return send(res, 200, { tool: t });
+    }
     if (path === '/api/tool-delete') {
       const t = state.tools.find((x) => x.id === String(b.id || ''));
       if (!t) return send(res, 404, { error: 'Không có tool này' });
       if (b.by !== 'chau' && t.by !== b.by) return send(res, 403, { error: 'Chỉ người đăng tool hay Châu xóa được' });
       state.tools = state.tools.filter((x) => x.id !== t.id);
       delete state.toolRunners[t.id];
+      state.comments = state.comments.filter((c) => !(c.type === 'tool' && c.item === t.id));
       log(state, b.by, `xóa tool ${t.name}`, '#/harness?tab=tool');
       await save(state);
-      await BE.delFile(t.id).catch(() => {});
+      for (const k of [t.file || t.id, ...(t.history || []).map((x) => x.file).filter(Boolean)]) await BE.delFile(k).catch(() => {});
       return send(res, 200, { deleted: true });
+    }
+    // "Tôi nhận chạy bài này" on the task list: one live claim per task. Taking it again renews the hours.
+    if (path === '/api/claim') {
+      if (!USERS.includes(b.by)) return send(res, 400, { error: 'Chọn người ở ô "Xem như" trước' });
+      const task = (await briefs()).tasks.find((t) => t.id === b.task);
+      if (!task) return send(res, 404, { error: 'Không có bài này' });
+      const now = Date.now();
+      state.claims = liveClaims(state, now);
+      const cur = state.claims.find((c) => c.task === task.id);
+      if (b.action === 'release') {
+        if (cur && cur.by !== b.by && b.by !== 'chau') return send(res, 403, { error: `Chỉ ${NAME[cur.by]} hay Châu bỏ nhận được bài này` });
+        if (cur) {
+          state.claims = state.claims.filter((c) => c !== cur);
+          log(state, b.by, `bỏ nhận chạy bài ${task.id}${cur.by !== b.by ? ` của ${NAME[cur.by]}` : ''}`, `#/luot?bai=${task.id}`);
+        }
+      } else {
+        if (!SEES_ALL.has(b.by) && !(USER_DISCS[b.by] || []).includes(task.disc)) return send(res, 403, { error: `Bài ${task.id} không thuộc ngành của bạn` });
+        if (cur && cur.by !== b.by) return send(res, 409, { error: `${NAME[cur.by]} đã nhận chạy bài này. Chọn bài khác, hoặc nhắn ${NAME[cur.by]} nếu cần chạy cùng.`, claim: cur });
+        const until = new Date(now + CLAIM_HOURS * 3600e3).toISOString();
+        if (cur) cur.until = until;
+        else {
+          state.claims.push({ task: task.id, by: b.by, at: new Date(now).toISOString(), until });
+          log(state, b.by, `nhận chạy bài ${task.id}`, `#/luot?bai=${task.id}`);
+        }
+      }
+      await save(state);
+      return send(res, 200, { claims: state.claims });
+    }
+    // "Chốt mới nhất của đội": at most three short lines Châu pins at the top of every desk. Empty text takes it down.
+    if (path === '/api/pin') {
+      if (b.by !== 'chau') return send(res, 403, { error: 'Chỉ Châu ghim chốt của đội' });
+      const lines = String(b.text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      if (lines.length > 3) return send(res, 400, { error: 'Tối đa 3 dòng: giữ lại điều cả đội cần nhớ trong tuần này' });
+      const text = lines.join('\n');
+      if (text.length > 400) return send(res, 400, { error: `Bảng tin dài ${text.length} ký tự, tối đa 400` });
+      state.pin = text ? { text, by: b.by, at: new Date().toISOString() } : null;
+      log(state, b.by, text ? 'ghim chốt mới của đội' : 'gỡ bảng tin ghim', '#/ban');
+      await save(state);
+      return send(res, 200, { pin: state.pin });
+    }
+    // The bell was opened: what is listed now counts as seen for this person (mentions keep their own read mark).
+    if (path === '/api/bell-seen') {
+      if (!USERS.includes(b.by)) return send(res, 400, { error: 'Chọn người ở ô "Xem như" trước' });
+      const before = state.bellSeen[b.by] || {};
+      const harness = DIST_ID.test(String(b.harness || '')) ? String(b.harness) : before.harness || '';
+      const now = new Date().toISOString();
+      state.bellSeen[b.by] = { at: now, harness, harnessAt: harness && harness === before.harness ? before.harnessAt || now : now };
+      await save(state);
+      return send(res, 200, { seen: state.bellSeen[b.by] });
     }
     if (path === '/api/file-meta') {
       const f = state.files.find((x) => x.id === b.id);
@@ -1342,6 +1487,7 @@ export async function handle(req, res) {
         item.autoMerged = propEval.merge.autoMerged;
       }
       item.status = b.status;
+      if (b.status === 'cho_duyet') item.sentAt = now; // when it reached Châu's queue (the bell lists it from then)
       if (b.review) item.review = { ...b.review, by: b.by, at: now };
       const title = titleOf(state, b.type, b.id);
       const verb = { dang_thu: 'gửi thử', cho_duyet: 'gửi duyệt', da_duyet: 'nhận', tra_lai: 'trả lại', nhap: 'đưa về nháp' }[b.status] || b.status;
@@ -1466,6 +1612,8 @@ export async function handle(req, res) {
       const keep = summary ? Object.fromEntries(['score', 'status', 'measured', 'date', 'model', 'harness', 'judge', 'seconds'].filter((k) => summary[k] !== undefined).map((k) => [k, summary[k]])) : null;
       digest.upload = { by: b.by, at: new Date().toISOString(), name, bytes: buf.length, files: entries.length, summary: keep };
       await BE.putRun(trace, buf, JSON.stringify(digest));
+      // The run is in: the uploader's claim on this task has done its job.
+      state.claims = liveClaims(state).filter((c) => !(c.task === digest.task && c.by === b.by));
       log(state, b.by, `tải lên lượt chạy ${trace} (${digest.task})`, `#/luot/${trace}`);
       // A save that loses a race runs the step again: drop this attempt's copy so the trace is free for it.
       try { await save(state); } catch (e) { await BE.delRun(trace).catch(() => {}); throw e; }
@@ -1505,7 +1653,8 @@ export async function handle(req, res) {
         state.tickets.unshift(row);
       }
       const before = row.status; const ownerBefore = row.owner;
-      for (const k of ['title', 'code', 'cls', 'sev', 'trace', 'key', 'task', 'disc', 'step', 'excerpt', 'owner', 'status', 'note', 'resolution']) {
+      // work: the run's work this ticket was opened from (the work panel); harness: the harness that made that run.
+      for (const k of ['title', 'code', 'cls', 'sev', 'trace', 'key', 'task', 'disc', 'step', 'excerpt', 'owner', 'status', 'note', 'resolution', 'work', 'harness']) {
         if (t[k] !== undefined) row[k] = typeof t[k] === 'string' ? t[k].slice(0, k === 'excerpt' || k === 'note' || k === 'resolution' ? 1500 : 200) : t[k];
       }
       if (!['mo', 'dang_sua', 'cho_do', 'dong'].includes(row.status)) return send(res, 400, { error: 'Trạng thái phiếu không hợp lệ' });
@@ -1574,10 +1723,11 @@ export async function handle(req, res) {
     if (path === '/api/comment') {
       const text = String(b.text || '').trim().slice(0, 2000);
       if (!text) return send(res, 400, { error: 'Viết nội dung trước' });
-      if (!(await commentTarget(state, b.type, b.id))) return send(res, 404, { error: 'Không có mục này' });
-      const row = { id: nextId(state, 'C'), type: b.type, item: b.id, by: b.by, text, at: new Date().toISOString(), mentions: mentionsIn(text, b.by), read: {} };
+      const target = await commentTarget(state, b.type, b.id);
+      if (!target) return send(res, 404, { error: 'Không có mục này' });
+      const row = { id: nextId(state, 'C'), type: b.type, item: b.id, by: b.by, text, at: new Date().toISOString(), mentions: mentionsIn(text, b.by), read: {}, ...target };
       state.comments.push(row);
-      log(state, b.by, `bình luận ở ${titleOf(state, b.type, b.id)}${row.mentions.length ? `, nhắc ${row.mentions.join(', ')}` : ''}`, hrefOf(b.type, b.id));
+      log(state, b.by, `${b.type === 'work' ? 'nhận xét' : 'bình luận'} ở ${titleOf(state, b.type, b.id, target.ref)}${row.mentions.length ? `, nhắc ${row.mentions.join(', ')}` : ''}`, hrefOf(b.type, b.id));
       await save(state);
       return send(res, 200, { comment: row });
     }

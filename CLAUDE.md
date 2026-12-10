@@ -68,6 +68,46 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   đã đổi thành dữ liệu thuần (`lib/workview.mjs`: Word → đoạn và bảng, Excel/CSV → lưới, mã và Markdown → chữ, zip nộp
   mở một cấp); trang tự dựng HTML và escape mọi giá trị. PDF mở ở thẻ mới qua `/api/work/<id>/pdf/<n>`; bản vẽ CAD thì
   tải về. Đọc zip dùng chung ở `lib/zip.mjs`. Test: `tests/workview.test.mjs`.
+- **Bảng "Xem bài" là nơi kỹ sư soát bài** (thêm 2026-12-10, ý của Châu):
+  - bên cạnh bài làm có hai phần: **Đề & yêu cầu** (`GET /api/task-brief/<bài>`: tên bài, giới hạn, phải nộp, tài liệu
+    đầu vào, nguyên văn đề) và **Nhận xét kỹ sư** (bình luận loại `work`, có `@Tên`; dòng bình luận giữ `ref` và `task`
+    là mã bài). Màn từ 980px: hai cột; hẹp hơn: ba tab, mỗi lúc một phần;
+  - chân bảng có **Mở phiếu lỗi từ lượt này** (phiếu giữ `work` và `harness`, điền sẵn bài, ngành, người giữ ngành, dòng
+    ghi lượt và gói harness) và **Viết bài học từ lượt này** (`#/bai-hoc/moi?disc=…&work=…&bai=…`);
+  - link mở thẳng: `#/harness?tab=ket-qua&xem=<id>` (thêm `&o=nx` để mở phần nhận xét, `&o=de` để mở đề).
+- **Tool có phiên bản và chỗ trao đổi** (thêm 2026-12-10): `POST /api/tool-update` (người đăng hay Châu; cần tệp và một
+  câu "bản này đổi gì") tăng số bản, giữ người chạy và bình luận; 5 bản gần nhất còn tệp (`TOOL_KEEP`), tải lại bằng
+  `GET /api/tool-file/<id>?v=<n>`. Dưới mỗi tool (cả nhóm tool của dự án mẹ) có ô "Hướng dẫn nhanh & trao đổi" (bình
+  luận loại `tool`). Link tới một tool: `#/harness?tab=tool&t=<id>`.
+- **Gói nào mang phiên bản kiến thức nào** (thêm 2026-12-10): mỗi dòng gói có `knowledge_version` và `knowledge_pulled`
+  (dự án mẹ ghi khi đóng gói, xem mục "Kéo kiến thức về harness"). Trang Tải harness, thanh trạng thái và bảng phiên bản
+  ở Đơn & Duyệt nói "bản vN đã đóng vào gói harness <commit>", hoặc nói chưa và in lệnh cần chạy.
+
+## Phối hợp đội (thêm 2026-12-10, ý của Châu)
+- **Nhận chạy bài** (`#/luot`, và trong Bộ chạy bài): nút "Tôi nhận chạy bài này" ghi `state.claims`
+  (`POST /api/claim { task, action?: 'release' }`). Mỗi bài một người giữ trong 4 giờ (`CLAIM_HOURS`), nhận lại là gia
+  hạn; người khác bấm thì được báo ai đang giữ (409). Người giữ hay Châu bỏ nhận được. Kỹ sư chỉ nhận bài ngành mình.
+- **Dòng "Tiến độ đội"** đầu trang Lượt chạy, tính lại mỗi lần vẽ: số ngày tới hạn 05/01/2027, số bài có lượt Hermes hợp
+  lệ, số bài kỹ sư đã soát (chấm cờ, đối chiếu, hay nhận xét ở bài làm), số bài đang có người chạy, tiền API đã đo so với
+  300 USD credit (`spend` trong `/api/state`: cộng `usd` đo được của `run-metrics.json`, chưa đối chiếu hóa đơn).
+- **Chuông** (`public/bell.js`, nút trên thanh trên): gom bốn thứ từ dữ liệu trang: ai nhắc `@Tên` mình, mục bị Châu trả
+  lại, mục chờ Châu duyệt (chỉ Châu), gói harness mới. Dấu "đã xem" theo người, lưu ở máy chủ (`state.bellSeen`,
+  `POST /api/bell-seen`), ghi khi mở bảng chuông. Lời nhắc `@Tên` giữ dấu đã đọc riêng của nó.
+- **Kiểm nhẹ:** 2,5 phút một lần, khi thẻ đang hiện, trang hỏi `GET /api/pulse` (một mã ngắn, không có dữ liệu); mã đổi
+  mới tải lại dữ liệu. Trang đang đọc chỉ vẽ lại khi là trang danh sách và không có gì đang gõ, đang chọn hay đang mở;
+  còn lại chỉ đổi menu và chuông. Không thêm kênh đẩy, không thêm phòng chat.
+- **Chốt mới nhất của đội:** Châu ghim tối đa 3 dòng, 400 ký tự (`POST /api/pin`), hiện đầu Bàn của tôi của mọi người.
+- **Không làm:** phòng chat dài; nút chạy API trả tiền từ trình duyệt (dễ vượt trần tiền). Châu chốt 2026-12-10.
+- Test: `tests/team-flow.test.mjs`.
+
+## Kéo kiến thức về harness (thêm 2026-12-10)
+- Web chỉ xuất bản vào kho của mình. `tools/export-published.mjs --out <thư mục> [--version N] [--local]` ghi một phiên
+  bản ra tệp thường kèm `manifest.json` (mã sha256 từng tệp); công cụ này từ chối ghi vào `skills/` hay `resources/` của
+  dự án mẹ.
+- Dự án mẹ kéo về bằng `python tools/pull_knowledge_web.py` (mặc định đọc kho của web qua `.env.vercel`; `--local` đọc
+  `.data/` ở máy; `--dry-run` chỉ xem). Lệnh đó kiểm note bằng `check_skill_drafts.py`, cất bản cũ vào `_archive/`, ghi
+  dấu `skills/_web-version.json`; `tools/pack_for_team.py` đọc dấu đó vào dòng gói.
+- Trang in đúng lệnh cho nơi nó chạy (`pullCmd()` trong `core.js`: bản ở máy thêm `--local`).
 
 ## Hỗ trợ người đọc và bố cục trang (thêm 2026-12-09)
 - Mã: `public/reader.js` (chạy sau mỗi lần vẽ trang, qua `enhancePage()` trong `ws.js`) và `public/glossary.js` (từ
@@ -112,6 +152,9 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
 - `server.mjs`: máy chủ Node, không cần cài gói. Cổng lấy từ `config.json`, hiện là 5182. Chạy bằng `node server.mjs`;
   trong app Claude dùng cấu hình `ple-workspace` (nằm trong `hackathon/.claude/launch.json`). Bản thử chạy song song ở
   cổng 5183 bằng cấu hình `ple-workspace-test` (`.claude/launch.json` của folder này, đặt `PORT=5183`).
+- **Thử việc có ghi dữ liệu:** `node tools/try-server.mjs` (cấu hình `ple-workspace-try` trong
+  `hackathon/.claude/launch.json`, cổng 5183) chạy máy chủ trên một bản sao tạm của `.data/` và bỏ mọi biến kho của web
+  khỏi môi trường, nên `.data/` thật và kho trực tuyến không bị đụng.
 - Máy chủ đọc danh sách tệp trong `public/` **lúc bật**: thêm tệp JS hay CSS mới thì phải bật lại máy chủ.
 - **Máy chủ đọc từ dự án mẹ, chỉ đọc:**
   - `skills/*.md`;
@@ -122,6 +165,11 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
     - `outFrom`: lấy từ mục mô tả đầu ra hay từ phần hướng dẫn.
 
     Bài kiểm thử ở `tests/run-upload.test.mjs` khóa luật này: chỉ đúng các trường đó, chỉ đuôi tệp.
+
+    Ngoại lệ thứ hai (2026-12-10, làm theo ý 1c của Châu "tab Tóm tắt đề & yêu cầu bên cạnh bài làm"; Châu đã nói
+    2026-12-08 đề là công khai): `GET /api/task-brief/<bài>` gửi tên bài, tóm tắt, giới hạn, phần phải nộp, danh sách
+    tài liệu đầu vào và nguyên văn đề của **một** bài, chỉ khi người đã đăng nhập mở bảng "Xem bài". `/api/state` vẫn
+    không mang chữ của đề (`tests/team-flow.test.mjs` khóa). Chữ đề vẫn không vào kho GitHub.
   - `results/*/run-*/summary.json`: chỉ đọc điểm;
   - `team-web/prototype/data/*.json`: bản tóm tắt log do `hackathon/tools/run_digest.py` tạo (dòng thời gian, cờ lỗi,
     sổ tay agent, note đã đẩy và đã mở), và `catalog.json` (15 mã cờ, 6 lớp);
@@ -131,7 +179,8 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
 - **Máy chủ chỉ ghi vào `.data/` của folder này** (bản trên Vercel: chỉ ghi vào Redis, cùng các mục dưới đây):
   - `state.json`: bài học, tệp, nháp note, yêu cầu chạy thử; từ phiên 2 thêm `tickets` (phiếu lỗi), `verdicts` (kỹ sư
     chấm cờ D1, D2), `tests` (bằng chứng thử), `activity`, `harnessTodo`, `versions`, `engChecks` (đối chiếu kỹ sư theo
-    lượt), `comments` (trao đổi, `@Tên` nhắc người);
+    lượt), `comments` (trao đổi, `@Tên` nhắc người); từ 2026-12-10 thêm `claims` (ai đang nhận chạy bài nào), `pin`
+    (chốt Châu ghim), `bellSeen` (dấu đã xem chuông theo người), và `history` trong từng tool (các bản trước);
   - `files/`: tệp tải lên;
   - `runs/`: gói lượt chạy thành viên tải lên ở Lượt chạy → Bộ chạy bài.
     - Mỗi lượt có `<trace>.json` (bản tóm tắt của `run_digest.py`, kèm người tải và điểm lấy từ `summary.json`) và
@@ -144,7 +193,8 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   - `published/v<N>/`: bản xuất bản.
 
   **Không bao giờ ghi vào `hackathon/skills/`.** Đưa kiến thức đã duyệt vào harness thật là việc của script
-  `pull_knowledge_web.py` sẽ viết sau, chạy trên máy chạy bài.
+  `hackathon/tools/pull_knowledge_web.py` (viết 2026-12-10), do người chạy trên máy chạy bài; xem mục "Kéo kiến thức về
+  harness".
 - **Giao diện v6** (từ 2026-12-07): theo skill `/frontend-vip-chuyen-nghiep`; quy tắc ở `docs/DESIGN.md`.
   - Khung trang:
     - thanh bên `aside.side` gồm `#cmd-btn` và `#nav`;
@@ -257,7 +307,7 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   - chữ hiển thị tiếng Việt, tên trong code tiếng Anh.
 - **Kiểm sau khi sửa:**
   1. `node --check server.mjs` và `node --check` từng tệp `public/*.js`, `lib/*.mjs`.
-  2. `node --test tests/*.mjs` trong Git Bash (10 tệp, 60 bài kiểm ngày 2026-12-09; Node 22 không nhận tên thư mục
+  2. `node --test tests/*.mjs` trong Git Bash (11 tệp, 67 bài kiểm ngày 2026-12-10; Node 22 không nhận tên thư mục
      `tests/`, phải để shell liệt kê tệp). Kiểm thử chạy máy chủ trên thư mục dữ liệu tạm (`PLE_DATA_DIR`).
      `hosted.test.mjs` chạy bản trực tuyến trên một Upstash giả (giới hạn 1 MB mỗi lệnh) và hai máy chủ cùng ghi.
   3. Mở trang, chạy thử cả vòng (cờ lỗi → phiếu → bài học → gửi thử → Agent thấy gì → gửi duyệt → duyệt → xuất bản →
@@ -284,5 +334,7 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
    - chép `resources/` vào container;
    - biến môi trường cho bản đang thử;
    - luật kiểm mới.
-4. **Script `pull_knowledge_web.py`:** chạy trên máy chạy bài, kéo bản đã xuất bản về `skills/` và `resources/`, chạy bộ
-   kiểm, rồi sync harness.
+4. **Script `pull_knowledge_web.py`:** đã viết 2026-12-10 (`hackathon/tools/pull_knowledge_web.py`, test
+   `hackathon/tools/test_pull_knowledge_web.py`): kéo bản đã xuất bản về `skills/` và `resources/`, chạy bộ kiểm, ghi dấu
+   phiên bản. Chưa kéo lần nào thật (web chưa xuất bản phiên bản nào). Còn mở ở phía harness (mục 3): `routing.py` chưa
+   đẩy `lessons-<ngành>`, harness chưa chép `resources/` vào máy agent.

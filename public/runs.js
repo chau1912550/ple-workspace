@@ -1,6 +1,6 @@
 // Lượt chạy (run room: what the agent did, which notes it used, its flags) and Phiếu lỗi (each flag gets one fixer).
 // Data: run_digest.py digests and results summaries through server.mjs. Never grader output.
-import { S, $, h, raw, api, toast, refresh, render, openDialog, copy, avatar, DISC, PEOPLE, OWNER_OF, TSTATUS, JUDGE, who, when, ago, scoreHtml, taskOf, myTaskDiscs,
+import { S, $, h, raw, api, toast, refresh, render, openDialog, copy, avatar, DISC, PEOPLE, OWNER_OF, TSTATUS, JUDGE, who, when, ago, hhmm, scoreHtml, taskOf, myTaskDiscs,
   flagMeta, clsName, clsChip, verdictOf, ticketOfFlag, actions, changes, md, itemOf, st, later, commentsHtml, sendComment, insertMention, allItems } from './core.js';
 import { viewCompare } from './compare.js';
 
@@ -38,6 +38,7 @@ export function viewRuns(trace, query) {
     const groups = [...new Set(tasks.map((t) => t.disc))];
     return h`<div class="ph"><div><h1 tabindex="-1">Lượt chạy</h1><p>${seesAll() ? 'Mọi bài dev, chia theo ngành và người phụ trách.' : `Bạn phụ trách ${tasks.length} bài ngành ${myTaskDiscs().map((d) => DISC[d]).join(', ')}.`} Mở một bài để lấy Bộ chạy bài: chạy trên máy của bạn bằng Hermes, đọc log, rồi tải gói lên đây. Harness của đội tải ở trang <a href="#/harness">Harness &amp; Tool</a>.</p></div></div>
     ${tabs}
+    ${teamProgress()}
     ${tasks.length ? groups.map((d) => { const list = tasks.filter((t) => t.disc === d); const ran = list.filter((t) => S.d.runs.some((r) => r.task === t.id)).length;
       return h`<h2 class="sec-h">${DISC[d]} · ${who(OWNER_OF[d])} · ${list.length} bài · ${ran} đã có lượt</h2><div class="kit-grid">${list.map(taskCard)}</div>`; })
       : h`<p class="empty">Bạn chưa phụ trách ngành nào. Hỏi Châu để được giao bài.</p>`}
@@ -97,15 +98,68 @@ function assignment() {
     <div class="assign-rows">${rows.map((x) => h`<div class="assign-row ${x.u === S.as ? 'me' : ''}">${avatar(x.u, 'lg')}<span><b>${who(x.u)}</b><span class="small muted"> · ${x.ds.map((d) => DISC[d]).join(', ')}</span></span><span class="num"><b>${x.n}</b> bài · ${x.ran} đã có lượt · ${x.n - x.ran} chưa chạy</span></div>`)}
       <div class="assign-row ${['phuong', 'hoc'].includes(S.as) ? 'me' : ''}">${avatar('phuong', 'lg')}${avatar('hoc', 'lg')}<span><b>Phương, Học</b><span class="small muted"> · harness, máy chạy bài</span></span><span class="small">xem và tải lượt chạy của mọi bài</span></div></div></section>`;
 }
+// "Tôi nhận chạy bài này": one live claim per task, kept for limits.claimHours, so two people do not pay for the same
+// run. The claim ends when its holder uploads a run of the task, lets it go, or the hours pass.
+const claimOf = (task) => (S.d.state.claims || []).find((c) => c.task === task && Date.parse(c.until) > Date.now());
+function claimHtml(t) {
+  const c = claimOf(t.id);
+  if (!c) return h`<button class="btn sm" data-act="claim-take" data-task="${t.id}">Tôi nhận chạy bài này</button>`;
+  const me = c.by === S.as;
+  return h`<span class="kit-busy"><span class="dot dot-new" aria-hidden="true"></span><span>${me ? h`<b>Bạn đang chạy</b>` : h`Đang chạy bởi <b>${who(c.by)}</b>`} · ${hhmm(c.at)}<span class="muted"> · giữ tới ${hhmm(c.until)}</span></span></span>
+    ${me ? h`<button class="quiet-act" data-act="claim-take" data-task="${t.id}">Giữ thêm ${S.d.limits.claimHours} giờ</button>` : ''}
+    ${me || S.as === 'chau' ? h`<button class="quiet-act" data-act="claim-drop" data-task="${t.id}">Bỏ nhận</button>` : ''}`;
+}
+actions['claim-take'] = async (el) => {
+  const mine = claimOf(el.dataset.task)?.by === S.as;
+  try {
+    S.d.state.claims = (await api('/api/claim', { task: el.dataset.task })).claims;
+    toast(mine ? `Giữ chỗ ${el.dataset.task} thêm ${S.d.limits.claimHours} giờ` : `Đã nhận chạy ${el.dataset.task}. Chỗ tự trả khi bạn tải lượt lên, hoặc sau ${S.d.limits.claimHours} giờ.`);
+    render();
+  } catch (e) { toast(e.message, 'bad'); if (e.status === 409) await refresh(); } // someone took it first: show who
+};
+actions['claim-drop'] = async (el) => {
+  S.d.state.claims = (await api('/api/claim', { task: el.dataset.task, action: 'release' })).claims;
+  toast(`Đã bỏ nhận ${el.dataset.task}`); render();
+};
+// "Tiến độ đội": one line above the task list, counted from the data on the page each time it paints.
+// Deadline: final submission 05/01/2027 23:59 UTC (docs/rules-verified.md of the hackathon project).
+const DEADLINE = Date.UTC(2027, 0, 5, 23, 59);
+function teamProgress() {
+  const ids = new Set(S.d.tasks.map((t) => t.id));
+  const total = ids.size;
+  const left = DEADLINE - Date.now();
+  const days = Math.floor(left / 864e5);
+  const due = left <= 0 ? h`<b>Đã qua hạn nộp</b> 05/01/2027` : days >= 2 ? h`Còn <b>${days}</b> ngày tới hạn nộp 05/01/2027` : h`Còn <b>${Math.floor(left / 36e5)}</b> giờ tới hạn nộp 05/01/2027`;
+  // A task counts once, by a run that was measured (valid) on a Hermes harness: results of the run machine and uploads.
+  const hermes = new Set([...S.d.scores, ...S.d.runs].filter((r) => r.valid && /hermes/i.test(r.harness || '') && ids.has(r.task)).map((r) => r.task));
+  // Reviewed by an engineer: a flag judged, the engineer check filled, or a remark written on the run's work.
+  const taskOfTrace = Object.fromEntries(S.d.runs.map((r) => [r.trace, r.task]));
+  const seen = new Set();
+  for (const k of Object.keys(S.d.state.verdicts || {})) seen.add(taskOfTrace[k.split(':')[0]]);
+  for (const [tr, ec] of Object.entries(S.d.state.engChecks || {})) if (ec?.rows?.length) seen.add(ec.task || taskOfTrace[tr]);
+  for (const c of S.d.state.comments) if (c.type === 'work') seen.add(c.task);
+  const reviewed = [...seen].filter((x) => ids.has(x)).length;
+  const busy = (S.d.state.claims || []).filter((c) => Date.parse(c.until) > Date.now());
+  const sp = S.d.spend || { usd: 0, runs: 0, credit: 300 };
+  const usd = (n) => n.toFixed(2).replace('.', ',');
+  return h`<p class="team-line" aria-label="Tiến độ đội"><b class="team-k">Tiến độ đội</b>
+    <span>${due}</span>
+    <span><b>${hermes.size}</b>/${total} bài có lượt Hermes hợp lệ</span>
+    <span><b>${reviewed}</b>/${total} bài kỹ sư đã soát</span>
+    ${busy.length ? h`<span><b>${busy.length}</b> bài đang có người chạy</span>` : ''}
+    <span>API đã đo <b>$${usd(sp.usd)}</b> / $${sp.credit} credit <span class="muted">(${sp.runs} lượt, giá niêm yết, chưa đối chiếu hóa đơn)</span></span></p>`;
+}
+// The card is one link to the run kit (its first link covers the card); the claim controls sit above that link.
 function taskCard(t) {
   const runs = S.d.runs.filter((r) => r.task === t.id);
   const last = runs[0];
   const owner = OWNER_OF[t.disc];
-  return h`<a class="kit-card ${owner === S.as ? 'mine' : ''}" href="#/luot?bai=${t.id}">
-    <div class="row" style="justify-content:space-between;gap:8px"><span class="mono kit-id">${t.id}</span>${last ? scoreHtml(last.score, last.valid !== false) : ''}</div>
+  return h`<article class="kit-card ${owner === S.as ? 'mine' : ''}">
+    <div class="row" style="justify-content:space-between;gap:8px"><a class="mono kit-id kit-link" href="#/luot?bai=${t.id}">${t.id}</a>${last ? scoreHtml(last.score, last.valid !== false) : ''}</div>
     <span class="small muted">${DISC[t.disc] || t.disc} · chấm ${gradingOf(t).short}${(t.outTypes || []).some((e) => DRAWING.has(e)) ? ' · có bản vẽ' : ''}${t.hasApps ? ' · có app' : ''}</span>
     <span class="row small" style="gap:6px">${avatar(owner)}${owner === S.as ? h`<b>Việc của bạn</b>` : who(owner)}<span class="muted">· ${runs.length ? `${runs.length} lượt, gần nhất ${when(last.started)}` : 'chưa chạy'}</span></span>
-    <span class="kit-go">Mở bộ chạy bài →</span></a>`;
+    <div class="kit-claim">${claimHtml(t)}</div>
+    <span class="kit-go" aria-hidden="true">Mở bộ chạy bài →</span></article>`;
 }
 // What to expect, from runs that exist: this task first, else the discipline, else the whole team (medians).
 function expectFor(t) {
@@ -254,8 +308,8 @@ function runKit(taskId) {
         <dt>Lượt của đội</dt><dd>${e.n ? h`${fmtN(e.tokens)} token · ${fmtN(e.steps)} bước · ${e.rounds} vòng · ${minText(e.minutes)} phút <span class="small muted">(${expectFrom(e)})</span>` : 'Đội chưa có lượt nào để so.'}</dd></dl>
     </section>
     <ol class="kit-steps">
-      ${step(1, 'Lấy đề và chạy bài bằng Hermes', 'Agent trên máy bạn kéo bộ đề về thành thư mục 29 bài chia theo ngành, cài bộ kit và Hermes, báo chi phí (khoảng 13 USD một bài), rồi chạy bài bằng Gemini 4 Neon khi bạn đồng ý.',
-        h`<button class="btn primary" data-act="kit-prompt" data-k="run" data-task="${t.id}">Chép prompt chạy bài</button>`)}
+      ${step(1, 'Lấy đề và chạy bài bằng Hermes', 'Nhận chạy bài trước để người khác không chạy trùng (mỗi lượt khoảng 13 USD). Agent trên máy bạn kéo bộ đề về thành thư mục 29 bài chia theo ngành, cài bộ kit và Hermes, báo chi phí, rồi chạy bài bằng Gemini 4 Neon khi bạn đồng ý.',
+        h`<button class="btn primary" data-act="kit-prompt" data-k="run" data-task="${t.id}">Chép prompt chạy bài</button><span class="row kit-claim">${claimHtml(t)}</span>`)}
       ${step(2, 'Đọc log và biên dịch', 'Agent đọc log, làm báo cáo: bảng thông tin (ngày, agent, model, bài), bảng log đặt cạnh bảng biên dịch, giai đoạn, hồ sơ, đầu ra, hành vi đáng chú ý. Agent cũng tạo tệp ple-run.json theo mẫu chung để web đọc thẳng.',
         h`<button class="btn" data-act="kit-prompt" data-k="log" data-task="${t.id}">Chép prompt đọc log</button>`)}
       ${step(3, 'Đóng gói', 'Gói ple-run.json, báo cáo, summary.json (điểm) và log thành một tệp .zip, tối đa 3 MB, không có grader/, artifacts/ hay tests/.',
@@ -863,7 +917,7 @@ actions['flag-lesson'] = async (t) => {
 
 // ---------- tickets ----------
 export function newTicketDialog(pre = {}, lead = '') {
-  const dlg = openDialog(pre.trace ? 'Tạo phiếu lỗi từ cờ' : 'Mở phiếu lỗi', h`${lead ? h`<p class="note-info" style="margin:0">${lead}</p>` : ''}
+  const dlg = openDialog(pre.trace ? 'Tạo phiếu lỗi từ cờ' : pre.work ? 'Mở phiếu lỗi từ bài làm' : 'Mở phiếu lỗi', h`${lead ? h`<p class="note-info" style="margin:0">${lead}</p>` : ''}
     ${pre.code ? h`<div class="row">${clsChip(pre.cls)}<span class="chip mono">${pre.code}</span><span class="small muted">${pre.task} · ${pre.step != null ? `bước #${pre.step}` : 'tin nhắn cuối'}</span></div>` : ''}
     ${pre.excerpt ? h`<pre class="log">${pre.excerpt}</pre>` : ''}
     <div class="form" style="padding:0"><label>Tiêu đề<input data-t value="${pre.title || ''}" placeholder="Agent làm sai gì, ở loại bài nào"></label>
@@ -929,6 +983,7 @@ export function ticketDialog(id) {
       ${tk.cls ? h`<dt>Lớp lỗi</dt><dd>${clsChip(tk.cls)} ${tk.code ? h`<span class="chip mono">${tk.code}</span>` : ''}</dd>` : ''}
       <dt>Bài</dt><dd class="mono">${tk.task || 'chung'}</dd>
       ${tk.trace ? h`<dt>Lượt</dt><dd><a href="#/luot/${tk.trace}?f=${tk.key || ''}">${tk.trace}${tk.step != null ? ` · bước #${tk.step}` : ''}</a></dd>` : ''}
+      ${tk.work ? h`<dt>Bài làm</dt><dd><a href="#/harness?tab=ket-qua&xem=${tk.work}">Mở bài làm của lượt này</a>${tk.harness ? h`<span class="small muted"> · ${tk.harness}</span>` : ''}</dd>` : ''}
       <dt>Người mở</dt><dd>${who(tk.by)} · ${when(tk.at)}</dd>
       <dt>Người sửa</dt><dd><select data-o aria-label="Người sửa">${Object.entries(PEOPLE).map(([k, p]) => h`<option value="${k}" ${k === tk.owner ? 'selected' : ''}>${p.name}</option>`)}</select></dd>
       <dt>Đo lại</dt><dd>${m ? h`Lúc mở ${scoreHtml(m.before?.score)} · mới nhất ${scoreHtml(m.now?.score)}${m.newer ? '' : ' (chưa có lượt mới sau khi mở phiếu)'}` : 'Phiếu chung, không gắn bài'}</dd></dl>

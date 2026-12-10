@@ -2,9 +2,12 @@
 import { S, $, h, raw, esc, api, toast, refresh, render, copy, openDialog, later, md,
   PEOPLE, DISC, STATUS, TPL, TSTATUS, VERDICT, who, when, ago, hhmm, st, meter, issuesHtml, nextStep,
   commentsHtml, hunksHtml, fieldDiffHtml, FIELD_LABEL, fmtFieldVal, actions, changes, lessonTitle,
-  allItems, itemOf, testsOf } from './core.js';
+  allItems, itemOf, testsOf, pullCmd } from './core.js';
 
 const ACTIVE = ['nhap', 'dang_thu', 'cho_duyet', 'tra_lai'];
+// The first harness pack that carries a knowledge version (S.d.builds is newest first; a pack records the version the
+// project pulled before it was packed).
+const packWith = (version) => [...(S.d.builds || [])].reverse().find((b) => (Number(b.knowledge_version) || 0) >= version);
 const MERGED_HEAD = '## Team lessons (merged';
 
 function opt(map, cur) { return Object.entries(map).map(([k, l]) => h`<option value="${k}" ${k === cur ? 'selected' : ''}>${l}</option>`); }
@@ -217,9 +220,11 @@ function proposalList(tab) {
       <div class="row"><button class="btn primary" data-act="publish" ${approved.length ? '' : 'disabled'}>Xuất bản phiên bản ${pub.version + 1}</button>
         <span class="small muted">${approved.length ? `${approved.length} mục sẽ vào harness. Phiếu lỗi gắn với các mục này chuyển sang "Chờ đo lại".` : 'Cần ít nhất một mục đã duyệt.'}</span></div>
       <section class="card stack"><h2>Lịch sử phiên bản kiến thức</h2>
-        ${S.d.state.versions.length ? h`<table class="tbl"><tr><th>Phiên bản</th><th>Lúc</th><th>Người</th><th class="num">Tệp</th><th>Mục mới</th></tr>
-          ${S.d.state.versions.map((v) => h`<tr><td>v${v.version}</td><td>${when(v.at)}</td><td>${who(v.by)}</td><td class="num">${v.files}</td><td class="small">${v.items.map((i) => i.title).join(', ') || '—'}</td></tr>`)}</table>`
+        ${S.d.state.versions.length ? h`<div style="overflow-x:auto"><table class="tbl"><tr><th>Phiên bản</th><th>Lúc</th><th>Người</th><th class="num">Tệp</th><th>Mục mới</th><th>Vào gói harness</th></tr>
+          ${S.d.state.versions.map((v) => { const b = packWith(v.version); return h`<tr><td>v${v.version}</td><td>${when(v.at)}</td><td>${who(v.by)}</td><td class="num">${v.files}</td><td class="small">${v.items.map((i) => i.title).join(', ') || '—'}</td>
+            <td class="small">${b ? h`<a href="#/harness">${b.commit ? `commit ${b.commit}` : 'gói'} · ${when(b.made)}</a>` : h`<span class="muted">chưa vào gói nào</span>`}</td></tr>`; })}</table></div>`
           : h`<p class="small muted">${pub.version ? `Phiên bản hiện tại ${pub.version} (${(pub.files || []).length} tệp, ${when(pub.at)}).` : 'Chưa xuất bản lần nào.'}</p>`}
+        <p class="small muted">Xuất bản mới chỉ ghi phiên bản vào kho của web. Để agent dùng được, Châu kéo về dự án hackathon bằng <span class="mono">${pullCmd()}</span>, kiểm, rồi đóng gói harness; cột "Vào gói harness" hiện gói đầu tiên mang phiên bản đó.</p>
       </section></div>`;
   } else if (tab === 'tat_ca') {
     listHtml = propTable(filteredProps, pm);

@@ -3,7 +3,7 @@
 import { S, $, h, raw, esc, toast, api, refresh, render as paintNow, setRender, copy, st, issuesHtml, meter, who, lessonTitle, hhmm, ago, today, openDialog, later, flushLater, md, diff,
   PEOPLE, DISC, STATUS, KIND, LICENSE, TARGET, TPL, CHECKS5, TEST_KIND, VERDICT, icon, allItems, itemOf, lifecycle, runInfo, nextStep, evidenceHtml, testsOf, similarHtml,
   actions, changes, taskOf, scoreHtml, when, commentsHtml, unreadMentions, lessonLine, lessonsUsed, canMerge, OWNER_OF, setNavPainter, setFlowRunner, hunksHtml, fieldDiffHtml,
-  setAuthHook, setHostPainter } from "./core.js";
+  setAuthHook, setHostPainter, pullCmd } from "./core.js";
 import { viewDesk } from "./desks.js";
 import { viewRuns, viewTickets, newTicketDialog } from "./runs.js";
 import { viewAgent } from "./agent.js";
@@ -12,6 +12,7 @@ import { viewKanban, newKanbanDialog } from "./kanban.js";
 import { viewScoreboard, scoreboardFacts } from "./scoreboard.js";
 import { viewHarness, harnessFacts } from "./harness.js";
 import { enhancePage, openHelp, helpEntries } from "./reader.js";
+import { paintBell, startBell } from "./bell.js";
 
 // ---------- zip, read in the browser without a library ----------
 async function readZip(file) {
@@ -188,7 +189,7 @@ function lessonForm() {
   ${notMine && l.status !== 'trong_harness' ? h`<p class="note-info">Bản nháp của <b>${PEOPLE[l.by]?.name || l.by}</b>: chỉ đọc. Góp ý ở khung Trao đổi bên dưới.</p>` : ''}
   ${l.live && !['trong_harness', 'da_gop'].includes(l.status) ? h`<div class="note-info stack" style="gap:4px"><b>Bản đang trong harness</b><span class="catline">- ${lessonLine(l.live)}</span><span class="small">Bỏ bản sửa ở cột Vòng đời để quay về bản này.</span></div>` : ''}
   ${locked && ['cho_duyet', 'da_duyet'].includes(l.status) ? h`<p class="note-info">Bài học đang ${STATUS[l.status].toLowerCase()}: tạm khóa sửa để Châu duyệt đúng bản đã gửi.</p>` : ''}
-  ${ticketBanner(l)}
+  ${ticketBanner(l)}${workBanner(l)}
   ${l.mergeInto ? h`<div class="note-info row" style="justify-content:space-between">${l.status === 'da_gop'
     ? h`<span>Đã gộp vào <a href="#/skill/${l.mergeInto}">${l.mergeInto}.md</a> ở phiên bản ${l.mergedIn}. Bài học giữ lại để tra cứu, không còn chiếm chữ trong file bài học.</span>`
     : h`<span>Đang chờ gộp vào <a href="#/skill/${l.mergeInto}">${l.mergeInto}.md</a>. Bài học rời file bài học khi bản sửa của note đó được duyệt và xuất bản.</span>${canMerge(l.disc) ? h`<button class="btn sm" type="button" data-act="merge-cancel" data-id="${l.id}">Bỏ gộp</button>` : ''}`}</div>` : ''}
@@ -209,22 +210,33 @@ function lessonForm() {
   </fieldset>
   <div class="detail">${commentsHtml('lesson', l.id)}</div>`;
 }
-// A lesson written from a ticket shows what the agent did there, as context only: the lesson itself must stay general.
+// A lesson written from a ticket or from a run's work shows where it came from, as context only: the lesson itself
+// must stay general.
+const KEEP_GENERAL = 'Đây là chuyện xảy ra ở một bài cụ thể. Viết thành quy tắc chung cho mọi bài cùng loại: không tên bài, không số hay tên riêng trong đề. Bộ kiểm rò rỉ vẫn chạy.';
 function ticketBanner(l) {
   const tk = l.ticket && S.d.state.tickets.find((t) => t.id === l.ticket);
   if (!tk) return '';
   return h`<div class="note-info stack" style="gap:6px"><b>Viết từ phiếu ${tk.id}: ${tk.title}</b>
     ${tk.excerpt ? h`<pre class="log">${tk.excerpt}</pre>` : ''}
-    <span class="small">Đây là chuyện xảy ra ở một bài cụ thể. Viết thành quy tắc chung cho mọi bài cùng loại: không tên bài, không số hay tên riêng trong đề. Bộ kiểm rò rỉ vẫn chạy.</span>
-    ${tk.trace ? h`<a class="small" href="#/luot/${tk.trace}?f=${tk.key || ''}">Mở lượt chạy và cờ gốc</a>` : ''}</div>`;
+    <span class="small">${KEEP_GENERAL}</span>
+    ${tk.trace ? h`<a class="small" href="#/luot/${tk.trace}?f=${tk.key || ''}">Mở lượt chạy và cờ gốc</a>` : ''}
+    ${tk.work ? h`<a class="small" href="#/harness?tab=ket-qua&xem=${tk.work}">Mở bài làm của lượt đó</a>` : ''}</div>`;
+}
+function workBanner(l) {
+  if (!l.source?.work || l.ticket) return '';
+  return h`<div class="note-info stack" style="gap:6px"><b>Viết từ bài làm${l.source.task ? ` của ${l.source.task}` : ' của một lượt chạy'}</b>
+    <span class="small">${KEEP_GENERAL}</span>
+    <a class="small" href="#/harness?tab=ket-qua&xem=${l.source.work}">Mở lại bài làm đó</a></div>`;
 }
 function readLessonForm() {
   const l = S.lesson;
   if (!l) return;
   for (const el of document.querySelectorAll('[data-l]')) {
     const k = el.dataset.l;
-    if (k === 'src') l.source = el.value === 'own' ? { own: true, where: l.source?.where || '' } : { file: el.value, where: l.source?.where || '' };
-    else if (k === 'where') l.source = { ...(l.source || { own: true }), where: el.value };
+    if (k === 'src') {
+      const from = l.source?.work ? { work: l.source.work, task: l.source.task || '' } : {}; // the run the lesson came from stays with it
+      l.source = el.value === 'own' ? { own: true, where: l.source?.where || '', ...from } : { file: el.value, where: l.source?.where || '', ...from };
+    } else if (k === 'where') l.source = { ...(l.source || { own: true }), where: el.value };
     else l[k] = el.value;
   }
 }
@@ -285,7 +297,11 @@ function viewLessons(id, query) {
   if (id === 'moi' && (!S.lesson || S.lesson.id || S.lessonKey !== location.hash)) {
     const f = q.get('file') && d.state.files.find((x) => x.id === q.get('file'));
     const tk = q.get('ticket') && d.state.tickets.find((x) => x.id === q.get('ticket'));
-    S.lesson = { tpl: tk ? 'bay' : 'quy_trinh', disc: q.get('disc') || tk?.disc || f?.disc || PEOPLE[S.as].discs[0], source: f ? { file: f.id, where: '' } : { own: true, where: '' },
+    // ?work=<lượt>: "Viết bài học từ lượt này" in the work panel. The lesson remembers the run it came from.
+    const wk = /^[\w-]{3,80}$/.test(q.get('work') || '') ? q.get('work') : '';
+    const wkTask = wk && d.tasks.some((x) => x.id === q.get('bai')) ? q.get('bai') : '';
+    S.lesson = { tpl: tk ? 'bay' : 'quy_trinh', disc: (DISC[q.get('disc')] && q.get('disc')) || tk?.disc || f?.disc || PEOPLE[S.as].discs[0],
+      source: f ? { file: f.id, where: '' } : wk ? { own: true, where: `Soát bài làm${wkTask ? ` ${wkTask}` : ' của một lượt chạy'}`, work: wk, task: wkTask } : { own: true, where: '' },
       topic: f?.topic || '', ticket: tk?.id };
     S.lessonKey = location.hash;
   } else if (id && id !== 'moi') {
@@ -593,6 +609,7 @@ const routeOf = () => {
 };
 setRender(render);
 setNavPainter(() => paintNav());
+startBell();
 setFlowRunner((spec) => flow(spec));
 // Live numbers for the nav, the hero facts and the status bar.
 function counts() {
@@ -636,10 +653,14 @@ function paintNav() {
   })}`.s).join('');
   const pg = PAGES.find((p) => p.k === active);
   $('#crumb').innerHTML = h`${active !== 'ban' ? h`<a href="#/ban">← Bàn của tôi</a><span class="sep" aria-hidden="true"></span>` : ''}<span class="pos">${pageNo(active)} / ${String(PAGES.length).padStart(2, '0')} ·</span><b>${pg.label}</b>${sub ? h`<span aria-hidden="true">/</span><b class="mono">${(() => { try { return decodeURIComponent(sub); } catch { return sub; } })()}</b>` : ''}`.s;
+  // The knowledge version, and whether a harness pack carries it yet (the newest pack that does).
   const ver = S.d.state.published?.version;
+  const pack = ver ? (S.d.builds || []).find((b) => (Number(b.knowledge_version) || 0) >= ver) : null;
+  const kn = ver ? h`Bản kiến thức <b>v${ver}</b> ${pack ? h`đã đóng vào gói harness <a href="#/harness"><b>${pack.commit || 'mới nhất'}</b></a>` : h`<a href="#/harness">chưa vào gói harness</a>`} · ` : '';
   $('#statusbar').innerHTML = S.d.host?.hosted
-    ? h`<span class="live">Trực tuyến · dữ liệu ở kho của web · không ghi skills/ thật</span><span>${ver ? h`Bản kiến thức <b>v${ver}</b> · ` : ''}<a href="#/don">${c.waiting} chờ duyệt</a> · Đăng nhập: <b>${who(S.as)}</b></span>`.s
-    : h`<span class="live">Máy chủ local${location.port ? ` :${location.port}` : ''} · chỉ ghi vào .data/ · không ghi skills/ thật</span><span>${ver ? h`Bản kiến thức <b>v${ver}</b> · ` : ''}<a href="#/don">${c.waiting} chờ duyệt</a> · Xem như <b>${who(S.as)}</b></span>`.s;
+    ? h`<span class="live">Trực tuyến · dữ liệu ở kho của web · không ghi skills/ thật</span><span>${kn}<a href="#/don">${c.waiting} chờ duyệt</a> · Đăng nhập: <b>${who(S.as)}</b></span>`.s
+    : h`<span class="live">Máy chủ local${location.port ? ` :${location.port}` : ''} · chỉ ghi vào .data/ · không ghi skills/ thật</span><span>${kn}<a href="#/don">${c.waiting} chờ duyệt</a> · Xem như <b>${who(S.as)}</b></span>`.s;
+  paintBell();
 }
 // Page head: a hero on a page's main view, a compact head with the area tile on a detail view (an item open).
 const HERO_FACTS = {
@@ -749,7 +770,7 @@ Yêu cầu: bắt đầu bằng "When …"; văn phong mệnh lệnh, ngắn (t�
       const r = await api('/api/publish', {});
       const p = r.published;
       const lessonsFile = p.files.find((f) => f.preview && f.path.startsWith('skills/lessons-'));
-      openDialog(`Đã xuất bản phiên bản ${p.version}`, h`<p>Ghi ${p.files.length} tệp vào <span class="mono">${p.dir}</span>. Bản thật: máy chạy bài kéo về skills/ và resources/, chạy bộ kiểm rồi sync harness.</p>
+      openDialog(`Đã xuất bản phiên bản ${p.version}`, h`<p>Ghi ${p.files.length} tệp vào <span class="mono">${p.dir}</span>. Bước tiếp để agent dùng được: ở dự án hackathon chạy <span class="mono">${pullCmd()}</span> (kéo về skills/ và resources/, chạy bộ kiểm), rồi sync và đóng gói harness.</p>
         <table class="tbl"><tr><th>Tệp</th><th class="num">Chữ hay cỡ</th></tr>${p.files.map((f) => h`<tr><td class="mono">${f.path}</td><td class="num">${f.words ? `${f.words} chữ` : `${Math.max(1, Math.round((f.bytes || 0) / 1024))} KB`}</td></tr>`)}</table>
         ${lessonsFile ? h`<h3>${lessonsFile.path}</h3><pre class="log">${lessonsFile.preview}</pre>` : ''}`);
       return refresh();
