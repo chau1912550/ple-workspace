@@ -12,6 +12,25 @@ export const workHref = (id, task = '', o = '') => (task ? `${taskHref(task, 'ba
 export const worksHref = (route = '', task = '') => `#/luot?tab=bai-lam${route ? `&duong=${route}` : ''}${task ? `&bai=${encodeURIComponent(task)}` : ''}`;
 export const COMPARE_HREF = '#/bang-diem?tab=so-sanh';
 
+// The pages inside a page, each with an address of its own (?tab=<key>; '' is the page's first one). The sidebar lists
+// them under their page while that page is open, so they are seen without looking for a tab strip; on a narrow screen,
+// where the sidebar is one row of icons, the strip above the content does the same job. One list, both places.
+export const SUBNAV = {
+  luot: [['', 'Các bài'], ['luot', 'Lượt có log'], ['bai-lam', 'Bài làm đã chạy']],
+  'bang-diem': [['', 'Bảng điểm'], ['so-sanh', 'So sánh phiên bản']],
+  harness: [['', 'Tải harness'], ['tool', 'Tool và người chạy'], ['theo-doi', 'Bảng theo dõi lượt chạy']],
+  agent: [['', 'Một bài'], ['ma-tran', 'Ma trận 29 bài'], ['danh-muc', 'Danh mục note']],
+};
+export const subHref = (page, key = '') => `#/${page}${key ? `?tab=${key}` : ''}`;
+// The sub-page an address shows: the one its ?tab= names, else the first. null for a page with no sub-pages, and for a
+// detail view inside the page (#/luot/<run>), which is none of them.
+export function subOf(page, detail = '', query = '') {
+  const list = SUBNAV[page];
+  if (!list || detail) return null;
+  const tab = new URLSearchParams(query).get('tab') || '';
+  return (list.find(([k]) => k === tab) || list[0])[0];
+}
+
 // Old addresses (links in the activity log, in a mention, in a bookmark) and where they go now. The page replaces the
 // address (location.replace), so going back does not land on the old one again.
 //   string           the new address

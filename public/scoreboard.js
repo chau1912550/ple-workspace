@@ -259,7 +259,7 @@ function teamSection() {
 // one primary action.
 export function viewScoreboard(query = '') {
   const tab = new URLSearchParams(query).get('tab') === 'so-sanh' ? 'so-sanh' : 'diem';
-  const tabs = h`<div class="tabs page-tabs" role="tablist" style="margin-bottom:16px">
+  const tabs = h`<div class="tabs page-tabs in-nav" role="tablist" style="margin-bottom:16px">
     <a role="tab" href="#/bang-diem" aria-selected="${tab === 'diem'}">Bảng điểm</a>
     <a role="tab" href="#/bang-diem?tab=so-sanh" aria-selected="${tab === 'so-sanh'}">So sánh phiên bản</a></div>`;
   if (tab === 'so-sanh') {

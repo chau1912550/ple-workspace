@@ -87,7 +87,7 @@ export function viewHarness(query) {
     : DI.error ? h`<div class="empty stack"><p>Không tải được danh sách gói: ${DI.error}</p><div><button class="btn" data-act="hz-reload">Tải lại</button></div></div>`
       : tab === 'tai' ? tabDownload(d) : tabTools(d);
   return h`<div class="ph"><div><h1 tabindex="-1">Harness &amp; Tool</h1><p>${lead}</p></div>${main}</div>
-  <div class="tabs page-tabs" role="tablist" style="margin-bottom:16px">
+  <div class="tabs page-tabs in-nav" role="tablist" style="margin-bottom:16px">
     <a role="tab" href="#/harness" aria-selected="${tab === 'tai'}">1 · Tải harness</a>
     <a role="tab" href="#/harness?tab=tool" aria-selected="${tab === 'tool'}">2 · Tool và người chạy${d ? ` · ${d.tools.length + (S.d.state.tools || []).length}` : ''}</a>
     <a role="tab" href="#/harness?tab=theo-doi" aria-selected="${tab === 'theo-doi'}">3 · Bảng theo dõi lượt chạy</a>
@@ -163,14 +163,22 @@ a) Một server Python chỉ dùng thư viện chuẩn, một tệp, chỉ nghe 
    - /api/run?id=<nhãn>: tổng của lượt và từng lời gọi.
 b) Một trang HTML một tệp (HTML, CSS, JavaScript thuần; không thư viện, không tải gì từ mạng), chữ tiếng Việt, số kiểu Việt Nam, tự làm mới mỗi 6 giây và giữ nguyên các ô người xem đang mở.
 c) Bố cục từ trên xuống, theo ảnh mẫu:
-   - Thanh đầu: tên bảng, ô chọn bài, ô chọn lượt (giờ bắt đầu, số lời gọi, tiền đã tiêu), chấm trạng thái và giờ cập nhật.
+   - Thanh đầu: tên bảng, ô chọn bài, ô chọn lượt (giờ bắt đầu, số lời gọi, tiền đã tiêu), chấm trạng thái, giờ cập nhật và nút "Làm mới".
+   - "Lượt API đang xem": năm ô, mỗi ô một con số kèm mốc so và trạng thái bằng chữ (không chỉ bằng màu):
+     1. Tiền so với trần: thanh tiến độ có vạch ở 80%; chữ "Trong trần", "Sắp chạm trần" (từ 80%) hay "Đã chạm trần"; tiền mỗi phút; khi lượt còn chạy thì ước số phút còn lại tới trần.
+     2. Đọc từ cache: phần trăm, chữ "Tốt" (từ 80%), "Cần xem", "Kém" (dưới 50%); đường nhỏ vẽ phần trăm cache của từng lời gọi; số lời gọi trượt cache (dưới 50%, không tính lời gọi đầu) và tiền của chúng.
+     3. Thời gian: số phút; "Đang chạy", "Đã xong", hoặc "Có thể đang đứng" khi lượt còn chạy mà hơn 10 phút chưa có lời gọi mới; lời gọi gần nhất xong cách đây bao lâu.
+     4. Lời gọi: số lời gọi model và tool, số giây trung bình, lời gọi chậm nhất, số lỗi.
+     5. Điểm: điểm của lượt nếu đã có trong kết quả của tôi, không thì ghi vì sao chưa có.
+   - Dưới năm ô, các ô gập (nhớ ô nào đang mở): "Tiền đi đâu" (biểu đồ cột, mỗi cột một lời gọi, cột trượt cache tô màu khác và có chữ trong chú giải, bấm cột thì cuộn tới bước đó; bảng 5 lời gọi tốn nhất); "5 lời gọi chậm nhất"; "Tool theo tên" kèm "Skill agent đã mở" (tên lấy từ tham số của tool skill) và "Tệp agent ghi hay sửa nhiều nhất" (đường dẫn lấy từ tham số); "Lỗi và lần bị chặn".
    - Bảng chỉ số: trạng thái; thời gian; trong đó chờ model (tổng secs); lời gọi model (kèm số lần bị chặn vì trần); lời gọi tool; theo loại; token vào; tỉ lệ đọc từ cache (cached chia prompt); token ra; token suy nghĩ; số ký tự suy nghĩ đọc được; chi phí so với trần.
    - "Nhịp làm việc theo thời gian": một làn ngang, mỗi lời gọi tool một vạch tô màu theo loại, vạch vàng ở bước có suy nghĩ; rê chuột hiện giờ và tên, bấm thì cuộn tới bước đó.
    - "Từng bước": mỗi lời gọi một khối: giờ mm:ss, số thứ tự, số giây, token vào và phần trăm cache, token ra và suy nghĩ, tiền của bước và tổng; hộp "Neon nghĩ"; lời model nói; mỗi lời gọi tool là một ô gập (tên, tham số); ô gập "Nhận vào" cho kết quả tool. Có ô lọc theo chữ.
    - Cuối trang: ô gập nhật ký bộ kit (run.out).
 d) Ảnh mẫu có hai cột "Gói" và "API" vì máy trưởng nhóm có cả lượt chạy bằng gói Antigravity. Máy tôi chỉ có lượt API: chỉ làm cột API, bỏ cột "Gói" và cột so sánh.
 e) Phân loại tool theo tên (chuỗi con, không phân biệt hoa thường): shell, run_command, terminal, process là "lệnh"; read, view, list, search là "đọc"; write, create là "ghi"; edit, replace, patch là "sửa"; còn lại là "khác".
-f) Tiền lấy từ usd và usd_total của log, không tự tính lại. Khi tiền đã tiêu từ 80% trần trở lên thì tô màu cảnh báo.
+f) Tiền lấy từ usd và usd_total của log, không tự tính lại.
+g) Khi không đọc được server: giữ nguyên số đang hiện, hiện một dải báo "mất kết nối" kèm giờ của lần đọc cuối, và tự thử lại. Không để trang trắng.
 
 3. LUẬT, KHÔNG ĐƯỢC LÀM KHÁC
 - Chỉ đọc. Không sửa harness, skill, prompt, log hay kết quả.
@@ -188,15 +196,19 @@ f) Tiền lấy từ usd và usd_total của log, không tự tính lại. Khi t
 Xong thì báo tôi: các tệp đã tạo (đặt trong thư mục dashboard/ của dự án), lệnh bật và lệnh tắt bảng, và những gì chưa kiểm được.`;
 // One part of the board: its picture, what it shows, and what to do about what it shows.
 const MONITOR_PARTS = [
-  ['monitor-chi-so', 1440, 756, 'Bảng chỉ số', 'Các tổng của lượt đang chọn, cập nhật 6 giây một lần.',
-    [['Chi phí so với trần', 'Số quan trọng nhất khi lượt đang chạy. Chạm trần thì proxy chặn các lời gọi tiếp theo: lượt vẫn kết thúc và được chấm, nhưng agent không làm thêm được gì.'],
-      ['Tỉ lệ đọc từ cache', 'Trên 80% là tốt, 50 đến 80% cần xem, dưới 50% là kém: mỗi lời gọi trượt cache trả giá đầy đủ cho cả ngữ cảnh.'],
-      ['Thời gian và chờ model', 'Phần lớn thời gian của một lượt Hermes là chờ model. Lượt đứng lâu mà số lời gọi không tăng thì xem nhật ký bộ kit ở cuối bảng.'],
-      ['Lời gọi tool theo loại', 'Đọc, lệnh, sửa, ghi. Nhiều lần "sửa" trên cùng một tệp là dấu hiệu agent làm lại việc.']]],
-  ['monitor-nhip', 1440, 176, 'Nhịp làm việc theo thời gian', 'Mỗi vạch là một lời gọi tool, tô màu theo loại; vạch vàng là bước có suy nghĩ của Neon.',
+  ['monitor-tong-quan', 1440, 656, 'Lượt API đang xem', 'Năm con số của lượt, mỗi số kèm mốc so và trạng thái bằng chữ. Nhìn chỗ này trước.',
+    [['Tiền so với trần', 'Thanh có vạch ở 80% trần. "Trong trần", "Sắp chạm trần" hay "Đã chạm trần"; khi lượt còn chạy, bảng ước còn bao nhiêu phút tới trần ở tốc độ tiêu hiện tại. Chạm trần thì proxy chặn các lời gọi tiếp theo.'],
+      ['Đọc từ cache', 'Trên 80% là tốt, dưới 50% là kém. Bảng đếm số lời gọi trượt cache và số tiền chúng tốn: đây thường là chỗ mất tiền nhiều nhất.'],
+      ['Thời gian', 'Khi lượt còn chạy, bảng ghi lời gọi gần nhất xong cách đây bao lâu. Hơn 10 phút không có lời gọi mới thì ghi "Có thể đang đứng": xem nhật ký bộ kit ở cuối bảng.'],
+      ['Tiền đi đâu', 'Mỗi cột là một lời gọi model, cột vàng là lời gọi trượt cache; bấm cột để tới đúng bước. Dưới đó là 5 lời gọi tốn nhất, 5 lời gọi chậm nhất, tool theo tên, skill agent đã mở và tệp agent sửa nhiều nhất.']]],
+  ['monitor-chi-so', 1440, 670, 'Chỉ số của lượt', 'Bảng đủ các tổng: thời gian, lời gọi, token, chi phí, điểm.',
+    [['Chờ model và chạy tool', 'Phần lớn thời gian của một lượt Hermes là chờ model.'],
+      ['Lời gọi tool theo loại', 'Đọc, lệnh, sửa, ghi. Nhiều lần "sửa" trên cùng một tệp là dấu hiệu agent làm lại việc.'],
+      ['Token suy nghĩ', 'Tính tiền như token ra. Lượt nghĩ nhiều mà ít gọi tool thì đọc hộp "Neon nghĩ" xem nó vướng ở đâu.']]],
+  ['monitor-nhip', 1440, 188, 'Nhịp làm việc theo thời gian', 'Mỗi vạch là một lời gọi tool, tô màu theo loại; vạch vàng là bước có suy nghĩ của Neon.',
     [['Khoảng trống dài', 'Agent đang chờ model, hoặc một lệnh chạy lâu. Rê chuột lên vạch ngay trước đó để biết lệnh nào.'],
       ['Cụm vạch dày ở cuối', 'Thường là vòng soát và sửa tệp nộp. Bấm một vạch để nhảy tới đúng bước ở phần dưới.']]],
-  ['monitor-buoc', 1440, 560, 'Từng bước', 'Mỗi lời gọi model một khối: giờ, token vào và phần trăm cache, token ra, tiền của bước và tổng.',
+  ['monitor-buoc', 1440, 893, 'Từng bước', 'Mỗi lời gọi model một khối: giờ, token vào và phần trăm cache, token ra, tiền của bước và tổng.',
     [['Hộp "Neon nghĩ"', 'Suy nghĩ tóm tắt của model ở bước đó. Đây là chỗ thấy agent hiểu đề thế nào và vì sao chọn cách làm.'],
       ['Các ô gập tool', 'Tên tool và tham số; mở ra để xem lệnh hay nội dung ghi. "Nhận vào" là kết quả tool gửi lại cho model.'],
       ['Ô lọc', 'Gõ tên tệp hay một chữ trong lệnh để chỉ còn các bước liên quan.']]],
@@ -224,7 +236,7 @@ function tabMonitor() {
         <p class="small muted">Bảng đọc log trên máy đang chạy bài, nên web này không hiện được lượt của bạn: mỗi người dựng bảng trên máy mình. Dựng bảng không gọi model, không tốn tiền API.</p>
         <p class="small muted">Ảnh bên là ảnh mẫu: chữ mẫu thay cho nội dung bài, con số là số đo thật của một lượt của đội. Hai cột "Gói" và "API" là của máy Châu; bảng trên máy bạn chỉ có cột API.</p>
       </div>
-      ${shot('monitor', 1440, 1500, 'Ảnh mẫu cả bảng theo dõi: bảng chỉ số, làn thời gian, rồi từng bước với suy nghĩ của Neon và các lời gọi tool.')}
+      ${shot('monitor', 1440, 1700, 'Ảnh mẫu cả bảng theo dõi: năm ô tổng quan của lượt, tiền của từng lời gọi, bảng chỉ số, rồi làn thời gian.')}
     </section>
     <h2 class="sec-h">Đọc bảng thế nào</h2>
     <ol class="mo-parts">${MONITOR_PARTS.map(([name, w, hgt, title, what, rows], i) => h`<li class="card mo-part">

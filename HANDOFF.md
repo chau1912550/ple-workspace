@@ -1542,3 +1542,25 @@ như dòng bàn giao trên.
   tối, 375 px nền sáng không tràn ngang, console sạch, một nút chính.
 - Chưa kiểm: chưa cho một AI chạy prompt trên máy khác; chưa thử Firefox, Safari. Commit ở máy ngay sau dòng này, chưa
   push (`main` đi trước GitHub 8 commit).
+
+### Ghi thêm 2026-12-10 12:09 (trang con hiện trong thanh bên; bảng theo dõi thêm chi tiết)
+- Châu (kèm ảnh chụp dải tab của Harness & Tool): "thà drop out để thấy các phần 1 2 3 vào harness and tool chứ đừng để
+  ẩn như này, team tôi k thấy đâu"; "upgrade cái bảng theo dõi lượt chạy của tôi để xem thêm các chi tiết"; rồi: "bị
+  thiếu kinh nghiệm ui ux á, lên mạng học ui ux đi rồi sửa web lại".
+- Đã đọc: NN/g "Tabs, Used Right", "Local Navigation Is a Valuable Orientation and Wayfinding Aid", "Left-Side Vertical
+  Navigation on Desktop"; Smashing Magazine "UX Strategies for Real-Time Dashboards" (2025). Luật rút ra: `hackathon/LESSONS.md` L73.
+- Thanh bên: `SUBNAV` trong `public/routes.js` (29 bài dev 3 trang con, Bảng điểm & So sánh 2, Harness & Tool 3, Agent
+  thấy gì 3). Mở trang nào thì trang con của nó hiện ngay dưới, phần đang mở có chấm, chữ đậm và nền; tiêu đề trang và
+  đường dẫn trên cùng ghi tên trang con. Dải tab của bốn trang này (lớp `in-nav`) chỉ hiện dưới 861 px. Tab của các
+  trang khác: chữ chưa chọn đậm hơn, tab chọn có gạch 3 px và chữ đậm.
+- Bộ chạy bài (bước 1) có nút "Bảng theo dõi lượt chạy" dẫn tới tab đó.
+- Tab Bảng theo dõi: ảnh mẫu mới của bảng đã nâng cấp (5 ảnh), mục "Đọc bảng thế nào" có 4 phần, prompt dài 5.237 ký tự
+  tả thêm năm ô tổng quan, các ô gập chi tiết và cách báo mất kết nối.
+- [QĐ] Claude chọn, Châu đổi được: chỉ mở trang con của trang đang xem, không mở sẵn mọi trang con. Lý do: mở hết thì
+  thanh bên dài hơn màn 1080p (11 mục + 11 trang con), mục cuối là Harness & Tool sẽ rơi xuống dưới mép màn. Đơn & Duyệt
+  và Phiếu lỗi giữ dải tab trong trang vì đó là bộ lọc hàng chờ có số đếm theo vai, không phải trang con.
+- [KQ] 12:08 · 87/87 test (thêm bài kiểm `SUBNAV`); grep chống viền màu trống; leak-scan "sạch" (68 tệp, 39 commit).
+  Trình duyệt: màn rộng thấy 3 phần dưới Harness & Tool, dải tab ẩn; màn 375 px thanh bên là hàng biểu tượng, dải tab
+  hiện; không tràn ngang; console sạch.
+- Chưa kiểm: Firefox, Safari, trình đọc màn hình; chưa cho AI nào chạy thử prompt. Commit ở máy ngay sau dòng này, chưa
+  push (`main` đi trước GitHub 9 commit).

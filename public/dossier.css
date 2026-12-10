@@ -3,7 +3,7 @@
 .dz-facts b { color: var(--ink); }
 /* The five parts are links (aria-current), styled like the page tabs of the other pages. */
 .dz-tabs { margin-bottom: var(--s4); }
-.page-tabs a[aria-current="page"] { color: var(--text); border-bottom-color: var(--ink); }
+.page-tabs a[aria-current="page"] { color: var(--text); font-weight: 750; border-bottom-color: var(--ink); }
 .dz-body { display: grid; gap: var(--s5); min-width: 0; }
 .dz-acts { flex-wrap: wrap; gap: var(--s2); }
 

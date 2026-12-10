@@ -14,7 +14,7 @@ import { viewHarness, harnessFacts } from "./harness.js";
 import { enhancePage, openHelp, helpEntries } from "./reader.js";
 import { paintBell, startBell } from "./bell.js";
 import { viewDossier, workTarget } from "./dossier.js";
-import { legacyTarget, taskHref, workHref, worksHref, COMPARE_HREF } from "./routes.js";
+import { legacyTarget, taskHref, workHref, worksHref, COMPARE_HREF, SUBNAV, subHref, subOf } from "./routes.js";
 
 // ---------- zip, read in the browser without a library ----------
 async function readZip(file) {
@@ -610,7 +610,9 @@ const routeOf = () => {
   const [path, query] = (location.hash || '#/ban').split('?');
   const parts = path.split('/');
   const page = parts[1] || 'ban';
-  return { page, sub: parts[2] || '', query: query || '', active: ACTIVE_OF[page] || (AREA[page] ? page : 'ban') };
+  const active = ACTIVE_OF[page] || (AREA[page] ? page : 'ban');
+  // part: the sub-page shown (routes.js, SUBNAV), null when the page has none or a detail view is open.
+  return { page, sub: parts[2] || '', query: query || '', active, part: page === active ? subOf(page, parts[2] || '', query || '') : null };
 };
 setRender(render);
 setNavPainter(() => paintNav());
@@ -650,15 +652,21 @@ function counts() {
 // A badge (my work waiting) wins over the plain total on the same row.
 function paintNav() {
   if (!S.d) return;
-  const { active, sub } = routeOf();
+  const { active, sub, part } = routeOf();
   const c = counts();
+  // An engineer's first sub-page of "29 bài dev" lists their own tasks.
+  const partLabel = (k, key, label) => (k === 'luot' && key === '' && PEOPLE[S.as]?.role === 'eng' ? 'Bài của tôi' : label);
+  // The sub-pages of the page that is open, right under it: seen at once, no tab strip to find, no menu to open.
+  const subNav = (k, label) => (active === k && SUBNAV[k] ? h`<div class="nav-sub" role="group" aria-label="Các phần của ${label}">${SUBNAV[k].map(([key, l]) => h`<a class="nav-sub-item" href="${subHref(k, key)}" ${part === key ? raw('aria-current="page"') : ''}>${partLabel(k, key, l)}</a>`)}</div>` : '');
   document.body.style.setProperty('--area', `var(--${AREA[active]})`);
   $('#nav').innerHTML = NAV.map(([no, grp, list]) => h`<p class="grp"><span class="no">${no}</span> · ${grp}</p>${list.map(([k, label]) => {
     const b = c.badge[k]; const n = c.total[k];
-    return h`<a class="nav-item" href="#/${k}" style="--area: var(--${AREA[k]})" ${active === k ? raw('aria-current="page"') : ''}><span class="tile">${raw(icon(k))}</span><span class="lbl">${label}</span>${b ? h`<span class="badge-n" title="${b} việc của bạn đang chờ" aria-label="${b} việc của bạn">${b}</span>` : n ? h`<span class="count" aria-label="${n} mục">${n}</span>` : ''}</a>`;
+    // With a sub-page marked as the page, its parent is the current section, not a second current page.
+    const cur = active !== k ? '' : part !== null && SUBNAV[k] ? raw('aria-current="true"') : raw('aria-current="page"');
+    return h`<a class="nav-item" href="#/${k}" style="--area: var(--${AREA[k]})" ${cur}><span class="tile">${raw(icon(k))}</span><span class="lbl">${label}</span>${b ? h`<span class="badge-n" title="${b} việc của bạn đang chờ" aria-label="${b} việc của bạn">${b}</span>` : n ? h`<span class="count" aria-label="${n} mục">${n}</span>` : ''}</a>${subNav(k, label)}`;
   })}`.s).join('');
   const pg = PAGES.find((p) => p.k === active);
-  $('#crumb').innerHTML = h`${active !== 'ban' ? h`<a href="#/ban">← Bàn của tôi</a><span class="sep" aria-hidden="true"></span>` : ''}<span class="pos">${pg.no} ·${pg.label !== pg.grp ? ` ${pg.grp} ·` : ''}</span><b>${pg.label}</b>${sub ? h`<span aria-hidden="true">/</span><b class="mono">${(() => { try { return decodeURIComponent(sub); } catch { return sub; } })()}</b>` : ''}`.s;
+  $('#crumb').innerHTML = h`${active !== 'ban' ? h`<a href="#/ban">← Bàn của tôi</a><span class="sep" aria-hidden="true"></span>` : ''}<span class="pos">${pg.no} ·${pg.label !== pg.grp ? ` ${pg.grp} ·` : ''}</span><b>${pg.label}</b>${part !== null && SUBNAV[active] ? h`<span aria-hidden="true">/</span><b>${partLabel(active, part, SUBNAV[active].find(([k]) => k === part)[1])}</b>` : ''}${sub ? h`<span aria-hidden="true">/</span><b class="mono">${(() => { try { return decodeURIComponent(sub); } catch { return sub; } })()}</b>` : ''}`.s;
   // The knowledge version, and whether a harness pack carries it yet (the newest pack that does).
   const ver = S.d.state.published?.version;
   const pack = ver ? (S.d.builds || []).find((b) => (Number(b.knowledge_version) || 0) >= ver) : null;
@@ -684,7 +692,7 @@ const HERO_FACTS = {
 };
 function decorateHead() {
   const ph = $('#main .ph'); if (!ph) return;
-  const { active, sub } = routeOf();
+  const { active, sub, part } = routeOf();
   const pg = PAGES.find((p) => p.k === active);
   const text = ph.firstElementChild; if (!text || text.tagName !== 'DIV') return;
   if (sub) {
@@ -693,6 +701,11 @@ function decorateHead() {
     return;
   }
   ph.classList.add('hero');
+  // On a wide screen the sub-pages are in the sidebar and the tab strip is not shown, so the title names the one open.
+  if (part !== null && SUBNAV[active]) {
+    const label = SUBNAV[active].find(([k]) => k === part)[1];
+    text.querySelector('h1')?.insertAdjacentHTML('beforeend', h`<span class="h-part"><span aria-hidden="true"> / </span><span class="sr">, phần </span>${active === 'luot' && part === '' && PEOPLE[S.as]?.role === 'eng' ? 'Bài của tôi' : label}</span>`.s);
+  }
   const c = counts();
   const facts = (HERO_FACTS[active]?.(c) || []).map(([n, l, href]) => (href ? h`<a class="fact" href="${href}"><b>${n}</b> ${l}</a>` : h`<span class="fact"><b>${n}</b> ${l}</span>`));
   // One line above the title: where the page sits, then this page's numbers. Where data is written is said once, in the

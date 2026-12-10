@@ -17,17 +17,22 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .ico { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .badge-n { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--accent-fg); font-size: 11.5px; font-weight: 750; display: inline-grid; place-items: center; font-variant-numeric: tabular-nums; }
-.nav-item[aria-current="page"] .badge-n { background: var(--on-area); color: var(--area); }
+.nav-item[aria-current] .badge-n { background: var(--on-area); color: var(--area); }
 textarea.code { font-family: var(--mono); font-size: 13px; min-height: 58vh; line-height: 1.6; tab-size: 2; border-radius: var(--r-sm) var(--r-sm) 0 0; }
 .edbar { display: grid; grid-template-columns: auto minmax(80px, 200px) auto; gap: var(--s3); align-items: center; font-size: 12px; color: var(--muted);
   border: 1px solid var(--line); border-top: 0; border-radius: 0 0 var(--r-sm) var(--r-sm); padding: 6px 10px; background: var(--surface-2); }
 .tabs .tab-act { margin-left: auto; align-self: center; }
 .tabs .btn { white-space: nowrap; flex: none; }
 .page-tabs { padding: 0; }
-.page-tabs a { padding: 12px 10px; color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; font-weight: 500; white-space: nowrap;
-  transition: color 150ms var(--ease), border-color 240ms var(--ease); }
-.page-tabs a:hover { color: var(--text); }
-.page-tabs a[aria-selected="true"] { color: var(--text); border-bottom-color: var(--ink); }
+/* A tab not chosen stays easy to read (a faded tab is a page nobody finds); the chosen one differs three ways: ink,
+   weight and the line under it. */
+.page-tabs a { padding: 12px 12px; color: var(--ink-2); text-decoration: none; border-bottom: 3px solid transparent; font-size: 14.5px; font-weight: 600; white-space: nowrap;
+  transition: color 150ms var(--ease), border-color 240ms var(--ease), background-color 150ms var(--ease); }
+.page-tabs a:hover { color: var(--text); background: var(--hover); }
+.page-tabs a[aria-selected="true"] { color: var(--text); font-weight: 750; border-bottom-color: var(--ink); }
+/* A strip whose pages the sidebar lists (routes.js, SUBNAV) is not shown twice: it appears where the sidebar is a row of
+   icons and cannot list them. */
+@media (min-width: 861px) { .page-tabs.in-nav { display: none; } }
 div.drop { display: grid; justify-items: center; gap: 4px; border: 2px dashed var(--line); border-radius: var(--r-md); padding: var(--s5); text-align: center; color: var(--muted);
   transition: border-color 150ms var(--ease), background-color 150ms var(--ease); }
 div.drop .ico { width: 28px; height: 28px; margin-bottom: 4px; }

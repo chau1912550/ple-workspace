@@ -250,7 +250,7 @@ test('the page is wired in: module served, nav entry, view, area colour', async 
     assert.equal(js.status, 200);
     assert.match(js.type, /javascript/);
     // The run monitor: a sample picture the page shows and offers to download, next to the prompt.
-    for (const name of ['monitor', 'monitor-chi-so', 'monitor-nhip', 'monitor-buoc']) {
+    for (const name of ['monitor', 'monitor-tong-quan', 'monitor-chi-so', 'monitor-nhip', 'monitor-buoc']) {
       const shot = await req(`/kit/${name}.png`);
       assert.equal(shot.status, 200, name);
       assert.match(shot.type, /image\/png/);
@@ -258,6 +258,8 @@ test('the page is wired in: module served, nav entry, view, area colour', async 
       assert.ok(shot.buf.length < 400e3, 'small enough to sit in the repo');
     }
     assert.match(js.buf.toString('utf8'), /href="#\/harness\?tab=theo-doi"/, 'the monitor has its own tab');
+    // Every picture the page names is served.
+    for (const m of js.buf.toString('utf8').matchAll(/\['(monitor[\w-]*)', \d+, \d+,/g)) assert.equal((await req(`/kit/${m[1]}.png`)).status, 200, m[1]);
   } finally { await stop(); }
 });
 

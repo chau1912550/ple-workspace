@@ -48,6 +48,15 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   thẳng tệp đó, bản trực tuyến nhận qua `tools/sync-vercel.mjs` (khóa `metrics` trong gói) và `GET /api/metrics`.
 
 ## Bố cục 4 chặng, Bản đồ dự án, Hồ sơ bài (thêm 2026-12-10, ý của Châu; Opus code, Fable kiểm)
+- **Trang con hiện ngay trong thanh bên** (thêm 2026-12-10, Châu: "team tôi không thấy đâu" khi các phần nằm trong dải
+  tab mờ): trang nào có trang con (`SUBNAV` trong `routes.js`: 29 bài dev, Bảng điểm & So sánh, Harness & Tool, Agent
+  thấy gì) thì khi mở trang đó, các trang con hiện ngay dưới nó trong thanh bên, phần đang mở được đánh dấu; tiêu đề
+  trang ghi "Harness & Tool / Bảng theo dõi lượt chạy". Dải tab của các trang này (lớp `in-nav`) chỉ còn hiện ở màn
+  hẹp (dưới 861 px), nơi thanh bên là một hàng biểu tượng. Dải tab của các trang khác (Phiếu lỗi, Đơn & Duyệt, Hồ sơ
+  bài) vẫn hiện, tab chưa chọn dùng màu chữ đậm hơn trước.
+  - Luật rút từ NN/g (`hackathon/LESSONS.md` L73): điều hướng cục bộ phải nhìn thấy, không nằm sau một lần bấm; không
+    lặp một menu ở hai chỗ; tab chưa chọn phải đọc rõ; phần đang chọn khác ít nhất hai cách.
+  - Thêm trang con: thêm vào `SUBNAV`, cho view nhận `?tab=<khóa>`, và gắn lớp `in-nav` cho dải tab của nó (có bài kiểm).
 - **Thanh bên 4 chặng theo thứ tự làm việc** (`NAV` trong `ws.js`):
   - `01 · Tổng quan`: Bàn của tôi (`#/ban`), Bảng việc (`#/kanban`);
   - `02 · 29 bài dev`: 29 bài dev (`#/luot`), Bảng điểm & So sánh (`#/bang-diem`);
@@ -131,7 +140,7 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   luận loại `tool`). Link tới một tool: `#/harness?tab=tool&t=<id>`.
 - **Tab 3 · Bảng theo dõi lượt chạy** (`#/harness?tab=theo-doi`, thêm 2026-12-10, ý của Châu; `tabMonitor` trong
   `harness.js`, lớp CSS `.mo-*` trong `ws.css`): bảng `http://localhost:8791` đọc log trên máy đang chạy bài nên web
-  không hiện được lượt của người khác. Trang đưa ảnh mẫu cả bảng, cách đọc ba phần của bảng (mỗi phần một ảnh), 4 bước
+  không hiện được lượt của người khác. Trang đưa ảnh mẫu cả bảng, cách đọc bốn phần của bảng (mỗi phần một ảnh), 4 bước
   dựng trên máy mình, và prompt (`MONITOR_PROMPT`) để dán kèm ảnh vào AI chạy được lệnh trên máy.
   - Ảnh ở `public/kit/monitor*.png`, do dự án mẹ tạo bằng `python tools/make_monitor_sample.py` (chữ mẫu thay nội dung
     bài, số đo thật) rồi chép sang. Không chụp bảng thật để đưa lên: kho này công khai.

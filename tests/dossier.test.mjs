@@ -111,3 +111,29 @@ test('server: the dossier and its addresses are served as JavaScript', async () 
     await rm(dir, { recursive: true, force: true }).catch(() => {});
   }
 });
+
+test('sub-pages: one list for the sidebar and the tab strips, every one reachable', async () => {
+  const { SUBNAV, subHref, subOf } = await import('../public/routes.js');
+  assert.deepEqual(Object.keys(SUBNAV), ['luot', 'bang-diem', 'harness', 'agent']);
+  for (const [page, list] of Object.entries(SUBNAV)) {
+    assert.equal(list[0][0], '', `${page}: the first sub-page is the page's own address`);
+    assert.equal(subHref(page, list[0][0]), `#/${page}`);
+    for (const [key, label] of list) {
+      assert.ok(label.length <= 26 && label === label.trim(), `${page}/${key}: a short label`);
+      assert.equal(subOf(page, '', key ? `tab=${key}` : ''), key);
+    }
+    assert.equal(subOf(page, '', 'tab=khong-co'), '', 'an unknown tab is the first sub-page');
+    assert.equal(subOf(page, 'mot-chi-tiet', ''), null, 'a detail view is none of them');
+    // The view offers the same pages: each key is an address its own code knows.
+    const src = await readFile(join(ROOT, 'public', `${{ luot: 'runs', 'bang-diem': 'scoreboard', harness: 'harness', agent: 'agent' }[page]}.js`), 'utf8');
+    for (const [key] of list) if (key) assert.ok(src.includes(`'${key}'`), `${page}: the view knows tab ${key}`);
+    assert.match(src, /class="tabs page-tabs in-nav"/, `${page}: its strip is marked as listed in the sidebar`);
+  }
+  assert.equal(subOf('phieu', '', ''), null);
+  const ws = await readFile(join(ROOT, 'public', 'ws.js'), 'utf8');
+  assert.match(ws, /class="nav-sub" role="group"/);
+  assert.match(ws, /class="nav-sub-item" href="\$\{subHref\(k, key\)\}"/);
+  const css = await readFile(join(ROOT, 'public', 'ws.css'), 'utf8');
+  assert.match(css, /@media \(min-width: 861px\) \{ \.page-tabs\.in-nav \{ display: none; \} \}/);
+  assert.match(await readFile(join(ROOT, 'public', 'base.css'), 'utf8'), /\.side \.grp, \.side-foot, \.nav-sub \{ display: none; \}/, 'the strip takes over where the sidebar is a row');
+});

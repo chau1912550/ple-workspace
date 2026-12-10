@@ -39,7 +39,7 @@ export function viewAgent(query) {
   const tabs = [['bai', 'Một bài'], ['ma-tran', 'Ma trận 29 bài'], ['danh-muc', 'Danh mục note']];
   const body = tab === 'ma-tran' ? matrix() : tab === 'danh-muc' ? catalogLint() : oneTask(S.agentTask, itemKey, item);
   return h`<div class="ph"><div><h1 tabindex="-1">Agent thấy gì</h1><p>Prompt harness ghép cho một bài dev: note nào được đẩy sẵn, note nào chỉ nằm trong danh mục, và mục bạn đang thử nằm ở đâu. Máy chủ chạy đúng luật chọn note của harness trên đề; đề không gửi xuống trình duyệt. Không tốn lượt chạy.</p></div></div>
-  <div class="tabs page-tabs" role="tablist">${tabs.map(([k, l]) => h`<a role="tab" href="#/agent?tab=${k}" aria-selected="${tab === k}">${l}</a>`)}</div>
+  <div class="tabs page-tabs in-nav" role="tablist">${tabs.map(([k, l]) => h`<a role="tab" href="#/agent?tab=${k}" aria-selected="${tab === k}">${l}</a>`)}</div>
   <div style="margin-top:16px">${body}</div>`;
 }
 

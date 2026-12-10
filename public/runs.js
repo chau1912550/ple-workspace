@@ -35,7 +35,7 @@ export function viewRuns(trace, query) {
   const tasks = myTasks();
   const ps = packState();
   const works = ps?.data?.works;
-  const tabs = h`<div class="tabs page-tabs" role="tablist" style="margin-bottom:16px">
+  const tabs = h`<div class="tabs page-tabs in-nav" role="tablist" style="margin-bottom:16px">
     <a role="tab" href="#/luot" aria-selected="${tab === 'bai'}">${seesAll() ? 'Các bài' : 'Bài của tôi'} · ${tasks.length}</a>
     <a role="tab" href="#/luot?tab=luot" aria-selected="${tab === 'luot'}">Lượt có log · ${S.d.runs.filter((r) => mineTask(r.task)).length}</a>
     <a role="tab" href="#/luot?tab=bai-lam" aria-selected="${tab === 'bai-lam'}">Bài làm đã chạy${works ? ` · ${works.length}` : ''}</a>
@@ -307,8 +307,8 @@ export function runKit(t, brief = '') {
     ${brief}
     <h2 class="sec-h">Bộ chạy bài · 4 bước</h2>
     <ol class="kit-steps">
-      ${step(1, 'Lấy đề và chạy bài bằng Hermes', 'Nhận chạy bài trước để người khác không chạy trùng (mỗi lượt khoảng 13 USD). Agent trên máy bạn kéo bộ đề về thành thư mục 29 bài chia theo ngành, cài bộ kit và Hermes, báo chi phí, rồi chạy bài bằng Gemini 4 Neon khi bạn đồng ý.',
-        h`<button class="btn primary" data-act="kit-prompt" data-k="run" data-task="${t.id}">Chép prompt chạy bài</button>${mine ? h`<span class="row kit-claim">${claimHtml(t)}</span>` : notMine}`)}
+      ${step(1, 'Lấy đề và chạy bài bằng Hermes', 'Nhận chạy bài trước để người khác không chạy trùng (mỗi lượt khoảng 13 USD). Agent trên máy bạn kéo bộ đề về thành thư mục 29 bài chia theo ngành, cài bộ kit và Hermes, báo chi phí, rồi chạy bài bằng Gemini 4 Neon khi bạn đồng ý. Muốn xem agent đang làm gì trong lúc lượt chạy: dựng bảng theo dõi ở Harness & Tool.',
+        h`<button class="btn primary" data-act="kit-prompt" data-k="run" data-task="${t.id}">Chép prompt chạy bài</button><a class="btn" href="#/harness?tab=theo-doi">Bảng theo dõi lượt chạy</a>${mine ? h`<span class="row kit-claim">${claimHtml(t)}</span>` : notMine}`)}
       ${step(2, 'Đọc log và biên dịch', 'Agent đọc log, làm báo cáo: bảng thông tin (ngày, agent, model, bài), bảng log đặt cạnh bảng biên dịch, giai đoạn, hồ sơ, đầu ra, hành vi đáng chú ý. Agent cũng tạo tệp ple-run.json theo mẫu chung để web đọc thẳng.',
         h`<button class="btn" data-act="kit-prompt" data-k="log" data-task="${t.id}">Chép prompt đọc log</button>`)}
       ${step(3, 'Đóng gói', 'Gói ple-run.json, báo cáo, summary.json (điểm) và log thành một tệp .zip, tối đa 3 MB, không có grader/, artifacts/ hay tests/.',
