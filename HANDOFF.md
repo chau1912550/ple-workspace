@@ -1571,3 +1571,11 @@ như dòng bàn giao trên.
   `SUBNAV`, `/map.js`, `/progress.js`, `/dossier.js`, `/kit/monitor.png`, `/kit/monitor-tong-quan.png` đều trả 200.
   `/api/state` trả 401 khi chưa đăng nhập (đúng). Chưa kiểm các trang sau đăng nhập trên bản trực tuyến.
 - Dòng này nằm ở một commit chỉ có sổ, push ngay sau.
+
+### Ghi thêm 2026-12-10 12:17 (che mã tài khoản trong sổ này)
+- Châu 12:15: "đừng để github thấy các mã công khai tk của tôi". Kho này công khai, nên bốn chỗ trong phần ghi ngày
+  08/12 đã được thay bằng "đã che": số hồ sơ hỗ trợ Google Cloud, mã tài khoản thanh toán, và hai mã tài khoản Claude.
+  Đây là ngoại lệ của luật "không sửa chữ cũ", làm theo lời Châu; nội dung khác của các dòng đó giữ nguyên.
+- `tools/leak-scan.mjs` thêm bước 4: dừng khi tệp sắp đẩy lên có mã tài khoản thanh toán, số hồ sơ hỗ trợ, email cá nhân,
+  hoặc một cụm ghi trong `private-terms.txt` (tệp ở máy, nằm ngoài git; mỗi dòng một cụm không được công khai).
+- Các commit cũ trên GitHub vẫn còn các mã này cho tới khi lịch sử kho được ghi lại; việc đó chờ Châu quyết.

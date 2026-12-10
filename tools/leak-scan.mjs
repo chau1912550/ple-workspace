@@ -3,6 +3,9 @@
 //    (hackathon/docs/tasks/_briefs, whole text)? Prints file names and counts only, never the matched text.
 // 2. Does any file to publish look like it holds a key or token (common key patterns)? Prints file and line only.
 // 3. Is any private file tracked (.data/, config.json, .env*)?
+// 4. Does any file to publish name an account: a billing account id, a support case number, a personal e-mail, or one
+//    of the terms in private-terms.txt (kept out of git, one per line: project ids, account ids, names not to publish)?
+//    Prints file and line only.
 // Exit code 1 when anything is found.
 import { readFile, readdir } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
@@ -40,6 +43,15 @@ for (const [c, lines] of Object.entries(added)) {
 const SECRET = /AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|ghp_[0-9A-Za-z]{36}|github_pat_[0-9A-Za-z_]{20,}|hf_[A-Za-z0-9]{30,}|sk-[A-Za-z0-9]{20,}|xox[bp]-[0-9A-Za-z-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY|rediss?:\/\/[^\s'"]*:[^\s'"@]{12,}@|[A-Za-z0-9-]+\.upstash\.io/;
 for (const f of files) {
   (await text(f)).split('\n').forEach((l, i) => { if (SECRET.test(l)) { hits++; console.log(`KHÓA ${f}:${i + 1}: giống key hay token`); } });
+}
+const ACCOUNT = /\b[0-9A-F]{6}-[0-9A-F]{6}-[0-9A-F]{6}\b|\bcase \d{6,}\b|[\w.+-]+@(?!users\.noreply\.github\.com|anthropic\.com|[\w.-]*example)[\w-]+(?:\.[\w-]+)*\.(?:com|vn|org|net|io|edu)\b/i;
+const terms = (await readFile(join(REPO, 'private-terms.txt'), 'utf8').catch(() => '')).split('\n').map((x) => x.trim()).filter((x) => x && !x.startsWith('#'));
+for (const f of files) {
+  if (f === 'tools/leak-scan.mjs') continue; // the patterns themselves
+  (await text(f)).split('\n').forEach((l, i) => {
+    if (ACCOUNT.test(l)) { hits++; console.log(`TÀI KHOẢN ${f}:${i + 1}: giống mã tài khoản, số hồ sơ hay email cá nhân`); }
+    else if (terms.some((t) => l.toLowerCase().includes(t.toLowerCase()))) { hits++; console.log(`TÀI KHOẢN ${f}:${i + 1}: có một cụm trong private-terms.txt`); }
+  });
 }
 const priv = files.filter((f) => /^\.data\/|(^|\/)config\.json$|(^|\/)\.env/.test(f));
 for (const f of priv) { hits++; console.log(`RIÊNG ${f}: tệp riêng đang nằm trong git`); }
