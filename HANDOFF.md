@@ -1579,3 +1579,15 @@ như dòng bàn giao trên.
 - `tools/leak-scan.mjs` thêm bước 4: dừng khi tệp sắp đẩy lên có mã tài khoản thanh toán, số hồ sơ hỗ trợ, email cá nhân,
   hoặc một cụm ghi trong `private-terms.txt` (tệp ở máy, nằm ngoài git; mỗi dòng một cụm không được công khai).
 - Các commit cũ trên GitHub vẫn còn các mã này cho tới khi lịch sử kho được ghi lại; việc đó chờ Châu quyết.
+
+### Ghi thêm 2026-12-10 12:21 (lịch sử kho đã ghi lại để gỡ mã tài khoản)
+- Châu 12:18: ở máy thì không sao, nhưng trên GitHub không được lộ. Lịch sử kho đã được ghi lại: các mã tài khoản được
+  che trong mọi commit, rồi force push (`main` từ `52e6008` sang `97fd7e1`).
+- [KQ] 12:20 · 42 commit trước và sau; tác giả, ngày và thông điệp của cả 42 commit không đổi; 19 commit đổi nội dung
+  (đúng các commit từng mang mã); nội dung bản mới nhất giống hệt trước khi ghi lại (cùng mã cây `7a61259`). Quét cả
+  lịch sử mới: không còn cụm nào trong `private-terms.txt`. leak-scan "sạch".
+- **Mã commit cũ không còn dùng được:** mọi mã commit ghi trong sổ này trước dòng này (ví dụ `c4c47ad`, `ca5995e`,
+  `398d5a3`) là của lịch sử cũ. Tìm commit tương ứng bằng thông điệp và ngày.
+- Bản sao lịch sử cũ nằm ở máy Châu, ngoài kho này.
+- [VĐ] GitHub vẫn mở được commit cũ nếu có link trực tiếp tới đúng mã commit, cho tới khi GitHub dọn. Muốn gỡ ngay thì
+  Châu gửi yêu cầu cho GitHub Support, hoặc xóa kho rồi tạo lại.
