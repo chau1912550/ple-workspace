@@ -1517,3 +1517,12 @@ như dòng bàn giao trên.
   Quỹ API ở Bản đồ vẫn 29,92 USD: tính cả lượt 10,52 USD đó vì là tiền đã tiêu.
 - [KQ] 11:43 · `node --test tests/*.mjs` 85/85; leak-scan "sạch". Commit ở máy ngay sau dòng này, chưa push (`main` đi
   trước GitHub 6 commit).
+
+### Ghi thêm 2026-12-10 11:55 (mục "Bảng theo dõi lượt chạy": prompt và ảnh mẫu)
+- Châu bảo đưa bảng monitor :8791 lên web kèm prompt và ảnh mẫu để thành viên dán vào AI của họ. Châu chọn cách "prompt +
+  ảnh mẫu".
+- Tab Tải harness (`#/harness`): mục mới với ảnh `public/kit/monitor.png`, nút "Xem và chép prompt" (`MONITOR_PROMPT`
+  trong `public/harness.js`, 3.889 ký tự), nút tải ảnh. Ảnh làm từ chữ mẫu, số đo thật (dự án mẹ:
+  `tools/make_monitor_sample.py`).
+- [KQ] 11:54 · 86/86 test; leak-scan "sạch". Commit ở máy ngay sau dòng này, chưa push (`main` đi trước GitHub 7 commit).
+- Chưa kiểm: chưa cho một AI chạy prompt này trên máy khác.

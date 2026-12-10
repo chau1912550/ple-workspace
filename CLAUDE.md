@@ -129,6 +129,11 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   câu "bản này đổi gì") tăng số bản, giữ người chạy và bình luận; 5 bản gần nhất còn tệp (`TOOL_KEEP`), tải lại bằng
   `GET /api/tool-file/<id>?v=<n>`. Dưới mỗi tool (cả nhóm tool của dự án mẹ) có ô "Hướng dẫn nhanh & trao đổi" (bình
   luận loại `tool`). Link tới một tool: `#/harness?tab=tool&t=<id>`.
+- **Bảng theo dõi lượt chạy** (thêm 2026-12-10, ý của Châu): tab Tải harness có mục riêng gồm ảnh mẫu
+  `public/kit/monitor.png` và nút "Xem và chép prompt" (`MONITOR_PROMPT` trong `harness.js`). Thành viên dán prompt kèm
+  ảnh vào AI trên máy mình để dựng bảng `http://localhost:8791` đọc log của `tools/trace_proxy.py`. Web không hiện được
+  lượt đang chạy trên máy người khác. Ảnh do dự án mẹ tạo bằng `python tools/make_monitor_sample.py` (chữ mẫu thay nội
+  dung bài, số đo thật), rồi chép vào `public/kit/`. Prompt không được nhắc tên bài hay chứa khóa (có bài kiểm).
 - **Gói nào mang phiên bản kiến thức nào** (thêm 2026-12-10): mỗi dòng gói có `knowledge_version` và `knowledge_pulled`
   (dự án mẹ ghi khi đóng gói, xem mục "Kéo kiến thức về harness"). Trang Tải harness, thanh trạng thái và bảng phiên bản
   ở Đơn & Duyệt nói "bản vN đã đóng vào gói harness <commit>", hoặc nói chưa và in lệnh cần chạy.

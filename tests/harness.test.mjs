@@ -249,5 +249,23 @@ test('the page is wired in: module served, nav entry, view, area colour', async 
     const js = await req('/harness.js');
     assert.equal(js.status, 200);
     assert.match(js.type, /javascript/);
+    // The run monitor: a sample picture the page shows and offers to download, next to the prompt.
+    const shot = await req('/kit/monitor.png');
+    assert.equal(shot.status, 200);
+    assert.match(shot.type, /image\/png/);
+    assert.equal(shot.buf.readUInt32BE(0), 0x89504e47, 'a PNG');
+    assert.ok(shot.buf.length < 400e3, 'small enough to sit in the repo');
   } finally { await stop(); }
+});
+
+test('the monitor prompt keeps the team rules, names no task, and its picture carries no task text', async () => {
+  // harness.js needs a page to load, so the prompt is read from its source: one template literal with no ${}.
+  const src = await readFile(join(ROOT, 'public', 'harness.js'), 'utf8');
+  const MONITOR_PROMPT = src.split('export const MONITOR_PROMPT = `')[1].split('`;')[0];
+  assert.ok(MONITOR_PROMPT.length > 1500 && !MONITOR_PROMPT.includes('${'));
+  for (const rule of [/Chỉ đọc/, /Không đọc grader\/, đáp án, artifacts\/, tests\//, /khóa hay token/, /Không gọi model, không gọi API trả tiền/, /thoát HTML/, /127\.0\.0\.1:8791/]) assert.match(MONITOR_PROMPT, rule);
+  const tasks = (await (async () => { const { req, stop } = await boot(); try { return (await req('/api/state')).json.tasks; } finally { await stop(); } })()).map((x) => x.id);
+  assert.ok(tasks.length > 0);
+  for (const id of tasks) assert.ok(!MONITOR_PROMPT.includes(id), `the prompt names task ${id}`);
+  assert.doesNotMatch(MONITOR_PROMPT, /AIza|sk-[A-Za-z0-9]{8}|ya29\./, 'no key-shaped text');
 });
