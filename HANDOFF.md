@@ -1291,3 +1291,20 @@ chưa commit.
   commit ở máy, chưa push; bản trực tuyến vẫn mở hộp thoại cũ (chỉ có lời đáp cuối) cho tới khi Châu cho push.
 - `main` đi trước GitHub 2 commit: `7cd0477` (ghi sổ 17:28) và commit của phần này.
 - Chi tiết: `hackathon/HANDOFF.md`, "Bàn giao (2026-12-09 17:45)".
+
+Đính chính 2026-12-09 18:09: chữ "chưa push" và "chưa có trên bản trực tuyến" trong "Bàn giao 2026-12-09 17:45" ngay
+trên hết đúng từ 18:07. Ghi tiếp ở dưới.
+
+### Ghi thêm 2026-12-09 18:09: đã push bảng xem (Claude Fable 5.2, từ phiên hackathon)
+- 18:07 · Châu viết "Push đi". Leak-scan "sạch" (48 tệp, 31 commit), rồi `git push origin main`: `8eb88c4..f01383e`.
+- [KQ] 18:07:59 · bản trực tuyến là mã mới: `harness.js` (28.700 byte), `ws.js`, `ws.css` (60.805 byte), `core.js`,
+  `base.css`, `runs.js` trùng SHA-256 với `public/` ở máy (6/6). `/api/dist`, `/api/state`, `/api/work/<id>`,
+  `/api/work/<id>/pdf/0` trả 401 khi chưa đăng nhập.
+- [KQ] 18:08 · 17/17 bài trong kho mở được bằng lớp lưu trữ Redis và `workViews()`: 11 Word, 5 bảng tính, 2 Markdown,
+  4 chữ và mã, 1 PDF, 2 chỉ tải về; câu trả lời lớn nhất 96.277 ký tự (dưới giới hạn 4,5 MB của Vercel).
+- Chưa kiểm: bấm "Xem bài" sau đăng nhập trên bản trực tuyến.
+
+### Bàn giao 2026-12-09 18:09 (từ phiên hackathon, Claude Fable 5.2)
+- `main` trùng GitHub ở `f01383e`, cộng 1 commit ghi sổ này ở máy (chỉ có `HANDOFF.md`, chưa push).
+- Châu đăng nhập, mở `#/harness?tab=ket-qua`, bấm "Xem bài" một lượt.
+- Chi tiết: `hackathon/HANDOFF.md`, "Bàn giao (2026-12-09 18:09)".
