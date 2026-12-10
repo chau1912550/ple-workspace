@@ -1,0 +1,26 @@
+/* Hồ sơ bài (#/bai/<task>, dossier.js). Tokens of base.css only; no colour of its own. */
+.dz-id { overflow-wrap: anywhere; }
+.dz-facts b { color: var(--ink); }
+/* The five parts are links (aria-current), styled like the page tabs of the other pages. */
+.dz-tabs { margin-bottom: var(--s4); }
+.page-tabs a[aria-current="page"] { color: var(--text); border-bottom-color: var(--ink); }
+.dz-body { display: grid; gap: var(--s5); min-width: 0; }
+.dz-acts { flex-wrap: wrap; gap: var(--s2); }
+
+/* Tab "Bài làm & Soát": the runs with a work, newest first, then the work panel in the page. */
+.dz-runs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: var(--s2); }
+.dz-run { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--edge); border-radius: var(--r-sm); background: var(--surface);
+  color: inherit; text-decoration: none; min-width: 0; }
+.dz-run:hover { border-color: var(--edge-strong); }
+.dz-run:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dz-run .small { overflow-wrap: anywhere; }
+.dz-run-t { font-weight: 650; font-variant-numeric: tabular-nums; }
+/* The run being read: said in words, not only by the darker edge. */
+.dz-run[aria-current="true"] { border-color: var(--ink); background: var(--hover); }
+.dz-run[aria-current="true"] .dz-run-t::after { content: " · đang xem"; font-weight: 500; color: var(--ink-2); }
+.dz-work { display: grid; gap: var(--s3); min-width: 0; }
+/* In the page the panel keeps the dialog's layout: a fixed height, the work and the side panel each scroll. */
+.dz-work .wv-split { height: clamp(420px, 78dvh, 920px); }
+@media (max-width: 560px) { .dz-work .wv-split { height: 80dvh; } .dz-work .wv-pane, .dz-work .wv-side-body { padding: var(--s3); } }
+.kit-not-mine { flex-basis: 100%; }
+@media (forced-colors: active) { .dz-run[aria-current="true"] { border: 2px solid CanvasText; } }

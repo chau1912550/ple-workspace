@@ -1,5 +1,6 @@
 // Shared state, helpers and the item lifecycle for every page (docs/WORKSPACE.md, docs/REDESIGN.md).
 // Views import from here; ws.js owns the shell, routing and the global event handlers.
+import { taskHref, workHref } from './routes.js';
 export const PEOPLE = {
   chau: { name: 'Châu', line: 'Trưởng nhóm, Điện, người duyệt', discs: ['E'], role: 'review', tasks: ['E'] },
   phuong: { name: 'Phương', line: 'Harness và note chung', discs: ['G'], role: 'harness', tasks: [] },
@@ -228,6 +229,10 @@ export function diff(a, b) {
 
 // ---------- tasks, runs and scores ----------
 export const taskOf = (id) => S.d.tasks.find((t) => t.id === id);
+// One page per dev task (dossier.js). Every task name on the web links there; `tab` is de, bai-lam, nhat-ky, agent or phieu.
+// The addresses themselves live in routes.js (no DOM there, so the tests read them as they are).
+export { taskHref, workHref };
+export const taskLink = (id, tab = '') => h`<a class="mono task-link" href="${taskHref(id, tab)}">${id}</a>`;
 export const myTaskDiscs = (u = S.as) => PEOPLE[u]?.tasks || [];
 export const runsOf = (task) => S.d.runs.filter((r) => r.task === task);
 export const scoresOf = (task) => S.d.scores.filter((r) => r.task === task);
@@ -333,8 +338,12 @@ export function similarHtml(list) {
 }
 
 // ---------- comments (#5): talk on the item itself; @Tên nhắc người, thông báo hiện trên Bàn của tôi ----------
-export const hrefOfItem = (type, id) => (type === 'ticket' ? `#/phieu?p=${id}` : type === 'lesson' ? `#/bai-hoc/${id}` : type === 'file' ? `#/tai-lieu?f=${id}` : type === 'proposal' ? `#/don/${id}` : type === 'kanban' ? `#/kanban?k=${id}`
-  : type === 'work' ? `#/harness?tab=ket-qua&xem=${id}&o=nx` : type === 'tool' ? `#/harness?tab=tool&t=${id}` : `#/skill/${id}`);
+// The work of a run opens in its task's dossier. task: given by the caller, else the one a remark, ticket or lesson on
+// that work kept.
+const taskOfWork = (id) => (S.d?.state.comments || []).find((c) => c.type === 'work' && c.item === id && c.task)?.task
+  || (S.d?.state.tickets || []).find((t) => t.work === id && t.task)?.task || (S.d?.state.lessons || []).find((l) => l.source?.work === id && l.source.task)?.source.task || '';
+export const hrefOfItem = (type, id, task = '') => (type === 'ticket' ? `#/phieu?p=${id}` : type === 'lesson' ? `#/bai-hoc/${id}` : type === 'file' ? `#/tai-lieu?f=${id}` : type === 'proposal' ? `#/don/${id}` : type === 'kanban' ? `#/kanban?k=${id}`
+  : type === 'work' ? workHref(id, task || taskOfWork(id), 'nx') : type === 'tool' ? `#/harness?tab=tool&t=${id}` : `#/skill/${id}`);
 // ref: the name a comment carries for a target the team's data does not hold (the task of a run's work, a tool's name).
 export function labelOfItem(type, id, ref = '') {
   if (type === 'work') return `bài làm ${ref || id}`;

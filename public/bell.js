@@ -26,7 +26,7 @@ export function notices(u = S.as) {
   const seenAt = ms(seen.at);
   const out = [];
   for (const c of unreadMentions(u)) {
-    out.push({ kind: 'nhac', at: c.at, fresh: true, href: hrefOfItem(c.type, c.item), title: `${who(c.by)} nhắc bạn ở ${labelOfItem(c.type, c.item, c.ref)}`, sub: c.text });
+    out.push({ kind: 'nhac', at: c.at, fresh: true, href: hrefOfItem(c.type, c.item, c.task), title: `${who(c.by)} nhắc bạn ở ${labelOfItem(c.type, c.item, c.ref)}`, sub: c.text });
   }
   for (const x of allItems()) {
     if (x.by === u && x.status === 'tra_lai') {

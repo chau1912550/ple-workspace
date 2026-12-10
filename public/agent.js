@@ -1,6 +1,6 @@
 // "Agent thấy gì": the prompt the harness would build for a dev task, with the knowledge being tried in place.
 // The server replays harness.py's note choice on the task text; the task text itself never reaches the browser.
-import { S, h, api, toast, refresh, render, copy, when, DISC, STATUS, VERDICT, allItems, itemOf, taskOf, myTaskDiscs, runInfo, actions, changes, meter } from './core.js';
+import { S, h, api, toast, refresh, render, copy, when, DISC, STATUS, VERDICT, allItems, itemOf, taskOf, myTaskDiscs, runInfo, actions, changes, meter, taskHref } from './core.js';
 
 const HD = { electrical: 'Điện', mechanical: 'Cơ khí', fire: 'Phòng cháy', structural: 'Kết cấu', civil: 'Xây dựng' };
 const fmt = (n) => Number(n || 0).toLocaleString('vi-VN');
@@ -43,11 +43,15 @@ export function viewAgent(query) {
   <div style="margin-top:16px">${body}</div>`;
 }
 
-function oneTask(task, itemKey, item) {
+// One task's prompt. fixed: the task is the page's own (its dossier, tab "Agent thấy gì"), so only the item is chosen.
+export function oneTask(task, itemKey, item, fixed = false) {
   const r = loadRoute(task, itemKey);
   const mine = testable();
   const groups = ['E', 'M', 'C', 'S'].map((d) => [d, S.d.tasks.filter((t) => t.disc === d)]);
-  const controls = h`<div class="row2 ctl"><label class="f">Bài dev<select data-chg="ag-task">${groups.map(([d, list]) => h`<optgroup label="${DISC[d]}">${list.map((t) => h`<option value="${t.id}" ${t.id === task ? 'selected' : ''}>${t.id}</option>`)}</optgroup>`)}</select></label>
+  const pickTask = fixed ? h`<p class="small muted">Bài này: prompt ghép riêng cho <span class="mono">${task}</span>. Bài khác: trang <a href="#/agent">Agent thấy gì</a>.</p>`
+    : h`<label class="f">Bài dev<select data-chg="ag-task">${groups.map(([d, list]) => h`<optgroup label="${DISC[d]}">${list.map((t) => h`<option value="${t.id}" ${t.id === task ? 'selected' : ''}>${t.id}</option>`)}</optgroup>`)}</select>
+      <span class="help"><a href="${taskHref(task)}">Hồ sơ bài ${task}</a></span></label>`;
+  const controls = h`<div class="row2 ctl">${pickTask}
     <label class="f">Mục đang thử<select data-chg="ag-item"><option value="">Không chọn: xem bản đang thử của cả đội</option>${mine.map((x) => h`<option value="${x.type}:${x.id}" ${`${x.type}:${x.id}` === itemKey ? 'selected' : ''}>${x.kind} · ${x.title} (${STATUS[x.status]})</option>`)}</select></label></div>`;
   if (!r) return h`${controls}<p class="muted">Đang ghép prompt…</p>`;
   if (r.error) return h`${controls}<p class="empty">Không ghép được: ${r.error}</p>`;
@@ -82,7 +86,8 @@ function oneTask(task, itemKey, item) {
   </div>`;
 }
 changes['ag-task'] = (el) => { S.agentTask = el.value; render(); };
-changes['ag-item'] = (el) => { S.agentItem = el.value; history.replaceState(null, '', '#/agent'); render(); };
+// On the Agent page the address drops ?item= (the choice now lives in S.agentItem); in a dossier it stays as it is.
+changes['ag-item'] = (el) => { S.agentItem = el.value; if ((location.hash || '').startsWith('#/agent')) history.replaceState(null, '', '#/agent'); render(); };
 actions['ag-evidence'] = async () => {
   const [type, id] = (S.agentItem || '').split(':');
   const r = S.routeCache[`${S.agentTask}|${S.agentItem}`]?.route;
@@ -116,7 +121,7 @@ function matrix() {
     ${unused.length ? h`<p class="note-info" style="margin:0 0 16px">Note lõi hay note dạng bài không bài nào nhận: ${unused.map((n) => n.name).join(', ')}.</p>` : ''}
     <section class="card" style="overflow-x:auto"><table class="tbl"><tr><th>Bài</th><th>Ngành</th><th>Dạng bài</th><th>App</th><th>Ngành harness chọn (từ khớp)</th><th class="num">Chữ note</th><th>Khớp ngành</th><th>Log</th></tr>
       ${R.matrix.map((m) => { const w = m.picked[1] && m.hits[m.picked[1]] < 0.3 * m.hits[m.picked[0]]; const run = runInfo(m.task); return h`<tr>
-        <td><a class="mono" href="#/agent?tab=bai&task=${m.task}">${m.task}</a></td><td>${DISC[m.disc]}</td><td class="small">${m.families.map((f) => f.replace('family-', '')).join(', ')}</td><td>${m.hasApps ? 'có' : ''}</td>
+        <td><a class="mono task-link" href="${taskHref(m.task, 'agent')}">${m.task}</a></td><td>${DISC[m.disc]}</td><td class="small">${m.families.map((f) => f.replace('family-', '')).join(', ')}</td><td>${m.hasApps ? 'có' : ''}</td>
         <td class="small">${m.picked.map((p, i) => h`<span class="${i === 1 && w ? 'tag-warn' : ''}">${HD[p]} ${m.hits[p]}</span>${i < m.picked.length - 1 ? ', ' : ''}`)}</td>
         <td class="num">${fmt(m.words)}</td><td>${m.routeOk ? h`<span class="tag-ok">khớp</span>` : h`<span class="tag-bad">lệch</span>`}</td><td>${run ? h`<a href="#/luot/${run.trace}">mở</a>` : ''}</td></tr>`; })}</table>
       <p class="small muted" style="margin-top:8px">Ghép bằng kiến thức đang thử của cả đội. Bấm tên bài để xem prompt chi tiết.</p></section>`;
@@ -175,7 +180,7 @@ function sandbox(R) {
       ${sum.lost.length ? h`<p class="note-bad">Luật này làm ${sum.lost.length} bài mất note ngành của chính nó: ${sum.lost.join(', ')}. Chưa nên chép sang harness: thử thêm từ khóa cho ngành đó, hoặc hạ ngưỡng.</p>`
         : h`<p class="small ok-line">Không bài nào mất note ngành của chính nó.</p>`}
       ${changed.length ? h`<div style="overflow-x:auto"><table class="tbl"><tr><th>Bài</th><th>Ngành của bài</th><th>Đang đẩy (từ khớp)</th><th>Theo luật thử</th><th class="num">Chữ bớt</th><th>Note ngành của bài</th></tr>
-        ${changed.map((r) => h`<tr class="${r.baseOk && !r.simOk ? 'row-drop' : ''}"><td><a class="mono" href="#/agent?tab=bai&task=${r.task}">${r.task}</a></td><td>${DISC[r.disc]}</td><td class="small">${picks(r.basePicked, r.baseHits)}</td><td class="small">${picks(r.simPicked, r.simHits)}</td>
+        ${changed.map((r) => h`<tr class="${r.baseOk && !r.simOk ? 'row-drop' : ''}"><td><a class="mono task-link" href="${taskHref(r.task, 'agent')}">${r.task}</a></td><td>${DISC[r.disc]}</td><td class="small">${picks(r.basePicked, r.baseHits)}</td><td class="small">${picks(r.simPicked, r.simHits)}</td>
           <td class="num">${fmt(r.baseWords - r.simWords)}</td><td>${r.simOk ? h`<span class="tag-ok">giữ</span>` : h`<span class="tag-bad">mất</span>`}</td></tr>`)}</table></div>` : h`<p class="small muted">Luật này không đổi bài nào.</p>`}
       <div class="row"><button class="btn" data-act="sim-copy" ${s.stale ? 'disabled' : ''}>Chép đoạn cấu hình sang harness.py</button><span class="small muted">${s.stale ? 'Tính lại trước khi chép.' : 'Phương dán vào agy-harness/harness.py thay hàm pick_skills, rồi chép lại luật sang ple-workspace/server.mjs (routeFor).'}</span></div>` : ''}
   </section>`;

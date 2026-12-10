@@ -146,7 +146,10 @@ test('zip reading still serves its other users, and the page shows file content 
   assert.equal(zipRead(z, e[0]).toString('utf8'), 'xin chào');
   const js = await readFile(join(ROOT, 'public', 'harness.js'), 'utf8');
   const viewer = js.slice(js.indexOf('const runsHtml'));
-  assert.ok(viewer.includes("data-act=\"hz-work\"") || js.includes('data-act="hz-work"'));
+  // The panel opens in two places with one code: the dialog (a run's page, data-act="hz-work") and the task dossier.
+  assert.ok(viewer.includes("actions['hz-work'] = (el) => openWork(el.dataset.id)") && viewer.includes('export async function mountWork(root,'));
+  assert.ok((await readFile(join(ROOT, 'public', 'runs.js'), 'utf8')).includes('data-act="hz-work"'), 'a run\'s page opens the dialog');
+  assert.match(await readFile(join(ROOT, 'public', 'dossier.js'), 'utf8'), /mountWork\(root, w,/, 'the dossier mounts the same panel');
   // Text taken from a file reaches innerHTML only inside h`` (escaped) or md() (escapes too): no raw() on a file's own text.
   for (const m of viewer.matchAll(/raw\(([^)]*)\)/g)) assert.match(m[1], /^md\(/, `raw() on something other than md(): ${m[0]}`);
   assert.ok(!/innerHTML\s*=\s*(?!\s|h`|p\.html\(\)\.s)/.test(viewer), 'innerHTML only from h`` results');

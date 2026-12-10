@@ -13,6 +13,8 @@ import { viewScoreboard, scoreboardFacts } from "./scoreboard.js";
 import { viewHarness, harnessFacts } from "./harness.js";
 import { enhancePage, openHelp, helpEntries } from "./reader.js";
 import { paintBell, startBell } from "./bell.js";
+import { viewDossier, workTarget } from "./dossier.js";
+import { legacyTarget, taskHref, workHref, worksHref, COMPARE_HREF } from "./routes.js";
 
 // ---------- zip, read in the browser without a library ----------
 async function readZip(file) {
@@ -220,13 +222,13 @@ function ticketBanner(l) {
     ${tk.excerpt ? h`<pre class="log">${tk.excerpt}</pre>` : ''}
     <span class="small">${KEEP_GENERAL}</span>
     ${tk.trace ? h`<a class="small" href="#/luot/${tk.trace}?f=${tk.key || ''}">Mở lượt chạy và cờ gốc</a>` : ''}
-    ${tk.work ? h`<a class="small" href="#/harness?tab=ket-qua&xem=${tk.work}">Mở bài làm của lượt đó</a>` : ''}</div>`;
+    ${tk.work ? h`<a class="small" href="${workHref(tk.work, tk.task)}">Mở bài làm của lượt đó</a>` : ''}</div>`;
 }
 function workBanner(l) {
   if (!l.source?.work || l.ticket) return '';
   return h`<div class="note-info stack" style="gap:6px"><b>Viết từ bài làm${l.source.task ? ` của ${l.source.task}` : ' của một lượt chạy'}</b>
     <span class="small">${KEEP_GENERAL}</span>
-    <a class="small" href="#/harness?tab=ket-qua&xem=${l.source.work}">Mở lại bài làm đó</a></div>`;
+    <a class="small" href="${workHref(l.source.work, l.source.task)}">Mở lại bài làm đó</a></div>`;
 }
 function readLessonForm() {
   const l = S.lesson;
@@ -591,21 +593,24 @@ function deleteDialog(type, id) {
 }
 
 // ---------- shell ----------
-// Three compact groups, by what a member comes to do: their own work; running tasks (get the harness and tools, read
-// the runs and scores); curating and approving knowledge.
+// Four stages, in the order the team works: 01 the overview; 02 the 29 dev tasks (run, read, score, compare); 03 make the
+// knowledge better (a ticket becomes a lesson, a note, a document, then an approved version); 04 the harness and tools.
 // Each page has an area colour (skill frontend-vip-chuyen-nghiep): nav tile, current item and hero share it.
-const NAV = [['Việc của tôi', [['ban', 'Bàn của tôi'], ['kanban', 'Bảng việc']]],
-  ['Chạy bài', [['harness', 'Harness & Tool'], ['luot', 'Lượt chạy'], ['bang-diem', 'Bảng điểm'], ['phieu', 'Phiếu lỗi'], ['agent', 'Agent thấy gì']]],
-  ['Kiến thức', [['tai-lieu', 'Tài liệu'], ['bai-hoc', 'Bài học'], ['skill', 'Skill'], ['don', 'Đơn & Duyệt']]]];
+const NAV = [['01', 'Tổng quan', [['ban', 'Bàn của tôi'], ['kanban', 'Bảng việc']]],
+  ['02', '29 bài dev', [['luot', '29 bài dev'], ['bang-diem', 'Bảng điểm & So sánh']]],
+  ['03', 'Cải tiến kiến thức', [['phieu', 'Phiếu lỗi'], ['bai-hoc', 'Bài học'], ['skill', 'Skill'], ['tai-lieu', 'Tài liệu'], ['don', 'Đơn & Duyệt']]],
+  ['04', 'Harness & Tool', [['harness', 'Harness & Tool'], ['agent', 'Agent thấy gì']]]];
 const AREA = { ban: 'yellow', kanban: 'mint', harness: 'steel', luot: 'blue', 'bang-diem': 'lilac', phieu: 'coral', agent: 'cyan', 'tai-lieu': 'orange', 'bai-hoc': 'acid', skill: 'tan', don: 'rose' };
-const PAGES = NAV.flatMap(([grp, list]) => list.map(([k, label]) => ({ k, label, grp })));
-const pageNo = (k) => String(PAGES.findIndex((p) => p.k === k) + 1).padStart(2, '0');
+const PAGES = NAV.flatMap(([no, grp, list]) => list.map(([k, label]) => ({ k, label, grp, no })));
+// "02 · 29 bài dev": the stage a page sits in, said once (a page named like its stage does not repeat the name).
+const stageOf = (pg) => (pg.label === pg.grp ? `${pg.no} · ${pg.grp}` : `${pg.no} · ${pg.grp} · ${pg.label}`);
+// A task dossier (#/bai/<task>) belongs to 29 bài dev; old pages (#/do, #/thu) to where they moved.
+const ACTIVE_OF = { bai: 'luot', do: 'bang-diem', thu: 'don' };
 const routeOf = () => {
   const [path, query] = (location.hash || '#/ban').split('?');
   const parts = path.split('/');
   const page = parts[1] || 'ban';
-  const kit = page === 'luot' ? new URLSearchParams(query || '').get('bai') : '';
-  return { page, sub: parts[2] || kit || '', query: query || '', active: page === 'do' ? 'luot' : page === 'thu' ? 'don' : (AREA[page] ? page : 'ban') };
+  return { page, sub: parts[2] || '', query: query || '', active: ACTIVE_OF[page] || (AREA[page] ? page : 'ban') };
 };
 setRender(render);
 setNavPainter(() => paintNav());
@@ -631,9 +636,10 @@ function counts() {
       phieu: st.tickets.filter((t) => t.owner === S.as && ['mo', 'dang_sua'].includes(t.status)).length,
       ban: unreadMentions().length,
     },
-    total: { kanban: kb.filter((k) => k.col !== 'done').length, luot: (S.d.runs || []).length, phieu: openTickets.length, agent: (S.d.tasks || []).length,
+    total: { kanban: kb.filter((k) => k.col !== 'done').length, luot: (S.d.tasks || []).length, phieu: openTickets.length, agent: (S.d.tasks || []).length,
       'tai-lieu': (st.files || []).length, 'bai-hoc': (st.lessons || []).length, skill: (S.d.notes || []).length,
       don: props.filter((p) => !['trong_harness', 'da_gop'].includes(p.status)).length },
+    runs: (S.d.runs || []).length,
     kbDoing: kb.filter((k) => k.col === 'doing').length,
     checkLater: openTickets.filter((t) => t.status === 'cho_do').length,
     inHarness: (st.lessons || []).filter((l) => l.status === 'trong_harness').length,
@@ -647,12 +653,12 @@ function paintNav() {
   const { active, sub } = routeOf();
   const c = counts();
   document.body.style.setProperty('--area', `var(--${AREA[active]})`);
-  $('#nav').innerHTML = NAV.map(([grp, list]) => h`<p class="grp">${grp}</p>${list.map(([k, label]) => {
+  $('#nav').innerHTML = NAV.map(([no, grp, list]) => h`<p class="grp"><span class="no">${no}</span> · ${grp}</p>${list.map(([k, label]) => {
     const b = c.badge[k]; const n = c.total[k];
     return h`<a class="nav-item" href="#/${k}" style="--area: var(--${AREA[k]})" ${active === k ? raw('aria-current="page"') : ''}><span class="tile">${raw(icon(k))}</span><span class="lbl">${label}</span>${b ? h`<span class="badge-n" title="${b} việc của bạn đang chờ" aria-label="${b} việc của bạn">${b}</span>` : n ? h`<span class="count" aria-label="${n} mục">${n}</span>` : ''}</a>`;
   })}`.s).join('');
   const pg = PAGES.find((p) => p.k === active);
-  $('#crumb').innerHTML = h`${active !== 'ban' ? h`<a href="#/ban">← Bàn của tôi</a><span class="sep" aria-hidden="true"></span>` : ''}<span class="pos">${pageNo(active)} / ${String(PAGES.length).padStart(2, '0')} ·</span><b>${pg.label}</b>${sub ? h`<span aria-hidden="true">/</span><b class="mono">${(() => { try { return decodeURIComponent(sub); } catch { return sub; } })()}</b>` : ''}`.s;
+  $('#crumb').innerHTML = h`${active !== 'ban' ? h`<a href="#/ban">← Bàn của tôi</a><span class="sep" aria-hidden="true"></span>` : ''}<span class="pos">${pg.no} ·${pg.label !== pg.grp ? ` ${pg.grp} ·` : ''}</span><b>${pg.label}</b>${sub ? h`<span aria-hidden="true">/</span><b class="mono">${(() => { try { return decodeURIComponent(sub); } catch { return sub; } })()}</b>` : ''}`.s;
   // The knowledge version, and whether a harness pack carries it yet (the newest pack that does).
   const ver = S.d.state.published?.version;
   const pack = ver ? (S.d.builds || []).find((b) => (Number(b.knowledge_version) || 0) >= ver) : null;
@@ -666,7 +672,7 @@ function paintNav() {
 const HERO_FACTS = {
   ban: (c) => [[`${c.mine}`, 'mục của bạn đang mở', ''], [`${c.badge.ban}`, 'lần được nhắc tên', '#/ban']],
   kanban: (c) => [[`${c.total.kanban}`, 'thẻ đang mở', ''], [`${c.kbDoing}`, 'đang làm', '']],
-  luot: (c) => [[`${c.total.luot}`, 'lượt có log', ''], [`${c.total.agent}`, 'bài dev', '#/agent']],
+  luot: (c) => [[`${c.total.luot}`, 'bài dev', ''], [`${c.runs}`, 'lượt có log', '#/luot?tab=luot']],
   harness: () => harnessFacts(),
   'bang-diem': () => scoreboardFacts(),
   phieu: (c) => [[`${c.total.phieu}`, 'phiếu chưa đóng', ''], [`${c.checkLater}`, 'chờ đo lại', '']],
@@ -683,7 +689,7 @@ function decorateHead() {
   const text = ph.firstElementChild; if (!text || text.tagName !== 'DIV') return;
   if (sub) {
     ph.classList.add('compact');
-    text.insertAdjacentHTML('afterbegin', h`<span class="tile lg" aria-hidden="true">${raw(icon(active))}</span><p class="kicker">${pageNo(active)} · ${pg.label}</p>`.s);
+    text.insertAdjacentHTML('afterbegin', h`<span class="tile lg" aria-hidden="true">${raw(icon(active))}</span><p class="kicker">${stageOf(pg)}</p>`.s);
     return;
   }
   ph.classList.add('hero');
@@ -691,7 +697,7 @@ function decorateHead() {
   const facts = (HERO_FACTS[active]?.(c) || []).map(([n, l, href]) => (href ? h`<a class="fact" href="${href}"><b>${n}</b> ${l}</a>` : h`<span class="fact"><b>${n}</b> ${l}</span>`));
   // One line above the title: where the page sits, then this page's numbers. Where data is written is said once, in the
   // status bar.
-  text.insertAdjacentHTML('afterbegin', h`<p class="eyebrow"><span class="no">${pageNo(active)}</span>${pg.grp}${facts.length ? h`<span class="facts">${facts}</span>` : ''}</p>`.s);
+  text.insertAdjacentHTML('afterbegin', h`<p class="eyebrow"><span class="no">${pg.no}</span>${pg.grp}${facts.length ? h`<span class="facts">${facts}</span>` : ''}</p>`.s);
   ph.insertAdjacentHTML('beforeend', h`<div class="hero-art" aria-hidden="true">${raw(icon(active))}</div>`.s);
 }
 function mapLegacyThu(query) {
@@ -700,21 +706,38 @@ function mapLegacyThu(query) {
   const t = map[q.get('tab')] || (S.as === 'chau' ? 'cho_duyet' : 'mo');
   return `tab=${t}`;
 }
+// Old addresses move to where their page is now (routes.js). location.replace leaves no extra step in the history; the
+// hashchange it fires paints the new page. A run's work needs the pack index to know its task: wait for it.
+function moveOld(hash) {
+  const to = legacyTarget(hash);
+  if (!to) return false;
+  const href = typeof to === 'string' ? to : workTarget(to.work, to.o);
+  if (href === null) { $('#main').innerHTML = h`<p class="empty" role="status">Đang tìm bài làm của lượt này…</p>`.s; return true; }
+  location.replace(href);
+  return true;
+}
 function render() {
   if (!S.d) return;
   const hash = location.hash || '#/ban';
   const [path, query] = hash.split('?');
   const parts = path.split('/');
   const page = parts[1] || 'ban';
+  if (moveOld(hash)) return;
   paintNav();
-  const view = { ban: () => viewDesk(), kanban: () => viewKanban(query), luot: () => viewRuns(parts[2], query), do: () => viewRuns(null, 'tab=so-sanh'), 'bang-diem': () => viewScoreboard(), harness: () => viewHarness(query), phieu: () => viewTickets(query), agent: () => viewAgent(query),
+  const view = { ban: () => viewDesk(), kanban: () => viewKanban(query), luot: () => viewRuns(parts[2], query), bai: () => viewDossier(parts[2], query), 'bang-diem': () => viewScoreboard(query), harness: () => viewHarness(query), phieu: () => viewTickets(query), agent: () => viewAgent(query),
     'tai-lieu': () => viewFiles(query), 'bai-hoc': () => viewLessons(parts[2], query), skill: () => viewSkill(parts[2]), don: () => viewProposals(parts[2], query), thu: () => viewProposals(null, mapLegacyThu(query)) }[page] || viewDesk;
-  const changed = S.route !== hash.split('?')[0].split('/').slice(0, 2).join('/');
+  // The page a hash names: its first two parts, and for a task dossier the task too (each task is a page of its own,
+  // with its own heading; a tab of the dossier is not).
+  const route = parts.slice(0, page === 'bai' ? 3 : 2).join('/');
+  const changed = S.route !== route;
   const paint = () => {
+    // A page that paints again when its data arrives (the dossier, once the pack index is in) replaces the heading the
+    // router had focused. Focus goes back to the new heading, so a keyboard reader does not fall to the top of the page.
+    const onHead = document.activeElement?.matches?.('#main h1') || false;
     $('#main').innerHTML = view().s;
     decorateHead();
     enhancePage(); // reader support, the same on every page: term hints and "Trên trang này"
-    S.route = hash.split('?')[0].split('/').slice(0, 2).join('/');
+    S.route = route;
     const drop = $('#drop');
     if (drop) {
       drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
@@ -723,7 +746,7 @@ function render() {
       drop.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#pick').click(); } };
       $('#pick').onchange = (e) => stage([...e.target.files]);
     }
-    if (changed) $('#main h1')?.focus({ preventScroll: true });
+    if (changed || onHead) $('#main h1')?.focus({ preventScroll: true });
   };
   const animate = changed && S.route && !matchMedia('(prefers-reduced-motion: reduce)').matches;
   paint();
@@ -841,10 +864,12 @@ function cmdEntries() {
     { grp: 'Thao tác nhanh', title: 'Trợ giúp: bắt đầu từ đâu', sub: 'Việc đầu tiên của bạn, từ điển, phím tắt (phím ?)', run: () => openHelp() },
     { grp: 'Trang', title: 'Bàn của tôi', sub: 'Tổng quan KPI và việc mở', href: '#/ban' },
     { grp: 'Trang', title: 'Bảng việc (Kanban)', sub: 'Kéo thả theo dõi việc 5 thành viên', href: '#/kanban' },
-    { grp: 'Trang', title: 'Lượt chạy', sub: 'Log tóm tắt, cờ lỗi, đối chiếu kỹ sư', href: '#/luot' },
-    { grp: 'Trang', title: 'So sánh phiên bản', sub: 'Đối chiếu điểm giữa 2 mốc harness', href: '#/luot?tab=so-sanh' },
-    { grp: 'Trang', title: 'Harness & Tool', sub: 'Tải harness của đội, tool và người chạy, bài làm của các lượt đã chạy', href: '#/harness' },
-    { grp: 'Trang', title: 'Bảng điểm', sub: 'Cách chấm, bảng công khai ple-bench, chi phí từng lượt của đội', href: '#/bang-diem' },
+    { grp: 'Trang', title: '29 bài dev', sub: 'Hồ sơ từng bài, lượt có log, bài làm đã chạy', href: '#/luot' },
+    { grp: 'Trang', title: 'Lượt có log', sub: 'Log tóm tắt, cờ lỗi, đối chiếu kỹ sư', href: '#/luot?tab=luot' },
+    { grp: 'Trang', title: 'Bài làm đã chạy', sub: 'Lời đáp cuối và tệp nộp của các lượt dùng được', href: worksHref() },
+    { grp: 'Trang', title: 'Bảng điểm & So sánh', sub: 'Cách chấm, bảng công khai ple-bench, chi phí từng lượt của đội', href: '#/bang-diem' },
+    { grp: 'Trang', title: 'So sánh phiên bản', sub: 'Đối chiếu điểm giữa 2 mốc harness', href: COMPARE_HREF },
+    { grp: 'Trang', title: 'Harness & Tool', sub: 'Tải harness của đội, tool và người chạy', href: '#/harness' },
     { grp: 'Trang', title: 'Phiếu lỗi', sub: 'Danh sách lỗi và trạng thái đo lại', href: '#/phieu' },
     { grp: 'Trang', title: 'Agent thấy gì', sub: 'Prompt ghép & ma trận định tuyến 29 bài', href: '#/agent' },
     { grp: 'Trang', title: 'Tài liệu', sub: 'Kho PDF, bảng tra, script & file .zip', href: '#/tai-lieu' },
@@ -858,7 +883,7 @@ function cmdEntries() {
   for (const t of (d.state.tickets || [])) out.push({ grp: 'Phiếu lỗi', title: `${t.id} · ${t.title}`, sub: `${who(t.owner)} · ${t.task || 'chung'}`, href: `#/phieu?p=${t.id}` });
   for (const l of (d.state.lessons || [])) out.push({ grp: 'Bài học', title: `${l.id} · ${lessonTitle(l)}`, sub: `${DISC[l.disc]} · ${who(l.by)}`, href: `#/bai-hoc/${l.id}` });
   for (const n of (d.notes || [])) out.push({ grp: 'Skill note', title: `${n.name}.md`, sub: `${DISC[n.disc]} · ${n.words}/${n.limit} chữ`, href: `#/skill/${n.name}` });
-  for (const tk of (d.tasks || [])) out.push({ grp: 'Bài dev', title: tk.id, sub: `${DISC[tk.disc] || tk.disc} · ${tk.grading}`, href: `#/agent?tab=bai&task=${tk.id}` });
+  for (const tk of (d.tasks || [])) out.push({ grp: 'Bài dev', title: tk.id, sub: `Hồ sơ bài · ${DISC[tk.disc] || tk.disc} · ${tk.grading}`, href: taskHref(tk.id) });
   out.push(...helpEntries());
   return out;
 }

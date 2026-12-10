@@ -849,7 +849,6 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
 .pin-h .quiet-act { margin-left: auto; }
 .pin-box p { margin: 0; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
 .pin-box code { padding: 1px 5px; border-radius: 5px; background: var(--surface); font-size: .92em; }
-.pin-empty { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s3); margin: 0 0 var(--s4); font-size: 13px; color: var(--ink-3); }
 .pin-count { font-variant-numeric: tabular-nums; }
 
 /* Display menu */

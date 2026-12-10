@@ -1,8 +1,10 @@
-// Lượt chạy (run room: what the agent did, which notes it used, its flags) and Phiếu lỗi (each flag gets one fixer).
+// 29 bài dev (the task list, the runs with a log, one run: what the agent did, which notes it used, its flags) and
+// Phiếu lỗi (each flag gets one fixer). The task dossier (dossier.js) shows the parts of one task from here.
 // Data: run_digest.py digests and results summaries through server.mjs. Never grader output.
 import { S, $, h, raw, api, toast, refresh, render, openDialog, copy, avatar, DISC, PEOPLE, OWNER_OF, TSTATUS, JUDGE, who, when, ago, hhmm, scoreHtml, taskOf, myTaskDiscs,
-  flagMeta, clsName, clsChip, verdictOf, ticketOfFlag, actions, changes, md, itemOf, st, later, commentsHtml, sendComment, insertMention, allItems } from './core.js';
-import { viewCompare } from './compare.js';
+  flagMeta, clsName, clsChip, verdictOf, ticketOfFlag, actions, changes, md, itemOf, st, later, commentsHtml, sendComment, insertMention, allItems, taskHref, taskLink, workHref } from './core.js';
+import { claimOf as claimIn, progressFacts, DEADLINE_TEXT } from './progress.js';
+import { packState, tabWorks, workOfLog } from './harness.js';
 
 const CLS_ORDER = ['ky_su', 'ha_tang', 'cong_cu', 'nhip', 'ket_thuc', 'code_agent'];
 const CLASS_OWNER = { ha_tang: 'hoc', cong_cu: 'phuong', nhip: 'phuong', ket_thuc: 'phuong', code_agent: 'phuong' };
@@ -13,30 +15,34 @@ const ENDED = { answered: 'Có câu trả lời', quota: 'Hết hạn mức', no
 const clock = (t) => { const s = Math.round(t); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const fmtN = (n) => (typeof n === 'number' ? n.toLocaleString('vi-VN') : '—');
 const digestOf = (task, date) => S.d.runs.find((r) => r.task === task && Math.abs(Date.parse(String(r.started).replace(' ', 'T')) - Date.parse(String(date).replace(' ', 'T'))) < 6 * 60e3);
-const loading = (t) => h`<div class="ph"><div><h1 tabindex="-1">Lượt chạy</h1><p>${t}</p></div></div>`;
+const loading = (t) => h`<div class="ph"><div><h1 tabindex="-1">Một lượt chạy</h1><p>${t}</p></div></div>`;
 
 // ---------- list ----------
 // Who sees which tasks here: engineers their own disciplines; Châu, Phương and Học every task (server: SEES_ALL).
 const seesAll = () => ['chau', 'phuong', 'hoc'].includes(S.as);
-const mineTask = (taskId) => seesAll() || myTaskDiscs().includes(taskOf(taskId)?.disc);
+export const mineTask = (taskId) => seesAll() || myTaskDiscs().includes(taskOf(taskId)?.disc);
 const myTasks = () => {
   const order = [...myTaskDiscs(), 'E', 'M', 'C', 'S'];
   return S.d.tasks.filter((t) => mineTask(t.id)).sort((a, b) => order.indexOf(a.disc) - order.indexOf(b.disc) || a.id.localeCompare(b.id));
 };
+// 29 bài dev (#/luot): three tabs. Các bài: one card per task, each opening its dossier (dossier.js). Lượt có log: what the
+// agent did in each run. Bài làm đã chạy: the work of the runs worth opening (harness.js, from the pack index).
+// The old run kit (#/luot?bai=<task>) and "So sánh phiên bản" (#/luot?tab=so-sanh) moved: routes.js sends them on.
 export function viewRuns(trace, query) {
   if (trace) return runDetail(trace, query);
-  const kit = new URLSearchParams(query).get('bai');
-  if (kit) return runKit(kit);
-  const tab = new URLSearchParams(query).get('tab') || 'bai';
+  const q = new URLSearchParams(query);
+  const tab = ['luot', 'bai-lam'].includes(q.get('tab')) ? q.get('tab') : 'bai';
   const tasks = myTasks();
+  const ps = packState();
+  const works = ps?.data?.works;
   const tabs = h`<div class="tabs page-tabs" role="tablist" style="margin-bottom:16px">
     <a role="tab" href="#/luot" aria-selected="${tab === 'bai'}">${seesAll() ? 'Các bài' : 'Bài của tôi'} · ${tasks.length}</a>
-    <a role="tab" href="#/luot?tab=luot" aria-selected="${tab === 'luot'}">Lượt đã có · ${S.d.runs.filter((r) => mineTask(r.task)).length}</a>
-    <a role="tab" href="#/luot?tab=so-sanh" aria-selected="${tab === 'so-sanh'}">So sánh phiên bản</a>
+    <a role="tab" href="#/luot?tab=luot" aria-selected="${tab === 'luot'}">Lượt có log · ${S.d.runs.filter((r) => mineTask(r.task)).length}</a>
+    <a role="tab" href="#/luot?tab=bai-lam" aria-selected="${tab === 'bai-lam'}">Bài làm đã chạy${works ? ` · ${works.length}` : ''}</a>
   </div>`;
   if (tab === 'bai') {
     const groups = [...new Set(tasks.map((t) => t.disc))];
-    return h`<div class="ph"><div><h1 tabindex="-1">Lượt chạy</h1><p>${seesAll() ? 'Mọi bài dev, chia theo ngành và người phụ trách.' : `Bạn phụ trách ${tasks.length} bài ngành ${myTaskDiscs().map((d) => DISC[d]).join(', ')}.`} Mở một bài để lấy Bộ chạy bài: chạy trên máy của bạn bằng Hermes, đọc log, rồi tải gói lên đây. Harness của đội tải ở trang <a href="#/harness">Harness &amp; Tool</a>.</p></div></div>
+    return h`<div class="ph"><div><h1 tabindex="-1">29 bài dev</h1><p>${seesAll() ? 'Mọi bài dev, chia theo ngành và người phụ trách.' : `Bạn phụ trách ${tasks.length} bài ngành ${myTaskDiscs().map((d) => DISC[d]).join(', ')}.`} Mở một bài để xem hồ sơ của nó: đề và cách chạy, bài làm, nhật ký từng bước, agent thấy gì, phiếu và bài học. Harness của đội tải ở trang <a href="#/harness">Harness &amp; Tool</a>.</p></div></div>
     ${tabs}
     ${teamProgress()}
     ${tasks.length ? groups.map((d) => { const list = tasks.filter((t) => t.disc === d); const ran = list.filter((t) => S.d.runs.some((r) => r.task === t.id)).length;
@@ -44,29 +50,37 @@ export function viewRuns(trace, query) {
       : h`<p class="empty">Bạn chưa phụ trách ngành nào. Hỏi Châu để được giao bài.</p>`}
     ${assignment()}`;
   }
-  if (tab === 'so-sanh') {
-    return h`<div class="ph"><div><h1 tabindex="-1">Lượt chạy</h1><p>Đối chiếu điểm giữa hai mốc trên cả ${S.d.tasks.length} bài dev để biết bản sửa giúp tăng hay tụt điểm.</p></div>
-      <button class="btn primary" data-act="cmp-copy">Chép bảng so sánh</button></div>${tabs}${viewCompare(true)}`;
+  if (tab === 'bai-lam') {
+    const body = !ps || ps.loading ? h`<p class="empty" role="status">Đang tải danh sách bài làm…</p>`
+      : ps.error ? h`<div class="empty stack"><p>Không tải được danh sách bài làm: ${ps.error}</p><div><button class="btn" data-act="hz-reload">Tải lại</button></div></div>`
+        : tabWorks(ps.data, q);
+    return h`<div class="ph"><div><h1 tabindex="-1">29 bài dev</h1><p>Bài làm của các lượt chạy ra kết quả dùng được. Bấm Xem bài để đọc tệp nộp và lời đáp cuối ngay trong hồ sơ của bài, không cần tải về.</p></div></div>
+    ${tabs}${body}`;
   }
   const f = S.runsFilter; const myD = myTaskDiscs();
   const keep = (task) => { const t = taskOf(task); return mineTask(task) && (!f.disc || t?.disc === f.disc) && (!f.mine || myD.includes(t?.disc)); };
   const runs = S.d.runs.filter((r) => keep(r.task));
   const scores = S.d.scores.filter((r) => keep(r.task));
-  return h`<div class="ph"><div><h1 tabindex="-1">Lượt chạy</h1><p>Agent đã làm gì trong từng lượt: bước nào, mở note nào, sai ở đâu. Bấm một cờ lỗi để mở phiếu cho đúng người sửa. Bài làm của từng lượt (lời đáp cuối, tệp nộp): <a href="#/harness?tab=ket-qua">Harness &amp; Tool, tab Kết quả đã chạy</a>.</p></div></div>
+  return h`<div class="ph"><div><h1 tabindex="-1">29 bài dev</h1><p>Agent đã làm gì trong từng lượt: bước nào, mở note nào, sai ở đâu. Bấm một cờ lỗi để mở phiếu cho đúng người sửa. Bài làm của từng lượt (lời đáp cuối, tệp nộp): tab <a href="#/luot?tab=bai-lam">Bài làm đã chạy</a>.</p></div></div>
   ${tabs}
   ${seesAll() ? h`<div class="row" style="margin-bottom:16px"><select data-chg="runs-disc" aria-label="Lọc theo ngành"><option value="">Mọi ngành</option>${['E', 'M', 'C', 'S'].map((k) => h`<option value="${k}" ${f.disc === k ? 'selected' : ''}>${DISC[k]}</option>`)}</select>
     ${myD.length ? h`<label class="row small"><input type="checkbox" data-chg="runs-mine" ${f.mine ? 'checked' : ''}> Bài ngành của tôi</label>` : ''}</div>` : ''}
   <section class="stack"><h2>Lượt có log tóm tắt · ${runs.length}</h2>
     ${runs.length ? h`<div class="runs">${runs.map(runCard)}</div>` : h`<p class="empty">Chưa có lượt nào có log tóm tắt cho bộ lọc này. Học tạo bằng <span class="mono">tools/digest_recent.sh</span> trên máy chạy bài.</p>`}
   </section>
-  <section class="card stack" style="margin-top:24px"><div class="row" style="justify-content:space-between"><h2>Mọi lượt có điểm · ${scores.length}</h2><span class="small muted">* lượt không hợp lệ (hết hạn mức, lỗi máy): không dùng để so điểm</span></div>
-    <div style="overflow-x:auto"><table class="tbl"><tr><th>Bài</th><th>Ngành</th><th>Lúc</th><th>Harness</th><th class="num">Phút</th><th class="num">Điểm</th><th>Trạng thái</th><th>Log</th></tr>
-      ${scores.map((r) => { const d = digestOf(r.task, r.date); return h`<tr><td class="mono">${r.task}</td><td>${DISC[taskOf(r.task)?.disc] || '—'}</td><td>${when(r.date)}</td><td class="mono small">${r.harness}</td>
+  ${scoresTable(scores)}`;
+}
+// "Mọi lượt có điểm": every scored run, its log when one exists. The list page shows all of them; a dossier its task's.
+export function scoresTable(scores, title = 'Mọi lượt có điểm') {
+  return h`<section class="card stack" style="margin-top:24px"><div class="row" style="justify-content:space-between"><h2>${title} · ${scores.length}</h2><span class="small muted">* lượt không hợp lệ (hết hạn mức, lỗi máy): không dùng để so điểm</span></div>
+    ${scores.length ? h`<div style="overflow-x:auto"><table class="tbl"><tr><th>Bài</th><th>Ngành</th><th>Lúc</th><th>Harness</th><th class="num">Phút</th><th class="num">Điểm</th><th>Trạng thái</th><th>Log</th></tr>
+      ${scores.map((r) => { const d = digestOf(r.task, r.date); return h`<tr><td>${taskLink(r.task, 'nhat-ky')}</td><td>${DISC[taskOf(r.task)?.disc] || '—'}</td><td>${when(r.date)}</td><td class="mono small">${r.harness}</td>
         <td class="num">${r.minutes}</td><td class="num">${scoreHtml(r.score, r.valid)}</td><td class="small muted">${String(r.status || '').slice(0, 48)}</td>
-        <td>${d ? h`<a href="#/luot/${d.trace}">Mở</a>` : h`<span class="small muted">chưa có</span>`}</td></tr>`; })}</table></div>
+        <td>${d ? h`<a href="#/luot/${d.trace}">Mở</a>` : h`<span class="small muted">chưa có</span>`}</td></tr>`; })}</table></div>`
+      : h`<p class="empty">Chưa có lượt nào có điểm.</p>`}
   </section>`;
 }
-function runCard(r) {
+export function runCard(r) {
   const review = r.flags.filter((x) => x.cls === 'ky_su');
   const judged = review.filter((x) => verdictOf(r.trace, x.key)).length;
   const tks = S.d.state.tickets.filter((t) => t.trace === r.trace).length;
@@ -100,7 +114,7 @@ function assignment() {
 }
 // "Tôi nhận chạy bài này": one live claim per task, kept for limits.claimHours, so two people do not pay for the same
 // run. The claim ends when its holder uploads a run of the task, lets it go, or the hours pass.
-const claimOf = (task) => (S.d.state.claims || []).find((c) => c.task === task && Date.parse(c.until) > Date.now());
+const claimOf = (task) => claimIn(S.d, task);
 function claimHtml(t) {
   const c = claimOf(t.id);
   if (!c) return h`<button class="btn sm" data-act="claim-take" data-task="${t.id}">Tôi nhận chạy bài này</button>`;
@@ -121,45 +135,29 @@ actions['claim-drop'] = async (el) => {
   S.d.state.claims = (await api('/api/claim', { task: el.dataset.task, action: 'release' })).claims;
   toast(`Đã bỏ nhận ${el.dataset.task}`); render();
 };
-// "Tiến độ đội": one line above the task list, counted from the data on the page each time it paints.
-// Deadline: final submission 05/01/2027 23:59 UTC (docs/rules-verified.md of the hackathon project).
-const DEADLINE = Date.UTC(2027, 0, 5, 23, 59);
+// "Tiến độ đội": one line above the task list, counted from the data on the page each time it paints (progress.js).
 function teamProgress() {
-  const ids = new Set(S.d.tasks.map((t) => t.id));
-  const total = ids.size;
-  const left = DEADLINE - Date.now();
-  const days = Math.floor(left / 864e5);
-  const due = left <= 0 ? h`<b>Đã qua hạn nộp</b> 05/01/2027` : days >= 2 ? h`Còn <b>${days}</b> ngày tới hạn nộp 05/01/2027` : h`Còn <b>${Math.floor(left / 36e5)}</b> giờ tới hạn nộp 05/01/2027`;
-  // A task counts once, by a run that was measured (valid) on a Hermes harness: results of the run machine and uploads.
-  const hermes = new Set([...S.d.scores, ...S.d.runs].filter((r) => r.valid && /hermes/i.test(r.harness || '') && ids.has(r.task)).map((r) => r.task));
-  // Reviewed by an engineer: a flag judged, the engineer check filled, or a remark written on the run's work.
-  const taskOfTrace = Object.fromEntries(S.d.runs.map((r) => [r.trace, r.task]));
-  const seen = new Set();
-  for (const k of Object.keys(S.d.state.verdicts || {})) seen.add(taskOfTrace[k.split(':')[0]]);
-  for (const [tr, ec] of Object.entries(S.d.state.engChecks || {})) if (ec?.rows?.length) seen.add(ec.task || taskOfTrace[tr]);
-  for (const c of S.d.state.comments) if (c.type === 'work') seen.add(c.task);
-  const reviewed = [...seen].filter((x) => ids.has(x)).length;
-  const busy = (S.d.state.claims || []).filter((c) => Date.parse(c.until) > Date.now());
-  const sp = S.d.spend || { usd: 0, runs: 0, credit: 300 };
+  const f = progressFacts(S.d);
+  const due = f.left <= 0 ? h`<b>Đã qua hạn nộp</b> ${DEADLINE_TEXT}` : f.days >= 2 ? h`Còn <b>${f.days}</b> ngày tới hạn nộp ${DEADLINE_TEXT}` : h`Còn <b>${f.hours}</b> giờ tới hạn nộp ${DEADLINE_TEXT}`;
   const usd = (n) => n.toFixed(2).replace('.', ',');
   return h`<p class="team-line" aria-label="Tiến độ đội"><b class="team-k">Tiến độ đội</b>
     <span>${due}</span>
-    <span><b>${hermes.size}</b>/${total} bài có lượt Hermes hợp lệ</span>
-    <span><b>${reviewed}</b>/${total} bài kỹ sư đã soát</span>
-    ${busy.length ? h`<span><b>${busy.length}</b> bài đang có người chạy</span>` : ''}
-    <span>API đã đo <b>$${usd(sp.usd)}</b> / $${sp.credit} credit <span class="muted">(${sp.runs} lượt, giá niêm yết, chưa đối chiếu hóa đơn)</span></span></p>`;
+    <span><b>${f.hermes}</b>/${f.total} bài có lượt Hermes hợp lệ</span>
+    <span><b>${f.reviewed}</b>/${f.total} bài kỹ sư đã soát</span>
+    ${f.busy ? h`<span><b>${f.busy}</b> bài đang có người chạy</span>` : ''}
+    <span>API đã đo <b>$${usd(f.spend.usd)}</b> / $${f.spend.credit} credit <span class="muted">(${f.spend.runs} lượt, giá niêm yết, chưa đối chiếu hóa đơn)</span></span></p>`;
 }
-// The card is one link to the run kit (its first link covers the card); the claim controls sit above that link.
+// The card is one link to the task dossier (its first link covers the card); the claim controls sit above that link.
 function taskCard(t) {
   const runs = S.d.runs.filter((r) => r.task === t.id);
   const last = runs[0];
   const owner = OWNER_OF[t.disc];
   return h`<article class="kit-card ${owner === S.as ? 'mine' : ''}">
-    <div class="row" style="justify-content:space-between;gap:8px"><a class="mono kit-id kit-link" href="#/luot?bai=${t.id}">${t.id}</a>${last ? scoreHtml(last.score, last.valid !== false) : ''}</div>
+    <div class="row" style="justify-content:space-between;gap:8px"><a class="mono kit-id kit-link" href="${taskHref(t.id)}">${t.id}</a>${last ? scoreHtml(last.score, last.valid !== false) : ''}</div>
     <span class="small muted">${DISC[t.disc] || t.disc} · chấm ${gradingOf(t).short}${(t.outTypes || []).some((e) => DRAWING.has(e)) ? ' · có bản vẽ' : ''}${t.hasApps ? ' · có app' : ''}</span>
     <span class="row small" style="gap:6px">${avatar(owner)}${owner === S.as ? h`<b>Việc của bạn</b>` : who(owner)}<span class="muted">· ${runs.length ? `${runs.length} lượt, gần nhất ${when(last.started)}` : 'chưa chạy'}</span></span>
     <div class="kit-claim">${claimHtml(t)}</div>
-    <span class="kit-go" aria-hidden="true">Mở bộ chạy bài →</span></article>`;
+    <span class="kit-go" aria-hidden="true">Mở hồ sơ bài →</span></article>`;
 }
 // What to expect, from runs that exist: this task first, else the discipline, else the whole team (medians).
 function expectFor(t) {
@@ -175,7 +173,7 @@ const expectFrom = (e) => (e.n === 1 ? `theo 1 lượt ${e.label}` : `trung vị
 const expectLine = (e) => (e.n ? `token khoảng ${fmtN(e.tokens)}, bước khoảng ${fmtN(e.steps)}, vòng khoảng ${e.rounds}, phút khoảng ${minText(e.minutes)} (${expectFrom(e)})` : 'chưa có lượt nào của đội để so');
 // Public leaderboard ple-bench.com, Gemini 4 Neon on two generic harnesses (docs/harness-compare-hermes.md of the parent
 // project, checked 2026-12-07; 29 dev tasks, mean of 3 runs, judge Claude Opus 5.5). The team runs Hermes (Châu, 2026-12-08).
-const BENCH = {
+export const BENCH = {
   hermes: { name: 'Hermes', dev: 0.599, min: 61, usd: 13.01, hid: 0.525, disc: { S: 0.350, C: 0.626, E: 0.703, M: 0.573 } },
   agy: { name: 'agy (mẫu của Google)', dev: 0.591, min: 44, usd: 8.84, hid: 0.507, disc: { S: 0.350, C: 0.642, E: 0.679, M: 0.550 } },
 };
@@ -245,7 +243,7 @@ const RUN_SCHEMA = `{
 function kitLogPrompt(t) {
   const g = gradingOf(t);
   const outs = (t.outTypes || []).map(typeName).join(', ');
-  return `Bạn là AI agent trên máy tôi. Thư mục log của một lượt chạy bài dev "${t.id}" (ngành ${DISC[t.disc]}) nằm ở: <đường dẫn thư mục log>. Hãy đọc log thật kỹ và làm 2 tệp, viết tiếng Việt, câu ngắn, để người không chuyên lập trình thấy rõ agent đã làm gì ở từng bước. Bố cục khớp với trang Lượt chạy của web đội (tab Diễn giải, Hồ sơ, Thời gian).
+  return `Bạn là AI agent trên máy tôi. Thư mục log của một lượt chạy bài dev "${t.id}" (ngành ${DISC[t.disc]}) nằm ở: <đường dẫn thư mục log>. Hãy đọc log thật kỹ và làm 2 tệp, viết tiếng Việt, câu ngắn, để người không chuyên lập trình thấy rõ agent đã làm gì ở từng bước. Bố cục khớp với trang một lượt chạy của web đội (tab Diễn giải, Hồ sơ, Thời gian).
 
 TỆP 1: bao-cao-log.md
 1. Bảng thông tin, một dòng:
@@ -282,51 +280,56 @@ function kitPackPrompt(t) {
 2. KHÔNG đưa vào: thư mục grader/, artifacts/, tests/, tệp khóa (local.env, *.env) hay tệp nào có token. Web từ chối gói có grader/ hay artifacts/.
 3. Nén trong WSL: cd vào thư mục tạm rồi chạy zip -r ../<giờ>-${t.id}.zip . (hay dùng Python zipfile). Không dùng Compress-Archive của PowerShell vì nó ghi đường dẫn bằng dấu \\.
 4. Kiểm tệp .zip không quá 3 MB, rồi báo tôi đường dẫn tệp.
-Sau đó tôi mở web đội, vào Lượt chạy → ${t.id} → bước 4, và kéo tệp .zip vào.`;
+Sau đó tôi mở web đội, vào 29 bài dev → ${t.id} (hồ sơ bài, tab Đề & Chạy bài) → bước 4, và kéo tệp .zip vào.`;
 }
 const KIT_PROMPTS = {
   run: ['Prompt lấy đề và chạy bài', 'Dán vào Hermes Agent hay AI agent chạy được lệnh trên máy bạn. Agent kéo bộ đề về thành thư mục 29 bài chia theo ngành, cài bộ kit và Hermes, báo chi phí rồi chạy bài. Agent dừng lại khi cần bạn đăng nhập, dán khóa hay đồng ý chi phí.', kitRunPrompt],
   log: ['Prompt đọc log và biên dịch', 'Dán vào AI agent trên máy bạn sau khi chạy xong. Agent đọc log, làm báo cáo (bảng thông tin, bảng log cạnh bảng biên dịch, giai đoạn, hồ sơ, đầu ra, hành vi) và tệp ple-run.json theo mẫu chung để web đọc thẳng.', kitLogPrompt],
   pack: ['Prompt đóng gói', 'Dán vào AI agent trên máy bạn. Agent gói ple-run.json, báo cáo, điểm và log thành một tệp .zip để tải lên ở bước 4.', kitPackPrompt],
 };
-function runKit(taskId) {
-  const t = taskOf(taskId);
-  if (!t) return h`<div class="ph"><div><h1 tabindex="-1">Không có bài ${taskId}</h1><p>Bài này không nằm trong ${S.d.tasks.length} bài dev.</p></div><a class="btn" href="#/luot">Về danh sách bài</a></div>`;
-  if (!mineTask(t.id)) return h`<div class="ph"><div><h1 tabindex="-1">${t.id}</h1><p>Bài ngành ${DISC[t.disc]} không thuộc ngành của bạn.</p></div><a class="btn" href="#/luot">Về bài của tôi</a></div>`;
-  const runs = S.d.runs.filter((r) => r.task === t.id);
+// Bộ chạy bài of one task, the first tab of its dossier (dossier.js): what the task is, then the 4 steps on the
+// member's machine, then the public bar to hold a run against. brief: the task's own text, placed after the facts.
+// A task outside the reader's disciplines reads the same, but taking the run and uploading are said to be its owner's
+// (the server refuses both anyway).
+export function runKit(t, brief = '') {
   const e = expectFor(t);
   const owner = OWNER_OF[t.disc];
+  const mine = mineTask(t.id);
+  const notMine = h`<p class="small muted kit-not-mine">Bài ngành ${DISC[t.disc]} của ${who(owner)}: chỉ ${who(owner)}, Châu, Phương hay Học nhận chạy và tải lượt của bài này lên.</p>`;
   const step = (n, title, text, acts) => h`<li class="kit-step"><span class="kit-no">${n}</span><div class="stack" style="gap:6px"><h3>${title}</h3><p class="small muted">${text}</p><div class="row">${acts}</div></div></li>`;
-  return h`<div class="ph"><div><h1 tabindex="-1" class="mono">${t.id}</h1><p>Bộ chạy bài: ${owner === S.as ? 'bạn' : who(owner)} phụ trách bài này. Chạy trên máy của bạn theo 4 bước; tải gói lên là web đọc ngay.</p></div><a class="btn" href="#/luot">← Bài của tôi</a></div>
-  <div class="kit">
-    <section class="card kit-facts">
-      <dl class="kv"><dt>Ngành</dt><dd>${DISC[t.disc]}</dd>
-        <dt>Phụ trách</dt><dd class="row" style="gap:6px">${avatar(owner)}${who(owner)}</dd>
-        <dt>Cách chấm</dt><dd><b>${t.grading}</b>: ${gradingOf(t).text}.</dd>
+  return h`<div class="kit">
+    <section class="card kit-facts stack"><h2>Thông tin bài</h2>
+      <dl class="kv"><dt>Cách chấm</dt><dd><b>${t.grading}</b>: ${gradingOf(t).text}.</dd>
         <dt>Hồ sơ</dt><dd>${t.inputs ? `${t.inputs} tài liệu đầu vào` : 'Đề không liệt kê tài liệu đầu vào'}</dd>
         <dt>Đầu ra</dt><dd>${(t.outTypes || []).length ? h`${t.outTypes.map(typeName).join(', ')}${t.outTypes.some((x) => DRAWING.has(x)) ? h` · <b>có bản vẽ hay mô hình</b>` : ''}${t.outFrom === 'instruction' ? h` <span class="small muted">(từ phần hướng dẫn)</span>` : ''}` : 'Đề không ghi rõ loại tệp'}</dd>
         <dt>Lượt của đội</dt><dd>${e.n ? h`${fmtN(e.tokens)} token · ${fmtN(e.steps)} bước · ${e.rounds} vòng · ${minText(e.minutes)} phút <span class="small muted">(${expectFrom(e)})</span>` : 'Đội chưa có lượt nào để so.'}</dd></dl>
     </section>
+    ${brief}
+    <h2 class="sec-h">Bộ chạy bài · 4 bước</h2>
     <ol class="kit-steps">
       ${step(1, 'Lấy đề và chạy bài bằng Hermes', 'Nhận chạy bài trước để người khác không chạy trùng (mỗi lượt khoảng 13 USD). Agent trên máy bạn kéo bộ đề về thành thư mục 29 bài chia theo ngành, cài bộ kit và Hermes, báo chi phí, rồi chạy bài bằng Gemini 4 Neon khi bạn đồng ý.',
-        h`<button class="btn primary" data-act="kit-prompt" data-k="run" data-task="${t.id}">Chép prompt chạy bài</button><span class="row kit-claim">${claimHtml(t)}</span>`)}
+        h`<button class="btn primary" data-act="kit-prompt" data-k="run" data-task="${t.id}">Chép prompt chạy bài</button>${mine ? h`<span class="row kit-claim">${claimHtml(t)}</span>` : notMine}`)}
       ${step(2, 'Đọc log và biên dịch', 'Agent đọc log, làm báo cáo: bảng thông tin (ngày, agent, model, bài), bảng log đặt cạnh bảng biên dịch, giai đoạn, hồ sơ, đầu ra, hành vi đáng chú ý. Agent cũng tạo tệp ple-run.json theo mẫu chung để web đọc thẳng.',
         h`<button class="btn" data-act="kit-prompt" data-k="log" data-task="${t.id}">Chép prompt đọc log</button>`)}
       ${step(3, 'Đóng gói', 'Gói ple-run.json, báo cáo, summary.json (điểm) và log thành một tệp .zip, tối đa 3 MB, không có grader/, artifacts/ hay tests/.',
         h`<button class="btn" data-act="kit-prompt" data-k="pack" data-task="${t.id}">Chép prompt đóng gói</button>`)}
       <li class="kit-step"><span class="kit-no">4</span><div class="stack" style="gap:6px"><h3>Tải lên để Châu duyệt</h3>
         <p class="small muted">Web đọc thẳng ple-run.json (hay bản tóm tắt của run_digest.py): tải lên là thấy ngay ở trang lượt chạy, đủ tab Diễn giải, Hồ sơ, Thời gian (log và biên dịch cạnh nhau). <a href="/kit/run-room.png" target="_blank" rel="noopener">Xem ảnh mẫu trang lượt chạy</a></p>
-        <div class="drop" id="kit-drop" tabindex="0" role="button" aria-label="Chọn hoặc kéo thả gói .zip của lượt chạy">
+        ${mine ? h`<div class="drop" id="kit-drop" tabindex="0" role="button" aria-label="Chọn hoặc kéo thả gói .zip của lượt chạy">
           <p><b>Kéo thả gói .zip của lượt chạy vào đây</b></p><p class="small">hoặc bấm để chọn tệp · tối đa 3 MB</p>
           <input type="file" id="kit-pick" accept=".zip,application/zip" hidden></div>
-        <p class="small" id="kit-msg" role="status"></p></div></li>
+        <p class="small" id="kit-msg" role="status"></p>` : notMine}</div></li>
     </ol>
-    <section class="stack"><h2>Lượt đã có của bài này · ${runs.length}</h2>
-      ${runs.length ? h`<div class="runs">${runs.map((r) => h`<div class="kit-run">${runCard(r)}${r.uploaded ? h`<div class="row small muted" style="padding:4px 4px 0">Tải lên bởi ${who(r.uploaded.by)} · ${when(r.uploaded.at)} · <a href="/api/run-zip/${r.trace}" download>Tải gói (.zip)</a>${r.uploaded.by === S.as || S.as === 'chau' ? h` · <button class="quiet-act danger" data-act="run-up-del" data-trace="${r.trace}">Xóa lượt tải lên</button>` : ''}</div>` : ''}</div>`)}</div>`
-        : h`<p class="empty">Chưa có lượt nào. Làm theo 4 bước trên rồi tải gói lên ở bước 4.</p>`}
-    </section>
     ${benchCard(t)}
   </div>`;
+}
+// The runs of one task that have a log, with the package each one came from (tab "Nhật ký từng bước" of the dossier).
+export function kitRuns(t) {
+  const runs = S.d.runs.filter((r) => r.task === t.id);
+  return h`<section class="stack"><h2>Lượt đã có của bài này · ${runs.length}</h2>
+      ${runs.length ? h`<div class="runs">${runs.map((r) => h`<div class="kit-run">${runCard(r)}${r.uploaded ? h`<div class="row small muted" style="padding:4px 4px 0">Tải lên bởi ${who(r.uploaded.by)} · ${when(r.uploaded.at)} · <a href="/api/run-zip/${r.trace}" download>Tải gói (.zip)</a>${r.uploaded.by === S.as || S.as === 'chau' ? h` · <button class="quiet-act danger" data-act="run-up-del" data-trace="${r.trace}">Xóa lượt tải lên</button>` : ''}</div>` : ''}</div>`)}</div>`
+        : h`<p class="empty">Chưa có lượt nào có log. Làm theo 4 bước ở tab <a href="${taskHref(t.id, 'de')}">Đề &amp; Chạy bài</a> rồi tải gói lên ở bước 4.</p>`}
+    </section>`;
 }
 actions['kit-prompt'] = (t) => {
   const task = taskOf(t.dataset.task); const k = KIT_PROMPTS[t.dataset.k]; if (!task || !k) return;
@@ -372,7 +375,7 @@ function runDetail(trace, query) {
     return loading('Đang đọc bản tóm tắt log…');
   }
   if (c.loading) return loading('Đang đọc bản tóm tắt log…');
-  if (c.error) return h`${loading(`Không đọc được lượt này: ${c.error}`)}<a class="btn" href="#/luot">Về danh sách lượt</a>`;
+  if (c.error) return h`${loading(`Không đọc được lượt này: ${c.error}`)}<a class="btn" href="#/luot?tab=luot">Về danh sách lượt</a>`;
   const r = c.run; const v = S.runView;
   if (v.trace !== trace || v.query !== query) {
     const f = new URLSearchParams(query).get('f');
@@ -387,15 +390,18 @@ function runDetail(trace, query) {
   const total = S.d.notes.length;
   const tks = S.d.state.tickets.filter((x) => x.trace === trace);
   if (v.scroll) setTimeout(() => { $('.tl li.sel')?.scrollIntoView({ block: 'center' }); v.scroll = false; }, 0);
+  // The work this run delivered, when the pack index has it: read in the work panel, as a dialog over this page.
+  packState();
+  const work = workOfLog(r);
   return h`<div class="reader">
-  <div class="rhead"><div class="stack" style="gap:4px"><div class="row"><a class="small" href="#/luot">Mọi lượt</a><span class="muted">/</span><h1 tabindex="-1" class="mono" style="font-size:20px">${r.task}</h1>
+  <div class="rhead"><div class="stack" style="gap:4px"><div class="row"><a class="small" href="${taskHref(r.task, 'nhat-ky')}">Nhật ký của bài</a><span class="muted">/</span><h1 tabindex="-1" class="mono" style="font-size:20px"><a class="task-link" href="${taskHref(r.task)}">${r.task}</a></h1>
       ${t ? h`<span class="chip">${DISC[t.disc]}</span><span class="chip">${t.grading}</span>` : ''}</div>
     <div class="facts"><span>Bắt đầu <b>${when(r.started)}</b></span><span>Model <b>${r.model}</b> (${r.effort})</span><span>Phút <b>${r.minutes_used}</b>/${r.minutes_limit}</span>
       <span>Vòng <b>${r.rounds.length}</b></span><span>Bước <b>${fmtN(r.tool_calls)}</b></span><span>Token <b>${fmtN(r.usage?.total_tokens)}</b></span><span>Kết thúc <b>${ENDED[r.ended] || r.ended}</b></span>
       <span>Điểm ${scoreHtml(c.score?.score, c.score?.valid !== false)}</span>
       ${r.agent || r.harness ? h`<span>Agent <b>${r.agent || r.harness}</b></span>` : ''}${typeof r.cost_usd === 'number' ? h`<span>Chi phí <b>${dec(r.cost_usd, 2)} USD</b></span>` : ''}
       ${r.upload ? h`<span>Tải lên bởi <b>${who(r.upload.by)}</b> · ${when(r.upload.at)} · <a href="/api/run-zip/${r.trace}" download>Tải gói (.zip)</a></span>` : ''}</div></div>
-    <a class="btn" href="#/agent?task=${r.task}">Agent thấy gì ở bài này</a></div>
+    <div class="row">${work ? h`<button class="btn" data-act="hz-work" data-id="${work.id}">Xem bài làm của lượt này</button>` : ''}<a class="btn" href="${taskHref(r.task, 'agent')}">Agent thấy gì ở bài này</a></div></div>
   <div class="panes ${wide ? 'wide-mid' : ''}">
     <aside class="pane sticky"><div class="pane-h"><h3>Cờ lỗi · ${r.flags.length}</h3></div>
       ${r.flags.length ? h`<ul class="flist">${CLS_ORDER.filter((cl) => r.flags.some((x) => x.class === cl)).map((cl) => h`<li class="fgroup"><span class="cls ${cl}"></span>${clsName(cl)} → ${who(ownerFor(cl, r.task))}</li>
@@ -413,7 +419,7 @@ function runDetail(trace, query) {
       <div class="stack" style="gap:4px"><span class="small"><b>Đẩy sẵn vào prompt · ${r.notes_pushed.length}</b></span><div class="row">${r.notes_pushed.map((n) => h`<a class="chip" href="#/skill/${n}">${n}</a>`)}</div></div>
       <div class="stack" style="gap:4px"><span class="small"><b>Agent tự mở thêm · ${r.opened.length}</b></span>${r.opened.length ? h`<div class="row">${r.opened.map((n) => h`<a class="chip" href="#/skill/${n}">${n}</a>`)}</div>` : h`<p class="small muted">Không mở note nào trong danh mục.</p>`}</div>
       <p class="small muted">${Math.max(0, total - r.notes_pushed.length - r.opened.length)}/${total} note còn lại agent chỉ thấy dòng danh mục và không mở. Note của bạn không được mở? Sửa dòng "Use when" cho giống chữ đề hay dùng.</p>
-      <a class="small" href="#/agent?task=${r.task}">Xem prompt ghép của bài này</a>
+      <a class="small" href="${taskHref(r.task, 'agent')}">Xem prompt ghép của bài này</a>
       ${(r.images || []).length ? h`<p class="small muted">Agent dựng ${r.images.length} ảnh trong lượt này.</p>` : ''}</div>
       <div class="pane-h"><h3>Phiếu lỗi từ lượt này · ${tks.length}</h3></div><div class="detail">${tks.length ? h`<div class="list-rows">${tks.map((x) => h`<a class="lrow flat" href="#/phieu?p=${x.id}"><div>${x.id} · ${x.title}<div class="sub">${who(x.owner)} · ${TSTATUS[x.status]}</div></div></a>`)}</div>` : h`<p class="small muted">Chưa có phiếu nào. Chọn một cờ ở cột trái rồi bấm Tạo phiếu lỗi.</p>`}</div>
     </aside>
@@ -958,15 +964,20 @@ export function viewTickets(query) {
   const open = q.get('p');
   // ?p=<id> opens the ticket once per arrival at that address: repaints (after a save) do not reopen it.
   if (open && S.ticketHash !== location.hash) { S.ticketHash = location.hash; setTimeout(() => ticketDialog(open), 0); }
-  return h`<div class="ph"><div><h1 tabindex="-1">Phiếu lỗi</h1><p>Mỗi lỗi agent gặp có một người sửa. Phiếu đi: Mở → Đang sửa → Chờ đo lại (sau khi xuất bản) → Đã đóng. Phiếu mở từ cờ lỗi ở trang Lượt chạy, hoặc mở tay ở đây.</p></div>
+  return h`<div class="ph"><div><h1 tabindex="-1">Phiếu lỗi</h1><p>Mỗi lỗi agent gặp có một người sửa. Phiếu đi: Mở → Đang sửa → Chờ đo lại (sau khi xuất bản) → Đã đóng. Phiếu mở từ cờ lỗi ở trang một lượt chạy (mục 29 bài dev), hoặc mở tay ở đây.</p></div>
     <button class="btn primary" data-act="tk-new">Mở phiếu lỗi</button></div>
   <div class="row" style="justify-content:space-between"><div class="tabs page-tabs" role="tablist">${Object.entries(TSTATUS).map(([k, l]) => h`<a role="tab" href="#/phieu?tab=${k}" aria-selected="${tab === k}">${l} · ${all.filter((t) => t.status === k).length}</a>`)}</div>
     <label class="row small"><input type="checkbox" data-chg="tk-mine" ${f.mine ? 'checked' : ''}> Chỉ phiếu của tôi</label></div>
-  <div style="margin-top:16px;overflow-x:auto">${list.length ? h`<table class="tbl"><tr><th>Mã</th><th>Lỗi</th><th>Bài</th><th>Người sửa</th><th>Mở</th><th>Gắn với</th><th>Điểm lúc mở → mới nhất</th></tr>
+  <div style="margin-top:16px;overflow-x:auto">${list.length ? ticketTable(list)
+    : h`<div class="empty"><p>${tab === 'mo' ? 'Không có phiếu nào đang mở. Mở một lượt ở tab Lượt có log, chọn một cờ lỗi rồi bấm Tạo phiếu lỗi.' : `Không có phiếu nào ở mục ${TSTATUS[tab]}.`}</p>${tab === 'mo' ? h`<a class="btn" href="#/luot?tab=luot" style="margin-top:8px">Mở lượt có log</a>` : ''}</div>`}</div>`;
+}
+// The table of tickets: on Phiếu lỗi (one status at a time) and in a task dossier (that task's tickets). withStatus: say
+// each ticket's status in its own column, for a list that mixes them.
+export function ticketTable(list, withStatus = false) {
+  return h`<table class="tbl"><tr><th>Mã</th><th>Lỗi</th>${withStatus ? h`<th>Trạng thái</th>` : h`<th>Bài</th>`}<th>Người sửa</th><th>Mở</th><th>Gắn với</th><th>Điểm lúc mở → mới nhất</th></tr>
     ${list.map((t) => h`<tr><td class="mono">${t.id}</td><td><button class="linkbtn" data-act="tk-open" data-id="${t.id}">${t.title}</button>
         <div class="row" style="margin-top:4px">${t.cls ? clsChip(t.cls) : ''}${t.code ? h`<span class="chip mono">${t.code}</span>` : ''}</div></td>
-      <td class="mono small">${t.task || 'chung'}</td><td>${who(t.owner)}</td><td class="small">${ago(t.at)}</td><td class="small">${(t.links || []).length ? `${t.links.length} mục` : '—'}</td><td>${measureHtml(t)}</td></tr>`)}</table>`
-    : h`<div class="empty"><p>${tab === 'mo' ? 'Không có phiếu nào đang mở. Mở trang Lượt chạy, chọn một cờ lỗi rồi bấm Tạo phiếu lỗi.' : `Không có phiếu nào ở mục ${TSTATUS[tab]}.`}</p>${tab === 'mo' ? h`<a class="btn" href="#/luot" style="margin-top:8px">Mở Lượt chạy</a>` : ''}</div>`}</div>`;
+      ${withStatus ? h`<td class="small">${TSTATUS[t.status]}</td>` : h`<td class="small">${t.task ? taskLink(t.task, 'phieu') : h`<span class="mono">chung</span>`}</td>`}<td>${who(t.owner)}</td><td class="small">${ago(t.at)}</td><td class="small">${(t.links || []).length ? `${t.links.length} mục` : '—'}</td><td>${measureHtml(t)}</td></tr>`)}</table>`;
 }
 export function ticketDialog(id) {
   const tk = S.d.state.tickets.find((t) => t.id === id);
@@ -981,9 +992,9 @@ export function ticketDialog(id) {
   const next = { mo: ['dang_sua', 'Nhận việc'], dang_sua: ['cho_do', 'Chuyển sang chờ đo'], cho_do: ['dong', 'Đóng phiếu'], dong: ['mo', 'Mở lại'] }[tk.status];
   const dlg = openDialog(`Phiếu ${tk.id} · ${tk.title}`, h`<dl class="kv"><dt>Trạng thái</dt><dd>${TSTATUS[tk.status]}${tk.version ? ` · vào harness ở phiên bản ${tk.version}` : ''}</dd>
       ${tk.cls ? h`<dt>Lớp lỗi</dt><dd>${clsChip(tk.cls)} ${tk.code ? h`<span class="chip mono">${tk.code}</span>` : ''}</dd>` : ''}
-      <dt>Bài</dt><dd class="mono">${tk.task || 'chung'}</dd>
+      <dt>Bài</dt><dd>${tk.task ? taskLink(tk.task, 'phieu') : h`<span class="mono">chung</span>`}</dd>
       ${tk.trace ? h`<dt>Lượt</dt><dd><a href="#/luot/${tk.trace}?f=${tk.key || ''}">${tk.trace}${tk.step != null ? ` · bước #${tk.step}` : ''}</a></dd>` : ''}
-      ${tk.work ? h`<dt>Bài làm</dt><dd><a href="#/harness?tab=ket-qua&xem=${tk.work}">Mở bài làm của lượt này</a>${tk.harness ? h`<span class="small muted"> · ${tk.harness}</span>` : ''}</dd>` : ''}
+      ${tk.work ? h`<dt>Bài làm</dt><dd><a href="${workHref(tk.work, tk.task)}">Mở bài làm của lượt này</a>${tk.harness ? h`<span class="small muted"> · ${tk.harness}</span>` : ''}</dd>` : ''}
       <dt>Người mở</dt><dd>${who(tk.by)} · ${when(tk.at)}</dd>
       <dt>Người sửa</dt><dd><select data-o aria-label="Người sửa">${Object.entries(PEOPLE).map(([k, p]) => h`<option value="${k}" ${k === tk.owner ? 'selected' : ''}>${p.name}</option>`)}</select></dd>
       <dt>Đo lại</dt><dd>${m ? h`Lúc mở ${scoreHtml(m.before?.score)} · mới nhất ${scoreHtml(m.now?.score)}${m.newer ? '' : ' (chưa có lượt mới sau khi mở phiếu)'}` : 'Phiếu chung, không gắn bài'}</dd></dl>

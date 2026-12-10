@@ -118,6 +118,9 @@ test('the packs: the index, a download that matches it, and nothing for an unkno
     const ix = await req('/api/dist');
     assert.equal(ix.status, 200);
     for (const k of DIST_KINDS) assert.ok(Array.isArray(ix.json[k]), k);
+    // /api/state names the tasks that have a work to read: the project map tells "ran, nothing to read" from "waits for review".
+    const st = await req('/api/state');
+    assert.deepEqual([...st.json.workTasks].sort(), [...new Set(ix.json.works.map((x) => x.task))].sort());
     for (const k of DIST_KINDS) {
       const row = ix.json[k][0];
       if (!row) continue; // the project has not been packed on this machine

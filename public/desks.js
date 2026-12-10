@@ -3,8 +3,10 @@
 // engineering calls on their own tasks.
 import { S, h, raw, api, toast, refresh, render, copy, PEOPLE, DISC, OWNER_OF, STATUS, NEXT, TSTATUS, JUDGE, VERDICT, HARNESS_TODO, who, when, ago, scoreHtml, avatar, discDot,
   allItems, testsOf, taskOf, myTaskDiscs, bestRecent, runInfo, verdictOf, ticketOfFlag, flagMeta, clsChip, st, meter, actions, changes,
-  unreadMentions, hrefOfItem, labelOfItem, openDialog, esc } from './core.js';
+  unreadMentions, hrefOfItem, labelOfItem, openDialog, esc, taskLink } from './core.js';
 import { newTicketDialog, ownerFor } from './runs.js';
+import { projectMap } from './map.js';
+import { COMPARE_HREF } from './routes.js';
 
 const ORDER = { tra_lai: 0, dang_thu: 2, nhap: 3, cho_duyet: 4, da_duyet: 5 };
 const fmt = (n) => Number(n || 0).toLocaleString('vi-VN');
@@ -26,7 +28,8 @@ export function viewDesk() {
     : role === 'harness' ? [myWork(), toolFlags(), routing(), harnessTodo(), myNotes(), activity()]
       : role === 'infra' ? [machineCard(), myWork(), infraFlags(), recentRuns(), testQueue(), myNotes(), activity()]
         : [myWork(), coverageCard(), engReview(), engTasks(), myNotes(), activity()];
-  return h`${head}${pinBox()}${kpiStrip(role)}${flowStrip()}<div class="desk">${mentionsCard()}${cols}</div>`;
+  // The project map opens the desk (map.js): where the team is, what this person does today, where each task stands.
+  return h`${head}${pinBox()}${projectMap()}${kpiStrip(role)}${flowStrip()}<div class="desk">${mentionsCard()}${cols}</div>`;
 }
 // "Chốt mới nhất của đội": two or three lines Châu pins at the top of every desk (which harness the team runs, what
 // this week is for). Not a chat: one short notice, replaced when the decision changes. `text` in backticks is code.
@@ -35,15 +38,17 @@ const pinLine = (t) => raw(esc(t).replace(/`([^`]+)`/g, '<code>$1</code>'));
 function pinBox() {
   const pin = S.d.state.pin;
   const chau = S.as === 'chau';
-  if (!pin?.text) return chau ? h`<p class="pin-empty"><span>Chưa ghim chốt nào cho đội.</span><button class="quiet-act" data-act="pin-edit">Ghim chốt của đội</button></p>` : '';
+  // No pin yet: nothing here. Châu's step "Cập nhật chốt của đội" in the project map says so and has the button.
+  if (!pin?.text) return '';
   return h`<section class="pin-box" aria-label="Chốt mới nhất của đội">
     <div class="pin-h"><b>Chốt mới nhất của đội</b><span>${who(pin.by)} ghim ${ago(pin.at)}</span>${chau ? h`<button class="quiet-act" data-act="pin-edit">Sửa</button>` : ''}</div>
     ${pin.text.split('\n').map((l) => h`<p>${pinLine(l)}</p>`)}</section>`;
 }
 actions['pin-edit'] = () => {
   const cur = S.d.state.pin?.text || '';
-  const dlg = openDialog('Chốt mới nhất của đội', h`<p class="small muted">Hiện ở đầu Bàn của tôi của cả 5 người. Giữ thật ngắn: đang dùng bản harness nào, tuần này tập trung việc gì. Chữ trong dấu \`…\` hiện thành mã.</p>
-    <label class="f">Nội dung, tối đa ${PIN_LINES} dòng<textarea rows="4" maxlength="${PIN_CHARS}" data-pin placeholder="Đang dùng bản harness \`216d358\`.&#10;Tuần này tập trung soát 4 bài Điện và Cơ khí.">${cur}</textarea></label>
+  const pack = S.d.builds?.[0]; // the example names the newest pack, never a fixed commit
+  const dlg = openDialog('Chốt mới nhất của đội', h`<p class="small muted">Hiện ở đầu Bàn của tôi của cả đội. Giữ thật ngắn: đang dùng bản harness nào, tuần này tập trung việc gì. Chữ trong dấu \`…\` hiện thành mã.</p>
+    <label class="f">Nội dung, tối đa ${PIN_LINES} dòng<textarea rows="4" maxlength="${PIN_CHARS}" data-pin placeholder="Đang dùng bản harness \`${pack ? pack.commit || pack.id : '…'}\`.&#10;Tuần này tập trung soát các bài Điện và Cơ khí.">${cur}</textarea></label>
     <p class="small muted pin-count" data-count></p>`,
   h`<span class="small tag-bad" data-msg role="alert"></span>${cur ? h`<button class="btn" data-drop>Gỡ bảng tin</button>` : ''}<button class="btn primary" data-yes>Ghim</button>`);
   const ta = dlg.querySelector('[data-pin]');
@@ -95,9 +100,9 @@ function flowStrip() {
     return h`<section class="card how-mini"><span><b>Vòng sửa lỗi:</b> Thấy lỗi → Tạo đơn sửa / Viết → Thử → Duyệt → Vào harness → Đo lại</span><button class="quiet-act" data-act="flow-toggle">Xem chi tiết</button></section>`;
   }
   return h`<section class="card how"><div class="how-i"><div class="how-head"><b>Vòng sửa lỗi của đội</b><button class="quiet-act" data-act="flow-toggle">Thu gọn</button></div><span class="small muted">Mọi đơn sửa, bài học, tài nguyên đi cùng một đường.</span></div>
-    <ol class="how-s how6"><li><b>Thấy lỗi</b><span>Cờ lỗi trong <a href="#/luot">Lượt chạy</a> thành phiếu.</span></li><li><b>Tạo đơn</b><span>Sửa Note/Bài học tạo <a href="#/don">Đơn sửa</a> riêng, không đè nhau.</span></li>
+    <ol class="how-s how6"><li><b>Thấy lỗi</b><span>Cờ lỗi trong <a href="#/luot?tab=luot">lượt có log</a> thành phiếu.</span></li><li><b>Tạo đơn</b><span>Sửa Note/Bài học tạo <a href="#/don">Đơn sửa</a> riêng, không đè nhau.</span></li>
     <li><b>Thử</b><span><a href="#/agent">Agent thấy gì</a>, hỏi thử, chạy thử.</span></li><li><b>Duyệt</b><span>Châu xem Trước ↔ Sau, ghép an toàn.</span></li>
-    <li><b>Vào harness</b><span>Xuất bản phiên bản kiến thức.</span></li><li><b>Đo lại</b><span><a href="#/luot?tab=so-sanh">So sánh phiên bản</a>; phiếu chờ đo, điểm lên thì đóng.</span></li></ol></section>`;
+    <li><b>Vào harness</b><span>Xuất bản phiên bản kiến thức.</span></li><li><b>Đo lại</b><span><a href="${COMPARE_HREF}">So sánh phiên bản</a>; phiếu chờ đo, điểm lên thì đóng.</span></li></ol></section>`;
 }
 const myItems = () => allItems().filter((x) => x.by === S.as && !['trong_harness', 'da_gop'].includes(x.status) && !(x.type === 'lesson' && x.seed && x.by !== S.as));
 // #5: someone wrote @me on a ticket, lesson or note; opening the item marks it read.
@@ -121,7 +126,7 @@ function myWork() {
     ...items.filter((x) => x.status !== 'tra_lai').map(itemRow),
   ];
   return h`<section class="card stack"><div class="row" style="justify-content:space-between"><h2>Việc của tôi · ${rows.length}</h2><a class="small" href="#/kanban">Mở bảng Kanban</a></div>
-    ${rows.length ? h`<div class="list-rows">${rows}</div>` : h`<div class="empty"><p>Không có việc nào. Mở <a href="#/kanban">Bảng việc</a> hoặc <a href="#/luot">Lượt chạy</a> để thêm việc mới.</p></div>`}</section>`;
+    ${rows.length ? h`<div class="list-rows">${rows}</div>` : h`<div class="empty"><p>Không có việc nào. Mở <a href="#/kanban">Bảng việc</a> hoặc <a href="#/luot">các bài dev</a> để thêm việc mới.</p></div>`}</section>`;
 }
 function itemRow(x) {
   const n = testsOf(x.type, x.id).length;
@@ -181,7 +186,7 @@ function engTasks() {
   return h`<section class="card stack wide"><h2>Bài ngành của tôi · ${tasks.length}</h2>
     <div style="overflow-x:auto"><table class="tbl"><tr><th>Bài</th><th>Ngành</th><th class="num">Điểm mới nhất</th><th class="num">Lượt</th><th>Log</th><th>Cần kỹ sư xem</th></tr>
       ${tasks.map((t) => { const b = bestRecent(t.id); const run = runInfo(t.id); const rev = run ? run.flags.filter((f) => f.cls === 'ky_su') : []; const left = rev.filter((f) => !verdictOf(run.trace, f.key)).length;
-        return h`<tr><td><a class="mono" href="#/agent?tab=bai&task=${t.id}" title="Agent thấy gì ở bài này">${t.id}</a></td><td>${DISC[t.disc]}</td><td class="num">${b.latest ? h`${scoreHtml(b.latest.score, b.latest.valid)}${/^harness/.test(b.latest.status) ? h` <span class="small tag-bad">lỗi harness</span>` : ''}` : h`<span class="muted">chưa chạy</span>`}</td>
+        return h`<tr><td>${taskLink(t.id)}</td><td>${DISC[t.disc]}</td><td class="num">${b.latest ? h`${scoreHtml(b.latest.score, b.latest.valid)}${/^harness/.test(b.latest.status) ? h` <span class="small tag-bad">lỗi harness</span>` : ''}` : h`<span class="muted">chưa chạy</span>`}</td>
           <td class="num">${b.count || ''}</td><td>${run ? h`<a href="#/luot/${run.trace}">mở</a>` : h`<span class="small muted">chưa có</span>`}</td>
           <td>${rev.length ? h`<span class="${left ? 'tag-warn' : 'tag-ok'}">${left ? `${left}/${rev.length} chưa chấm` : 'đã chấm hết'}</span>` : ''}</td></tr>`; })}</table></div></section>`;
 }
@@ -192,7 +197,7 @@ function engReview() {
   const show = S.engReviewAll ? ordered : ordered.slice(0, 3);
   return h`<section class="card stack wide"><div class="row" style="justify-content:space-between"><h2>Cần kỹ sư xem · ${left.length} chưa chấm</h2><span class="small muted">Giả định và lựa chọn tài liệu agent ghi lại. Chỉ người ngành biết đúng hay sai.</span></div>
     ${show.length ? h`<div class="list-rows">${show.map(({ r, f }) => { const v = verdictOf(r.trace, f.key); const tk = ticketOfFlag(r.trace, f.key);
-      return h`<div class="judge"><div class="stack" style="gap:4px"><div class="row"><span class="chip mono">${f.id}</span><b>${f.title}</b><span class="small muted">${r.task}</span></div>
+      return h`<div class="judge"><div class="stack" style="gap:4px"><div class="row"><span class="chip mono">${f.id}</span><b>${f.title}</b><span class="small">${taskLink(r.task)}</span></div>
         <p class="small clamp">${cleanExcerpt(f.excerpt)}</p><a class="small" href="#/luot/${r.trace}?f=${f.key}">Mở trong lượt chạy</a>${tk ? h` <a class="small" href="#/phieu?p=${tk.id}">· phiếu ${tk.id}</a>` : ''}</div>
         <div class="seg seg3" role="group" aria-label="Chấm">${Object.entries(JUDGE).map(([k, l]) => h`<button data-act="desk-judge" data-trace="${r.trace}" data-key="${f.key}" data-v="${k}" aria-pressed="${v?.v === k}">${l}</button>`)}</div></div>`; })}</div>
       ${ordered.length > 3 ? h`<div class="step-foot"><button class="quiet-act" data-act="eng-more">${S.engReviewAll ? 'Thu gọn (hiện 3 mục)' : `Hiện tất cả (${ordered.length} mục)`}</button></div>` : ''}`
@@ -272,7 +277,7 @@ function machineCard() {
     ${m?.loading ? h`<p class="small muted">Đang hỏi WSL…</p>` : m ? h`<div class="row"><span class="dot ${m.ok ? (m.alive ? 'ok' : 'bad') : 'warn'}"></span><b>${m.ok ? (m.alive ? 'Hàng đợi đang chạy (ALIVE)' : 'Hàng đợi đã dừng (DEAD)') : 'Không đọc được'}</b><span class="small muted">${when(m.at)}</span></div>
       ${m.last ? h`<pre class="log">${m.last}</pre>` : ''}${m.error ? h`<p class="small tag-bad">${m.error}</p>` : ''}`
       : h`<p class="small muted">Bấm "Kiểm máy chạy bài" để đọc dòng cuối log hàng đợi và xem nó còn sống không (tools/queue_alive.sh, chỉ đọc).</p>`}
-    <dl class="kv"><dt>Lượt mới nhất</dt><dd>${last ? h`<span class="mono">${last.task}</span> · ${when(last.date)}` : '—'}</dd>
+    <dl class="kv"><dt>Lượt mới nhất</dt><dd>${last ? h`${taskLink(last.task)} · ${when(last.date)}` : '—'}</dd>
       <dt>10 lượt gần nhất</dt><dd>${recent.filter((r) => !r.valid).length} không hợp lệ · ${recent.filter((r) => /quota/i.test(r.status)).length} vì hạn mức</dd></dl></section>`;
 }
 actions.machine = async () => {
@@ -284,7 +289,7 @@ const infraFlags = () => flagGroups('Cờ hạ tầng chưa có phiếu', ['ha_t
 function recentRuns() {
   return h`<section class="card stack wide"><div class="row" style="justify-content:space-between"><h2>Lượt gần đây</h2><a class="small" href="#/luot">Mọi lượt</a></div>
     <div style="overflow-x:auto"><table class="tbl"><tr><th>Bài</th><th>Lúc</th><th>Harness</th><th class="num">Phút</th><th class="num">Điểm</th><th>Trạng thái</th></tr>
-      ${S.d.scores.slice(0, 8).map((r) => h`<tr><td class="mono">${r.task}</td><td>${when(r.date)}</td><td class="mono small">${r.harness}</td><td class="num">${r.minutes}</td><td class="num">${scoreHtml(r.score, r.valid)}</td><td class="small muted">${String(r.status || '').slice(0, 40)}</td></tr>`)}</table></div>
+      ${S.d.scores.slice(0, 8).map((r) => h`<tr><td>${taskLink(r.task)}</td><td>${when(r.date)}</td><td class="mono small">${r.harness}</td><td class="num">${r.minutes}</td><td class="num">${scoreHtml(r.score, r.valid)}</td><td class="small muted">${String(r.status || '').slice(0, 40)}</td></tr>`)}</table></div>
     <div class="row small"><span class="muted">Nhập lượt mới vào web: chạy trong WSL</span><code>bash tools/digest_recent.sh</code><button class="btn sm" data-act="copy-digest">Chép lệnh</button></div></section>`;
 }
 actions['copy-digest'] = () => copy('bash tools/digest_recent.sh', 'Đã chép lệnh. Chạy trong WSL ở thư mục dự án hackathon.');

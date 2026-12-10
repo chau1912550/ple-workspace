@@ -3,7 +3,8 @@
 // - /leaderboard.json: a static copy of the public leaderboard (tools/pull-leaderboard.mjs; public data, kept in git);
 // - /api/metrics: the team's runs, from results/_compare/run-metrics.json of the hackathon project (lib/backend.mjs).
 // Every text taken from either source goes through h`` (escaped); a link is used only when it is a plain https address.
-import { S, h, raw, render, api, copy, toast, actions, when } from './core.js';
+import { S, h, raw, render, api, copy, toast, actions, when, taskHref } from './core.js';
+import { viewCompare } from './compare.js';
 
 const TEAM_MODEL = 'Gemini 4 Neon';
 const TEAM_HARNESS = { hermes: 'đội dùng', agy: 'đối chứng' };
@@ -201,7 +202,7 @@ function runRow(r) {
   const share = r.prompt_mtok === 0 ? null : r.cache_share;
   const level = cacheLevel(share);
   const tokens = [isNum(r.out_ktok) ? `Token ra: ${dec(r.out_ktok, 1)} nghìn` : '', isNum(r.think_ktok) ? `token suy nghĩ: ${dec(r.think_ktok, 1)} nghìn` : ''].filter(Boolean).join(' · ');
-  return h`<tr><th scope="row" class="m" title="${r.run}">${known ? h`<a class="mono" href="#/agent?tab=bai&task=${encodeURIComponent(r.task)}">${r.task}</a>` : h`<span class="mono">${r.task || '—'}</span>`}
+  return h`<tr><th scope="row" class="m" title="${r.run}">${known ? h`<a class="mono task-link" href="${taskHref(r.task)}">${r.task}</a>` : h`<span class="mono">${r.task || '—'}</span>`}
       <span class="bd-sub">${r.started ? when(r.started) : 'chưa rõ giờ'}${r.status === 'running' ? h` · <span class="bd-run">đang chạy</span>` : ''}</span></th>
     <td class="mono">${r.harness || '—'}</td><td>${Object.hasOwn(ROUTE, r.route) ? ROUTE[r.route] : r.route || '—'}</td>
     <td>${r.model || '—'}${r.effort ? h`<span class="bd-sub">mức ${r.effort}</span>` : ''}</td>
@@ -248,12 +249,24 @@ function teamSection() {
     ${devLine()}${why}</section>`;
 }
 
-export function viewScoreboard() {
+// Two tabs: the scores (the team's runs, the public board, how grading works) and "So sánh phiên bản" (compare.js), which
+// moved here from the run list (#/luot?tab=so-sanh and #/do go on to ?tab=so-sanh, routes.js). Each tab has its own
+// one primary action.
+export function viewScoreboard(query = '') {
+  const tab = new URLSearchParams(query).get('tab') === 'so-sanh' ? 'so-sanh' : 'diem';
+  const tabs = h`<div class="tabs page-tabs" role="tablist" style="margin-bottom:16px">
+    <a role="tab" href="#/bang-diem" aria-selected="${tab === 'diem'}">Bảng điểm</a>
+    <a role="tab" href="#/bang-diem?tab=so-sanh" aria-selected="${tab === 'so-sanh'}">So sánh phiên bản</a></div>`;
+  if (tab === 'so-sanh') {
+    return h`<div class="ph"><div><h1 tabindex="-1">Bảng điểm &amp; So sánh</h1><p>Đối chiếu điểm giữa hai mốc trên cả ${S.d.tasks.length} bài dev để biết bản sửa giúp tăng hay tụt điểm.</p></div>
+      <button class="btn primary" data-act="cmp-copy">Chép bảng so sánh</button></div>${tabs}${viewCompare(true)}`;
+  }
   const lb = leaderboard();
   // The one primary action copies the Neon table; while there is no leaderboard it is locked and says why.
   const locked = lb.data ? '' : lb.error ? 'Chưa tải được bảng công khai: bấm Thử lại ở mục Bảng công khai' : 'Chờ tải xong bảng công khai';
-  return h`<div class="ph"><div><h1 tabindex="-1">Bảng điểm</h1><p>Từng lượt của đội kèm chi phí, bảng công khai của ple-bench, và cách ban tổ chức chấm: xem ở một chỗ.</p></div>
+  return h`<div class="ph"><div><h1 tabindex="-1">Bảng điểm &amp; So sánh</h1><p>Từng lượt của đội kèm chi phí, bảng công khai của ple-bench, và cách ban tổ chức chấm: xem ở một chỗ.</p></div>
     <button class="btn primary" data-act="bd-copy" ${locked ? raw('disabled') : ''} title="${locked}">Chép bảng Neon theo harness</button></div>
+  ${tabs}
   <div class="bd">
     <h2 class="sec-h">Lượt của đội</h2>${teamSection()}
     <h2 class="sec-h">Bảng công khai</h2>${boardSection()}

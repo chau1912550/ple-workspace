@@ -384,7 +384,7 @@ function seed() {
 }
 // Collections added by the redesign (docs/REDESIGN.md); older state files get them empty.
 // tools: what members post on the Harness & Tool page; toolRunners: who runs each tool (the project's groups too).
-// claims: who is running which task right now (#/luot); pin: the team's latest decisions, pinned by Châu on the desk;
+// claims: who is running which task right now (#/bai/<task>); pin: the team's latest decisions, pinned by Châu on the desk;
 // bellSeen: what each person has already seen in the bell.
 const EXTRA = () => ({ tickets: [], verdicts: {}, tests: [], activity: [], harnessTodo: {}, versions: [], engChecks: {}, comments: [], proposals: [], kanban: [], tools: [], toolRunners: {},
   claims: [], pin: null, bellSeen: {} });
@@ -916,8 +916,9 @@ async function redIssues(state, type, id) {
   }
   return issues.filter((i) => i.level === 'bad');
 }
-const hrefOf = (type, id) => (type === 'lesson' ? `#/bai-hoc/${id}` : type === 'file' ? `#/tai-lieu?f=${id}` : type === 'ticket' ? `#/phieu?p=${id}` : type === 'proposal' ? `#/don/${id}` : type === 'kanban' ? `#/kanban?k=${id}`
-  : type === 'work' ? `#/harness?tab=ket-qua&xem=${id}&o=nx` : type === 'tool' ? `#/harness?tab=tool&t=${id}` : `#/skill/${id}`);
+// The work of a run opens in its task's dossier (public/routes.js, workHref); without the task, the list of works finds it.
+const hrefOf = (type, id, task = '') => (type === 'lesson' ? `#/bai-hoc/${id}` : type === 'file' ? `#/tai-lieu?f=${id}` : type === 'ticket' ? `#/phieu?p=${id}` : type === 'proposal' ? `#/don/${id}` : type === 'kanban' ? `#/kanban?k=${id}`
+  : type === 'work' ? (task ? `#/bai/${encodeURIComponent(task)}?tab=bai-lam&xem=${id}&o=nx` : `#/luot?tab=bai-lam&xem=${id}&o=nx`) : type === 'tool' ? `#/harness?tab=tool&t=${id}` : `#/skill/${id}`);
 const FLOW = { nhap: ['dang_thu'], tra_lai: ['dang_thu', 'nhap'], dang_thu: ['cho_duyet', 'nhap'], cho_duyet: ['da_duyet', 'tra_lai', 'nhap'], da_duyet: ['tra_lai'], trong_harness: [], da_gop: [] };
 const FLOW_PROPOSAL = { nhap: ['dang_thu'], tra_lai: ['dang_thu', 'nhap'], dang_thu: ['cho_duyet', 'nhap'], cho_duyet: ['da_duyet', 'tra_lai', 'nhap'], da_duyet: [], trong_harness: [] };
 const isToday = (iso) => new Date(iso).toDateString() === new Date().toDateString();
@@ -1024,10 +1025,13 @@ export async function handle(req, res) {
         // have cost so far. Both are extras: a pack index or a metrics file caught half-written must not stop the page.
         const packs = await BE.dist().catch(() => null);
         const builds = (packs?.harness || []).map(({ id, made, commit, knowledge_version, knowledge_pulled }) => ({ id, made, commit, knowledge_version, knowledge_pulled }));
+        // The tasks that have a work to read on the web. A run that scored zero or died is left out of the pack, so a
+        // task can have a measured run and still nothing to review (public/progress.js, state "nowork").
+        const workTasks = [...new Set((packs?.works || []).map((w) => w.task))];
         const paid = ((await BE.metrics().catch(() => null))?.runs || []).filter((r) => typeof r.usd === 'number' && !r.usd_is_estimate);
         const spend = { usd: Math.round(paid.reduce((s, r) => s + r.usd, 0) * 100) / 100, runs: paid.length, credit: CREDIT_USD };
         return send(res, 200, { host: { hosted: HOSTED, me }, tag, state: { ...state, drafts: undefined, proposals, claims: liveClaims(state) }, proposalMeta, notes, coverage: await coverage(state, notes),
-          tasks: (await briefs()).tasks, runs: await runsNotes(all), scores: all, flagCatalog: await flagCatalog(), builds, spend,
+          tasks: (await briefs()).tasks, runs: await runsNotes(all), scores: all, flagCatalog: await flagCatalog(), builds, workTasks, spend,
           limits: { lesson: LESSON_BUDGET, resFile: RES_MAX_FILE, resTotal: RES_MAX_TOTAL, resCount: RES_MAX_COUNT, upload: MAX_UPLOAD, testsPerDay: 2, claimHours: CLAIM_HOURS } });
       }
       const pm = path.match(/^\/api\/proposal\/([\w-]+)$/);
@@ -1353,7 +1357,7 @@ export async function handle(req, res) {
         if (cur && cur.by !== b.by && b.by !== 'chau') return send(res, 403, { error: `Chỉ ${NAME[cur.by]} hay Châu bỏ nhận được bài này` });
         if (cur) {
           state.claims = state.claims.filter((c) => c !== cur);
-          log(state, b.by, `bỏ nhận chạy bài ${task.id}${cur.by !== b.by ? ` của ${NAME[cur.by]}` : ''}`, `#/luot?bai=${task.id}`);
+          log(state, b.by, `bỏ nhận chạy bài ${task.id}${cur.by !== b.by ? ` của ${NAME[cur.by]}` : ''}`, `#/bai/${encodeURIComponent(task.id)}`);
         }
       } else {
         if (!SEES_ALL.has(b.by) && !(USER_DISCS[b.by] || []).includes(task.disc)) return send(res, 403, { error: `Bài ${task.id} không thuộc ngành của bạn` });
@@ -1362,7 +1366,7 @@ export async function handle(req, res) {
         if (cur) cur.until = until;
         else {
           state.claims.push({ task: task.id, by: b.by, at: new Date(now).toISOString(), until });
-          log(state, b.by, `nhận chạy bài ${task.id}`, `#/luot?bai=${task.id}`);
+          log(state, b.by, `nhận chạy bài ${task.id}`, `#/bai/${encodeURIComponent(task.id)}`);
         }
       }
       await save(state);
@@ -1727,7 +1731,7 @@ export async function handle(req, res) {
       if (!target) return send(res, 404, { error: 'Không có mục này' });
       const row = { id: nextId(state, 'C'), type: b.type, item: b.id, by: b.by, text, at: new Date().toISOString(), mentions: mentionsIn(text, b.by), read: {}, ...target };
       state.comments.push(row);
-      log(state, b.by, `${b.type === 'work' ? 'nhận xét' : 'bình luận'} ở ${titleOf(state, b.type, b.id, target.ref)}${row.mentions.length ? `, nhắc ${row.mentions.join(', ')}` : ''}`, hrefOf(b.type, b.id));
+      log(state, b.by, `${b.type === 'work' ? 'nhận xét' : 'bình luận'} ở ${titleOf(state, b.type, b.id, target.ref)}${row.mentions.length ? `, nhắc ${row.mentions.join(', ')}` : ''}`, hrefOf(b.type, b.id, target.task));
       await save(state);
       return send(res, 200, { comment: row });
     }

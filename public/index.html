@@ -9,8 +9,12 @@
     try { var v = JSON.parse(localStorage.getItem('ws.view') || '{}') || {}; ['size', 'width', 'terms'].forEach(function (k) { if (/^[a-z]{1,8}$/.test(v[k] || '')) document.documentElement.dataset[k] = v[k]; }); } catch (e) {}</script>
   <meta name="robots" content="noindex, nofollow">
   <title>Bản mẫu · Workspace kiến thức ngành · Đội PLE</title>
+  <!-- No icon file: an empty one stops the browser's request for /favicon.ico, a 404 in the console on every first load. -->
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/base.css">
   <link rel="stylesheet" href="/ws.css">
+  <link rel="stylesheet" href="/map.css">
+  <link rel="stylesheet" href="/dossier.css">
   <script type="module" src="/ws.js"></script>
 </head>
 <body>

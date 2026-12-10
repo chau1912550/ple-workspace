@@ -39,8 +39,9 @@ function paintViewMenu() {
 }
 
 // ---------- term hints: the first use of a term on a page becomes a button that shows its explanation ----------
-// Only running text (p, li, dd) gets hints. Anything a click already acts on, code, tables and headings stay untouched.
-const SKIP = 'a, button, input, textarea, select, label, code, pre, kbd, table, h1, h2, h3, h4, summary, dt, [data-act], [data-file], [data-flow], [role="tab"], [role="button"], [contenteditable], .mono, .chip, .st, .tabs, .log, .eyebrow, .kicker, .term-pop';
+// Only running text (p, li, dd) gets hints. Anything a click already acts on, code, tables and headings stay untouched,
+// and so do the titles of the project map's stages and steps (.pm-t), which are headings in a list.
+const SKIP = 'a, button, input, textarea, select, label, code, pre, kbd, table, h1, h2, h3, h4, summary, dt, [data-act], [data-file], [data-flow], [role="tab"], [role="button"], [contenteditable], .mono, .chip, .st, .tabs, .log, .eyebrow, .kicker, .term-pop, .pm-t';
 const MATCH = termMatcher();
 function termNodes(p) {
   const g = termOf(p.k); const id = `tu-${p.k}`;
@@ -163,10 +164,11 @@ document.addEventListener('click', (e) => {
 // ---------- Help: where to start, dictionary, keys ----------
 const START = [
   ['Xem việc của mình hôm nay', 'Việc đang mở, mục chờ duyệt và những lần bạn được nhắc tên.', '#/ban', 'Bàn của tôi'],
-  ['Chạy một bài trên máy mình', 'Chọn một bài rồi làm theo 4 bước: chạy bằng Hermes, đọc log, đóng gói, tải gói lên.', '#/luot', 'Lượt chạy'],
-  ['Tải harness và tool của đội', 'Gói harness Hermes, các nhóm tool, và bài làm của những lượt dùng được.', '#/harness', 'Harness & Tool'],
-  ['Xem agent đã làm gì trong một lượt', 'Từng bước, note đã mở và cờ lỗi. Bấm một cờ để mở phiếu lỗi.', '#/luot?tab=luot', 'Lượt đã có'],
-  ['Xem điểm và chi phí', 'Lượt của đội, bảng công khai và cách ban tổ chức chấm.', '#/bang-diem', 'Bảng điểm'],
+  ['Chạy một bài trên máy mình', 'Mở hồ sơ một bài rồi làm theo 4 bước: chạy bằng Hermes, đọc log, đóng gói, tải gói lên.', '#/luot', '29 bài dev'],
+  ['Soát bài làm của một lượt', 'Đọc tệp nộp cạnh đề, viết nhận xét, mở phiếu lỗi hay viết bài học từ lượt đó.', '#/luot?tab=bai-lam', 'Bài làm đã chạy'],
+  ['Tải harness và tool của đội', 'Gói harness Hermes và các nhóm tool, mỗi tool ghi ai chạy.', '#/harness', 'Harness & Tool'],
+  ['Xem agent đã làm gì trong một lượt', 'Từng bước, note đã mở và cờ lỗi. Bấm một cờ để mở phiếu lỗi.', '#/luot?tab=luot', 'Lượt có log'],
+  ['Xem điểm và chi phí', 'Lượt của đội, bảng công khai, cách ban tổ chức chấm, và so sánh hai phiên bản.', '#/bang-diem', 'Bảng điểm & So sánh'],
   ['Báo một lỗi của agent', 'Mở phiếu lỗi, giao đúng người phụ trách, đo lại sau khi sửa.', '#/phieu', 'Phiếu lỗi'],
   ['Ghi lại một bài học', 'Một quy tắc nhỏ: khi gặp dấu hiệu gì, làm gì, kiểm thế nào.', '#/bai-hoc/moi', 'Viết bài học'],
   ['Đề xuất sửa một note', 'Chọn note rồi bấm Tạo đơn sửa. Đơn của mỗi người đi riêng, không đè nhau.', '#/skill', 'Skill'],
@@ -177,7 +179,7 @@ const FIRST = {
   review: ['Việc đầu tiên của người duyệt: xem các mục đang chờ, duyệt hay trả lại kèm lý do.', '#/don?tab=cho_duyet', 'Mở mục chờ duyệt'],
   harness: ['Việc đầu tiên của người giữ harness: xem cờ lỗi công cụ ở Bàn của tôi rồi sửa harness.', '#/ban', 'Mở Bàn của tôi'],
   infra: ['Việc đầu tiên của người giữ máy chạy bài: kiểm máy và tạo log tóm tắt cho lượt mới.', '#/ban', 'Mở Bàn của tôi'],
-  eng: ['Việc đầu tiên của kỹ sư ngành: mở một bài ngành mình và làm theo 4 bước của Bộ chạy bài.', '#/luot', 'Mở Lượt chạy'],
+  eng: ['Việc đầu tiên của kỹ sư ngành: mở hồ sơ một bài ngành mình và làm theo 4 bước của Bộ chạy bài.', '#/luot', 'Mở 29 bài dev'],
 };
 const KEYS = [['Ctrl K', 'Tìm nhanh trang, thẻ việc, phiếu lỗi, note, thuật ngữ'], ['/', 'Cũng mở ô tìm nhanh, khi không gõ trong ô nào'], ['?', 'Mở Trợ giúp'],
   ['Esc', 'Đóng hộp thoại hay bảng đang mở'], ['Tab', 'Sang nút hay ô kế tiếp; Shift Tab để lùi'], ['↑ ↓ Enter', 'Trong ô tìm nhanh: chọn rồi mở']];

@@ -1425,3 +1425,84 @@ trên hết đúng từ 18:07. Ghi tiếp ở dưới.
 - Chi tiết: `hackathon/HANDOFF.md`, "Bàn giao (2026-12-10 01:19)".
 Đính chính 2026-12-10 01:28: dòng "Bản thật (cổng 5182) phải khởi động lại" ở bàn giao trên đã làm lúc 01:27, sau khi Châu
 báo web ở máy chưa chạy; `bell.js` và `/api/pulse` trả 200. Mã của phần này là commit `c4c47ad`.
+
+### Ghi thêm 2026-12-10 04:31 (Bản đồ dự án, Hồ sơ bài, thanh bên 4 chặng; từ phiên hackathon, Claude Fable 5.2)
+**Mục tiêu.** Châu dán đề xuất sắp lại web theo 3 trục, giữ mã sẵn có, và bảo: "fable viết plan, opus code đi cho
+nhanh, fable check kết quả". Làm cả Bước A (Bản đồ dự án) và Bước B (Hồ sơ bài, thanh bên 4 chặng).
+
+**Nhật ký** (giờ máy)
+- 01:30–01:38 · Fable đọc cấu trúc, dựng phần dùng chung (`public/progress.js`, móc trong `desks.js`, `index.html`,
+  `taskHref`/`taskLink` trong `core.js`), viết plan `hackathon/docs/web-plans/2026-12-10-ban-do-ho-so-bai.md`.
+- 01:38–khoảng 02:00 · hai agent Opus code song song, không chồng tệp: A làm `map.js`, `map.css`, phần thêm của
+  `progress.js`, `desks.js`, `tests/map.test.mjs`; B làm `dossier.js`, `dossier.css`, `routes.js`, thanh bên và các
+  tab dời chỗ trong `ws.js`, `runs.js`, `harness.js`, `scoreboard.js`, `agent.js`, `tests/dossier.test.mjs`.
+- 02:00–02:10 · Fable kiểm lần đầu: test 83/83, trình duyệt ở 1360 px, các địa chỉ cũ tự chuyển, vai Châu và Tuấn.
+- 04:15–04:30 · Fable sửa những gì lần kiểm tìm ra (xem `[VĐ]`), kiểm lại trên trình duyệt đủ năm vai, 375 và 1024 px,
+  nền sáng và tối, bàn phím; cập nhật `CLAUDE.md`.
+
+**Kết quả và số liệu** (đo 04:19–04:30 trên máy chủ ở máy)
+- [KQ] `node --test tests/*.mjs`: 85/85 đạt (13 tệp; 67 cũ + 14 của `map.test.mjs` + 4 của `dossier.test.mjs`).
+  `node --check` mọi tệp `.js`, `.mjs`: không lỗi. Lệnh grep chống viền màu một bên: không in dòng nào.
+  `node tools/leak-scan.mjs`: "Đã quét 63 tệp, 35 commit, 43424 cụm 9 chữ của đề: sạch."
+- [KQ] Bản đồ trên dữ liệu thật (cổng 5182), đếm hai cách độc lập (luật của `progress.js` và đếm thẳng từ dòng dữ liệu),
+  hai cách ra cùng số: 29 bài = 7 chưa chạy + 0 đang chạy + 15 đã chạy chưa có bài làm + 7 chờ soát + 0 đã soát.
+  17 bài làm trên web thuộc 7 bài; 3 bài có nhật ký từng bước; 22 bài có lượt hợp lệ. Điểm đội 0,707 trên 1 bài
+  Hermes; 1/29 bài có lượt Hermes hợp lệ; 0/29 đã soát; API đã đo 29,92 USD / 300; còn 26 ngày.
+- [KQ] Ba bước của từng vai trên dữ liệu thật: Tuấn 4 bài chờ soát, 2 chưa chạy + 7 chưa có bài làm; Hưng 2 chờ soát,
+  5 chưa có bài làm; Học 48 lượt chưa có log tóm tắt, 1 cờ hạ tầng; Châu 2 mục chờ duyệt, chưa ghim chốt; Phương 0 phiếu.
+- [KQ] Thử ghi trên máy chủ dữ liệu tạm (cổng 5183): Tuấn ghi nhận xét có `@Châu` trong trang hồ sơ bài → "Đã gửi, nhắc
+  Châu", chuông của Châu có 1 mục mới, link mở đúng `#/bai/<bài>?tab=bai-lam&xem=<id>&o=nx`; hai bài chuyển sang "Đã
+  soát", số bài chờ soát của Tuấn 4 → 2, dòng "kỹ sư đã soát" 0 → 2; nhận chạy bài từ hồ sơ → ô bài ghi "Tuấn đang chạy".
+- [KQ] Màn 375 và 1024 px: không tràn ngang; ô bài hiện đủ mã bài (xuống dòng, không cắt). Tương phản chữ trong Bản đồ:
+  nền sáng thấp nhất 4,57:1, nền tối thấp nhất 4,53:1. Bàn phím: Tab tới từng ô bài, Enter mở hồ sơ, tiêu điểm về `h1`.
+- [KQ] Tab "Đề & Chạy bài": sau khi gấp nguyên văn đề, 4 bước chạy bài bắt đầu ở 841 px (trước là 1562 px), nút "Tôi
+  nhận chạy bài này" ở 998 px (trước là 1719 px), đo ở màn 1360 px với bài `frame-extension-method`.
+
+**Vấn đề**
+- [VĐ] Luật trạng thái do Fable đặt trong plan sai với dữ liệu thật: mọi bài có lượt hợp lệ đều tính "chờ kỹ sư soát",
+  nhưng 15/22 bài như vậy không có gì để đọc trên web (14 bài điểm tốt nhất 0, 1 bài 0,014; gói bài làm loại lượt điểm
+  0, lượt chết giữa chừng, harness tập dượt cũ). Bước 1 của kỹ sư dẫn tới trang trống. Sửa: thêm trạng thái thứ năm
+  `nowork` "Đã chạy, chưa có bài làm"; `/api/state` gửi `workTasks`; bước 1 chỉ đếm bài đọc được, bước 3 đếm bài chưa
+  chạy cộng bài chưa có bài làm.
+- [VĐ] Mã bài trong ô bị cắt bằng dấu ba chấm → cho xuống dòng. Tiêu đề chặng và bước bị gắn nút giải thích thuật ngữ →
+  thêm `.pm-t` vào danh sách bỏ qua của `reader.js`. Bước "Đóng gói harness" ghi "Xong" khi chưa có gì để đóng → ghi
+  "Chưa cần". Luật CSS `.pin-empty` không còn ai dùng → xóa.
+- [VĐ] Ghi nhận xét trong trang hồ sơ bài xong, dòng trạng thái đầu trang vẫn ghi "chờ kỹ sư soát" tới khi tải lại →
+  `mountWork` nhận thêm `onRemark`, hồ sơ bài vẽ lại riêng dòng đó.
+- [VĐ] Mở hồ sơ bài bằng bàn phím: trang vẽ lại khi mục lục gói về, tiêu điểm rơi về `body`; đổi từ bài này sang bài
+  khác (Ctrl+K) tiêu điểm cũng không về tiêu đề → `render` giữ tiêu điểm ở `h1` mới, và coi mỗi bài là một trang.
+- [VĐ] Console có một lỗi 404 mỗi lần tải đầu: trình duyệt xin `/favicon.ico`, web không có tệp biểu tượng →
+  `<link rel="icon" href="data:,">`.
+- [VĐ] `.data/state.json` thật không còn là 3027 byte, mã `c5080516…` như mốc ghi trước: nay 3765 byte, mã
+  `c3eab44de5088d01`, giờ sửa 01:31:38. Khác ở dấu "đã xem" của chuông (`bellSeen`) cho Châu, Phương, Tuấn, ghi lúc
+  01:30–01:31 (trước đợt làm này; do ai mở bảng chuông trên bản thật lúc đó thì không xác định được: Fable kiểm sau khi
+  khởi động lại máy chủ, hoặc Châu xem), cộng các ngăn rỗng máy chủ mới thêm khi lưu. Không có nhận xét, chỗ giữ bài
+  hay nhật ký hoạt động nào của đợt thử: `comments`, `claims`, `activity` đều rỗng. Không sửa tệp này.
+
+**Quyết định** (Fable chọn, Châu đổi được)
+- [QĐ] Năm trạng thái thay cho bốn trạng thái trong đề xuất của Châu: thêm "Đã chạy, chưa có bài làm". Lý do ở `[VĐ]`
+  đầu tiên. Ô loại này màu xám trung tính, không tô đỏ: đây là việc cần chạy lại, không phải lỗi.
+- [QĐ] Mỗi ô bài ghi một điểm, có tên nguồn: "Hermes 0,707" (điểm Hermes hợp lệ tốt nhất), hoặc "harness khác 0,934"
+  khi bài chưa có lượt Hermes hợp lệ. Lý do: `fire-test-validation-memo` có điểm 1,000 trên harness cũ và 0,707 trên
+  Hermes; ghi "điểm 1,000 · Hermes" sẽ bị đọc thành Hermes được 1,000.
+- [QĐ] Nguyên văn đề gấp lại ở tab "Đề & Chạy bài" (mở bằng một lần bấm), vẫn mở sẵn trong bảng đọc bài làm, vì ở đó
+  nó là thứ người soát đối chiếu.
+- [QĐ] Của hai agent Opus, Fable giữ: 5 tab của hồ sơ bài là link trong `nav` (mỗi tab một địa chỉ), không phải tablist;
+  hộp thoại xem bài làm vẫn còn ở trang một lượt chạy; bước 2 của Học đếm mọi lượt có điểm hợp lệ chưa có log tóm tắt.
+
+**Chưa làm, chưa kiểm**
+- Chưa push (xem Bàn giao). Chưa thử Firefox, Safari, trình đọc màn hình. Điểm in hai kiểu trên web: `scoreHtml` dùng
+  dấu chấm (0.857), Bản đồ và bảng điểm dùng dấu phẩy (0,857); có từ trước, chưa gộp.
+- Bước 2 của Học ghi 48 lượt chưa có log tóm tắt: đếm cả lượt cũ; chưa hỏi Châu có nên chỉ đếm lượt gần đây.
+- Ô bài không nói vì sao một bài "chưa có bài làm" (điểm 0, lượt chết hay harness cũ): mục lục gói chỉ có tổng theo lý
+  do, không có lý do theo từng bài.
+
+### Bàn giao 2026-12-10 04:31
+- Mã của phần này nằm ở commit ở máy ngay sau dòng này, **chưa push**. `main` đi trước GitHub 5 commit (`204e52c`,
+  `9f279a2`, `c4c47ad`, `ff8e7cb`, và commit của phần này): bản trực tuyến chưa có gì của bốn phần đó.
+- Hai máy chủ xem thử đã khởi động lại lúc 04:17 trên mã mới: bản thật cổng 5182, bản dữ liệu tạm cổng 5183 (bản tạm còn
+  hai nhận xét thử và một chỗ giữ bài thử của Tuấn; dữ liệu tạm, tắt máy chủ là mất).
+- Bước tiếp: Châu xem `http://localhost:5182`. Đồng ý thì nói push; trước khi push chạy `node tools/leak-scan.mjs`.
+- Chi tiết và phần ảnh hưởng dự án mẹ: `hackathon/HANDOFF.md`, "Bàn giao (2026-12-10 04:31)".
+Đính chính 2026-12-10 04:33: hai máy chủ xem thử khởi động lại lúc 04:19 (theo giờ ghi của máy chủ), không phải 04:17
+như dòng bàn giao trên.

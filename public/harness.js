@@ -1,20 +1,22 @@
-// Harness & Tool (#/harness): what the team downloads to run tasks, and who runs what. Three tabs, in the order a
+// Harness & Tool (#/harness): what the team downloads to run tasks, and who runs what. Two tabs, in the order a
 // member needs them:
 //   1 Tải harness        the team's Hermes harness, packed on Châu's machine, with how to use it;
-//   2 Tool và người chạy  the project's tool groups and the tools members post, each with the people who run it;
-//   3 Kết quả đã chạy     the work of the runs worth opening (valid, finished, score above 0), read on the page itself:
-//                         "Xem bài" opens the delivered file (Word, workbook, code) and the final message in a wide
-//                         panel, with the task ("Đề & yêu cầu") and the engineers' remarks beside it, and two buttons
-//                         that start a ticket or a lesson from that run.
+//   2 Tool và người chạy  the project's tool groups and the tools members post, each with the people who run it.
+// This file also holds what the pack index brings for the 29 dev tasks (stage 02 of the nav):
+//   the table "Bài làm đã chạy" (tab of #/luot): the work of the runs worth opening (valid, finished, score above 0);
+//   the work panel: the delivered file (Word, workbook, code) and the final message, with the task ("Đề & yêu cầu")
+//   and the engineers' remarks beside it, and two buttons that start a ticket or a lesson from that run. One code for
+//   both places it shows: inside a task dossier (#/bai/<task>?tab=bai-lam, dossier.js) and in a dialog (a run's page).
 // Sources: GET /api/dist (read-only project data, made by tools/pack_for_team.py of the hackathon project), and the
 // team's own data in S.d.state.tools and S.d.state.toolRunners. Never grader output.
 // Every text from either source goes through h`` (escaped); the final message goes through md(), which escapes too.
 import { S, $, h, raw, api, toast, refresh, render, openDialog, copy, avatar, who, when, ago, scoreHtml, md, actions, changes, PEOPLE, DISC, OWNER_OF,
   taskOf, commentsOf, commentsHtml, sendComment, insertMention, pullCmd } from './core.js';
 import { newTicketDialog } from './runs.js';
+import { workHref, worksHref, taskHref } from './routes.js';
 
 const TEAM = ['chau', 'phuong', 'hoc', 'tuan', 'hung'];
-const ROUTE = { api: 'API Vertex (trả tiền)', plan: 'Gói Antigravity', cu: 'Harness cũ' };
+export const ROUTE = { api: 'API Vertex (trả tiền)', plan: 'Gói Antigravity', cu: 'Harness cũ' };
 const ROUTES = ['api', 'plan', 'cu'];
 const TOOL_ACCEPT = '.zip,.py,.sh,.mjs,.js,.ps1,.md,.txt,.json,.yaml,.yml,.toml,.ipynb';
 const MAX_TOOL = 3 * 1024 * 1024;
@@ -23,6 +25,8 @@ const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
 const dec = (x, d = 1) => (isNum(x) ? x.toFixed(d).replace('.', ',') : '—');
 const size = (n) => (!isNum(n) ? '—' : n >= 1048576 ? `${dec(n / 1048576, 1)} MB` : `${Math.max(1, Math.round(n / 1024)).toLocaleString('vi-VN')} KB`);
 const here = () => (location.hash || '').split('?')[0] === '#/harness';
+// The pages that show something from the pack index: painted again when it arrives.
+const packPage = () => /^#\/(harness|luot|bai)(\/|\?|$)/.test(location.hash || '');
 
 // The packs: null → { loading } → { data } or { error } ("Tải lại" loads again). They are loaded once, and again when
 // the page's data names a newer pack (the bell's light check brings that in): the list on screen stays until the new
@@ -32,9 +36,18 @@ const newestPack = () => { const b = S.d.builds?.[0]; return b ? `${b.id}|${b.ma
 function load() {
   const key = newestPack();
   DI = { data: DI?.data, loading: !DI?.data, busy: true, key };
-  api('/api/dist').then((d) => { DI = { data: d, key }; }, (e) => { DI = DI.data ? { data: DI.data, key } : { error: e.message, key }; }).then(() => { if (here()) render(); });
+  api('/api/dist').then((d) => { DI = { data: d, key }; }, (e) => { DI = DI.data ? { data: DI.data, key } : { error: e.message, key }; }).then(() => { if (packPage()) render(); });
 }
-const packs = () => DI?.data || null;
+export const packs = () => DI?.data || null;
+// For a page that needs the index: starts loading it when needed. { data } once there, { loading } or { error } before.
+export function packState() {
+  if (!DI || (!DI.busy && DI.key !== newestPack())) load();
+  return DI;
+}
+// The work of a run that matches a run with a log (same task, started within 6 minutes), and the other way round.
+const near = (a, b) => Math.abs(Date.parse(String(a).replace(' ', 'T')) - Date.parse(String(b).replace(' ', 'T'))) < 6 * 60e3;
+export const logOfWork = (w) => S.d.runs.find((r) => r.task === w.task && near(r.started, w.date));
+export const workOfLog = (r) => packs()?.works.find((w) => w.task === r.task && near(r.started, w.date));
 // Who runs a tool: what the team set on the web, else the default that came with the pack.
 const runnersOf = (t) => S.d.state.toolRunners?.[t.id] ?? t.runners ?? [];
 const canAssign = (t) => S.as === 'chau' || (!!t.by && t.by === S.as);
@@ -45,37 +58,37 @@ export function harnessFacts() {
   const d = packs();
   if (!d) return [];
   return [[d.harness.length ? when(d.harness[0].made).slice(0, 5) : '—', 'bản harness mới nhất', '#/harness'],
-    [`${d.tools.length + (S.d.state.tools || []).length}`, 'tool', '#/harness?tab=tool'], [`${d.works.length}`, 'lượt có bài làm', '#/harness?tab=ket-qua']];
+    [`${d.tools.length + (S.d.state.tools || []).length}`, 'tool', '#/harness?tab=tool']];
 }
 
 export function viewHarness(query) {
   const q = new URLSearchParams(query || '');
-  const tab = ['tool', 'ket-qua'].includes(q.get('tab')) ? q.get('tab') : 'tai';
-  if (!DI || (!DI.busy && DI.key !== newestPack())) load();
+  // The third tab of old, "Kết quả đã chạy", is now "Bài làm đã chạy" under 29 bài dev: its addresses move there
+  // before this view is reached (routes.js, legacyTarget).
+  const tab = q.get('tab') === 'tool' ? 'tool' : 'tai';
+  packState();
   const d = packs();
   const latest = d?.harness[0];
-  // ?xem=<lượt> opens that run's work and ?t=<tool> goes to that tool, once per arrival at the address (a link from a
-  // mention or the bell): repaints after a save do not open it again.
-  const target = tab === 'ket-qua' ? q.get('xem') : tab === 'tool' ? q.get('t') : '';
+  // ?t=<tool> goes to that tool, once per arrival at the address (a link from a mention or the activity log): repaints
+  // after a save do not move the page again.
+  const target = tab === 'tool' ? q.get('t') : '';
   if (target && d && S.hzHash !== location.hash) {
     S.hzHash = location.hash;
-    setTimeout(() => (tab === 'ket-qua' ? openWork(target, ['de', 'nx'].includes(q.get('o')) ? q.get('o') : '') : goToTool(target)), 0);
+    setTimeout(() => goToTool(target), 0);
   }
   const lead = {
     tai: 'Harness Hermes đội đang dùng, đóng gói từ máy Châu. Tải về, kiểm offline miễn phí, rồi chạy bài trên máy của bạn.',
     tool: 'Các tool của đội và tool từng người tự viết. Mỗi tool ghi rõ ai chạy, để không ai chạy trùng và không việc nào bị bỏ sót.',
-    'ket-qua': 'Bài làm của các lượt Châu chạy ra kết quả dùng được. Bấm Xem để đọc ngay tệp nộp và lời đáp cuối trên web, không cần tải về.',
   }[tab];
   const main = tab === 'tai' ? (latest ? h`<a class="btn primary" href="/api/dist/harness/${latest.id}" download>Tải gói harness (.zip)</a>` : '')
     : tab === 'tool' ? h`<button class="btn primary" data-act="hz-tool-new">Đăng tool</button>` : '';
   const body = !DI || DI.loading ? h`<p class="empty" role="status">Đang tải danh sách gói…</p>`
     : DI.error ? h`<div class="empty stack"><p>Không tải được danh sách gói: ${DI.error}</p><div><button class="btn" data-act="hz-reload">Tải lại</button></div></div>`
-      : tab === 'tai' ? tabDownload(d) : tab === 'tool' ? tabTools(d) : tabWorks(d, q);
+      : tab === 'tai' ? tabDownload(d) : tabTools(d);
   return h`<div class="ph"><div><h1 tabindex="-1">Harness &amp; Tool</h1><p>${lead}</p></div>${main}</div>
   <div class="tabs page-tabs" role="tablist" style="margin-bottom:16px">
     <a role="tab" href="#/harness" aria-selected="${tab === 'tai'}">1 · Tải harness</a>
     <a role="tab" href="#/harness?tab=tool" aria-selected="${tab === 'tool'}">2 · Tool và người chạy${d ? ` · ${d.tools.length + (S.d.state.tools || []).length}` : ''}</a>
-    <a role="tab" href="#/harness?tab=ket-qua" aria-selected="${tab === 'ket-qua'}">3 · Kết quả đã chạy${d ? ` · ${d.works.length}` : ''}</a>
   </div>${body}`;
 }
 
@@ -117,7 +130,7 @@ function tabDownload(d) {
       ${step(2, 'Kiểm offline, miễn phí', h`Chạy <span class="mono">python tools/test_hermes_harness.py</span> và <span class="mono">python tools/test_hermes_toolkit.py</span>. Hai lệnh này không cần khóa và không gọi model.`)}
       ${step(3, 'Sửa kiến thức hay prompt', h`Sửa <span class="mono">skills/*.md</span> hoặc <span class="mono">prompts/task-agent.md</span>, rồi chạy <span class="mono">python tools/build_hermes_team.py</span> để sinh lại skill và prompt của Hermes. Không sửa lõi Hermes.`)}
       ${step(4, 'Chạy một bài (trả tiền, có trần)', h`Trong WSL: <span class="mono">bash tools/run_hermes_vertex.sh &lt;bài&gt; &lt;trần USD&gt;</span>. Mỗi lượt gọi Gemini 4 Neon qua API trả tiền: hỏi Châu trước và luôn đặt trần.`)}
-      ${step(5, 'Gửi kết quả lên web', h`Vào <a href="#/luot">Lượt chạy</a>, mở bài vừa chạy, làm bước 2 đến 4 (đọc log, đóng gói, tải lên). Có bản sửa harness thì báo Châu hoặc Phương: đội giữ một bản harness duy nhất.`)}
+      ${step(5, 'Gửi kết quả lên web', h`Vào <a href="#/luot">29 bài dev</a>, mở hồ sơ bài vừa chạy, làm bước 2 đến 4 (đọc log, đóng gói, tải lên). Có bản sửa harness thì báo Châu hoặc Phương: đội giữ một bản harness duy nhất.`)}
     </ol>
     <section class="card stack"><h2>Luật khi dùng gói</h2>
       <ul class="hz-rules"><li>Gói chỉ dùng trong đội Kaggle. Không gửi ra ngoài đội, không đưa lên kho công khai.</li>
@@ -147,7 +160,7 @@ function tabTools(d) {
       return h`<div class="assign-row ${u === S.as ? 'me' : ''}">${avatar(u, 'lg')}<span><b>${who(u)}</b><span class="small muted"> · ${PEOPLE[u].line}${tasks ? ` · ${tasks} bài dev` : ''}</span></span>
         <span class="hz-chips">${mine.length ? mine.map((t) => h`<span class="chip">${t.name}</span>`) : h`<span class="small muted">chưa chạy tool nào</span>`}</span></div>`; })}</div>
     ${free.length ? h`<p class="small"><b>Chưa giao ai:</b> ${free.map((t) => t.name).join(', ')}.</p>` : ''}
-    <p class="small muted">Người chạy ban đầu lấy theo bảng phân việc của đội. ${S.as === 'chau' ? 'Bấm "Đổi người chạy" ở từng tool để sửa.' : 'Châu đổi được người chạy của mọi tool; bạn đổi được ở tool mình đăng.'} Bài dev của từng người: trang <a href="#/luot">Lượt chạy</a>.</p></section>
+    <p class="small muted">Người chạy ban đầu lấy theo bảng phân việc của đội. ${S.as === 'chau' ? 'Bấm "Đổi người chạy" ở từng tool để sửa.' : 'Châu đổi được người chạy của mọi tool; bạn đổi được ở tool mình đăng.'} Bài dev của từng người: trang <a href="#/luot">29 bài dev</a>.</p></section>
   <h2 class="sec-h">Tool trong gói của đội · ${d.tools.length} nhóm</h2>
   ${d.tools.length ? h`<div class="hz-tools">${all.filter((t) => t.kind === 'doi').map(toolCard)}</div>` : h`<p class="empty">Chưa có nhóm tool nào trên web. Châu chạy <span class="mono">python tools/pack_for_team.py</span> rồi đồng bộ lên web.</p>`}
   <h2 class="sec-h">Tool thành viên đăng · ${own.length}</h2>
@@ -268,11 +281,11 @@ actions['hz-tool-del'] = (el) => {
   };
 };
 
-// ---------- 3 · Kết quả đã chạy ----------
-const worksHref = (route, task) => `#/harness?tab=ket-qua${route ? `&duong=${route}` : ''}${task ? `&bai=${encodeURIComponent(task)}` : ''}`;
-const usdCell = (w) => (isNum(w.usd) ? h`$${dec(w.usd, 2)}${w.usd_is_estimate ? h` <span class="small muted">ước</span>` : ''}` : h`<span class="muted">—</span>`);
+/// ---------- Bài làm đã chạy (a tab of #/luot) ----------
+export const usdCell = (w) => (isNum(w.usd) ? h`$${dec(w.usd, 2)}${w.usd_is_estimate ? h` <span class="small muted">ước</span>` : ''}` : h`<span class="muted">—</span>`);
 const leftOut = (d) => (d.works_left_out || []).reduce((n, x) => n + x.n, 0);
-function tabWorks(d, q) {
+// The works of every task, filtered by route and task. "Xem bài" opens the run's work in its task dossier.
+export function tabWorks(d, q) {
   if (!d.works.length) return h`<p class="empty">Chưa có bài làm nào trên web. Châu chạy <span class="mono">python tools/pack_for_team.py</span> ở dự án hackathon rồi đồng bộ lên web.</p>`;
   const routes = ROUTES.filter((r) => d.works.some((w) => w.route === r));
   const route = routes.includes(q.get('duong')) ? q.get('duong') : '';
@@ -286,12 +299,12 @@ function tabWorks(d, q) {
     <select data-chg="hz-task" data-route="${route}" aria-label="Lọc theo bài"><option value="">Mọi bài · ${tasks.length}</option>${tasks.map((t) => h`<option value="${t}" ${t === task ? 'selected' : ''}>${t}</option>`)}</select></div>
   <section class="card stack"><div class="row" style="justify-content:space-between"><h2>${list.length} lượt có bài làm</h2><span class="small muted">Đóng gói ${when(d.made)}</span></div>
     ${list.length ? h`<div style="overflow-x:auto"><table class="tbl hz-works"><tr><th>Bài</th><th>Lúc chạy</th><th>Đường chạy</th><th>Harness · model</th><th class="num">Phút</th><th class="num">USD</th><th class="num">Điểm</th><th>Bài làm</th></tr>
-      ${list.map((w) => h`<tr><td class="mono">${w.task}</td><td>${when(w.date)}</td><td><span class="chip hz-r-${w.route}">${ROUTE[w.route]}</span></td>
+      ${list.map((w) => h`<tr><td><a class="mono task-link" href="${taskHref(w.task)}">${w.task}</a></td><td>${when(w.date)}</td><td><span class="chip hz-r-${w.route}">${ROUTE[w.route]}</span></td>
         <td class="small"><span class="mono">${w.harness}</span><br><span class="muted">${w.model}</span></td><td class="num">${isNum(w.minutes) ? dec(w.minutes, 1) : '—'}</td><td class="num">${usdCell(w)}</td>
         <td class="num">${scoreHtml(w.score, w.measured)}</td>
-        <td><div class="row" style="flex-wrap:nowrap"><button class="btn sm primary" data-act="hz-work" data-id="${w.id}" aria-label="Xem bài làm của ${w.task} lúc ${when(w.date)}">Xem bài</button><a class="quiet-act" href="/api/dist/works/${w.id}" download aria-label="Tải bài làm của ${w.task} lúc ${when(w.date)}">Tải</a></div></td></tr>`)}</table></div>`
+        <td><div class="row" style="flex-wrap:nowrap"><a class="btn sm" href="${workHref(w.id, w.task)}" aria-label="Xem bài làm của ${w.task} lúc ${when(w.date)}">Xem bài</a><a class="quiet-act" href="/api/dist/works/${w.id}" download aria-label="Tải bài làm của ${w.task} lúc ${when(w.date)}">Tải</a></div></td></tr>`)}</table></div>`
       : h`<p class="empty">Không có lượt nào cho bộ lọc này. <a href="${worksHref('', '')}">Bỏ lọc</a></p>`}
-    <p class="small muted"><b>Chỉ hiện lượt dùng được:</b> lượt hợp lệ, chạy xong, có bài làm thật và điểm trên 0.${out ? h` ${out} lượt khác không đưa lên: ${(d.works_left_out || []).map((x) => `${x.n} ${x.why}`).join('; ')}.` : ''} Điểm của mọi lượt vẫn ở trang <a href="#/bang-diem">Bảng điểm</a>.</p>
+    <p class="small muted"><b>Chỉ hiện lượt dùng được:</b> lượt hợp lệ, chạy xong, có bài làm thật và điểm trên 0.${out ? h` ${out} lượt khác không đưa lên: ${(d.works_left_out || []).map((x) => `${x.n} ${x.why}`).join('; ')}.` : ''} Điểm của mọi lượt vẫn ở trang <a href="#/bang-diem">Bảng điểm &amp; So sánh</a>.</p>
     <p class="small muted">Bài làm gồm lời đáp cuối của agent và các tệp nộp; không có output của bộ chấm. USD của lượt qua API là số proxy của đội đo theo giá niêm yết, chưa đối chiếu hóa đơn Google; chữ "ước" là lượt chạy bằng gói, tính theo cùng giá đó (gói không tính tiền từng lượt); ô trống là lượt chưa đo chi phí.</p></section>`;
 }
 changes['hz-task'] = (el) => { location.hash = worksHref(el.dataset.route || '', el.value); };
@@ -349,9 +362,15 @@ function cached(map, key, path, keep) {
   }
   return map.get(key);
 }
+// One task's brief, asked once per page load (the work panel and the dossier's first tab share it).
+export const briefOf = (task) => cached(BRIEFS, task, `/api/task-brief/${encodeURIComponent(task)}`, 40);
 // The task next to the agent's work: what is asked, what must be delivered, what went in. Text as the agent gets it.
-function briefHtml(b) {
+// `fold` (the dossier's first tab): the full text sits closed under its own line, so the steps to run the task stay near
+// the top; beside a work it stays open, because there it is what the reader checks the work against.
+export function briefHtml(b, { fold = false } = {}) {
   const rows = b.inputs || [];
+  const full = b.instruction ? h`<div class="doc wv-doc">${mdHtml(b.instruction)}</div>` : h`<p class="small muted">Hồ sơ bài này không có phần đề.</p>`;
+  const note = h`<p class="small muted wv-note">Nguyên văn tiếng Anh từ hồ sơ bài của bộ dữ liệu, đúng như agent nhận.</p>`;
   return h`<div class="wv-brief">
     <h3 class="wv-h1">${b.title || b.task}</h3>
     ${b.summary ? h`<p class="small muted">${b.summary}</p>` : ''}
@@ -360,42 +379,61 @@ function briefHtml(b) {
     ${rows.length ? h`<details class="wv-in"><summary>Tài liệu đầu vào · ${rows.length} tệp</summary>
       <div class="wv-tw"><table class="tbl wv-t"><tr><th>Tệp</th><th>Loại</th><th>Dung lượng</th></tr>
       ${rows.map((f) => h`<tr><td class="mono">${f.path}</td><td>${f.format || '—'}</td><td>${size(f.bytes)}</td></tr>`)}</table></div></details>` : ''}
-    <h4 class="wv-h2">Đề bài agent nhận</h4>
-    ${b.instruction ? h`<div class="doc wv-doc">${mdHtml(b.instruction)}</div>` : h`<p class="small muted">Hồ sơ bài này không có phần đề.</p>`}
-    <p class="small muted wv-note">Nguyên văn tiếng Anh từ hồ sơ bài của bộ dữ liệu, đúng như agent nhận.</p></div>`;
+    ${fold && b.instruction ? h`<details class="wv-in"><summary>Đề bài agent nhận · nguyên văn</summary>${full}${note}</details>`
+      : h`<h4 class="wv-h2">Đề bài agent nhận</h4>${full}${note}`}</div>`;
 }
 const WIDE = matchMedia('(min-width: 980px)'); // from here the work and the side panel sit next to each other
-actions['hz-work'] = (el) => openWork(el.dataset.id);
-// side: '' opens on the work; 'de' or 'nx' opens with that side panel in front (a link from a mention uses 'nx').
-async function openWork(id, side = '') {
-  const w = packs()?.works.find((x) => x.id === id);
-  if (!w) return toast('Bài làm này không còn trên web: lượt đã bị thay khi đóng gói lại.', 'bad');
-  const disc = taskOf(w.task)?.disc || '';
-  const t0 = Date.parse(String(w.date).replace(' ', 'T'));
-  const log = S.d.runs.find((r) => r.task === w.task && Math.abs(Date.parse(String(r.started).replace(' ', 'T')) - t0) < 6 * 60e3);
-  $('#dlg').addEventListener('close', () => {
-    S.hzHash = null;
-    if (here() && /&xem=/.test(location.hash)) history.replaceState(null, '', location.hash.replace(/&(xem|o)=[^&]*/g, ''));
-  }, { once: true });
-  const dlg = openDialog(`Bài làm · ${w.task}`, h`<div class="row hz-run wv-meta"><span class="chip hz-r-${w.route}">${ROUTE[w.route]}</span><span class="small">Điểm ${scoreHtml(w.score, w.measured)}</span>
+// The work panel, in two places with one code: the dialog (openWork, from a run's page) and the task dossier's tab
+// "Bài làm & Soát" (dossier.js). workHtml is its body, workActions its buttons, mountWork brings both to life.
+export function workHtml(w) {
+  return h`<div class="row hz-run wv-meta"><span class="chip hz-r-${w.route}">${ROUTE[w.route]}</span><span class="small">Điểm ${scoreHtml(w.score, w.measured)}</span>
       <span class="small muted">${when(w.date)}${isNum(w.minutes) ? ` · ${dec(w.minutes, 1)} phút` : ''}${isNum(w.usd) ? ` · $${dec(w.usd, 2)}${w.usd_is_estimate ? ' (ước)' : ''}` : ''} · <span class="mono">${w.harness}</span> · ${w.model}</span></div>
     <div class="wv-split" data-split>
       <div class="wv-side-tabs" data-tabs role="group" aria-label="Chọn phần để xem"></div>
       <div class="wv-nav" data-nav role="group" aria-label="Chọn tệp của bài làm để xem"></div>
       <div class="wv-pane" data-pane><p class="muted" role="status">Đang mở bài làm…</p></div>
       <div class="wv-side-body" data-side><div data-de><p class="muted" role="status">Đang mở đề…</p></div><div data-nx hidden>${commentsHtml('work', w.id)}</div></div>
-    </div>`,
-  h`${log ? h`<a class="btn" href="#/luot/${log.trace}" data-close><span>Xem từng bước<span class="wv-long"> của lượt này</span></span></a>` : ''}
+    </div>`;
+}
+// steps: false where the reader already is on that run's page.
+export function workActions(w, { steps = true } = {}) {
+  const disc = taskOf(w.task)?.disc || '';
+  const log = steps ? logOfWork(w) : null;
+  return h`${log ? h`<a class="btn" href="#/luot/${log.trace}" data-close><span>Xem từng bước<span class="wv-long"> của lượt này</span></span></a>` : ''}
     <button class="btn" data-act="wv-ticket"><span>Mở phiếu lỗi<span class="wv-long"> từ lượt này</span></span></button>
     <a class="btn" href="#/bai-hoc/moi?disc=${disc}&work=${w.id}&bai=${w.task}" data-close><span>Viết bài học<span class="wv-long"> từ lượt này</span></span></a>
-    <a class="btn primary" href="/api/dist/works/${w.id}" download>Tải bài làm (.zip)</a>`);
-  const pane = dlg.querySelector('[data-pane]'); const nav = dlg.querySelector('[data-nav]');
-  const split = dlg.querySelector('[data-split]'); const tabs = dlg.querySelector('[data-tabs]');
-  const de = dlg.querySelector('[data-de]'); const nx = dlg.querySelector('[data-nx]');
+    <a class="btn primary" href="/api/dist/works/${w.id}" download>Tải bài làm (.zip)</a>`;
+}
+actions['hz-work'] = (el) => openWork(el.dataset.id);
+// side: '' opens on the work; 'de' or 'nx' opens with that side panel in front (a link from a mention uses 'nx').
+export function openWork(id, side = '') {
+  const w = packs()?.works.find((x) => x.id === id);
+  if (!w) return toast('Bài làm này không còn trên web: lượt đã bị thay khi đóng gói lại.', 'bad');
+  $('#dlg').addEventListener('close', () => {
+    S.hzHash = null;
+    if (here() && /&xem=/.test(location.hash)) history.replaceState(null, '', location.hash.replace(/&(xem|o)=[^&]*/g, ''));
+  }, { once: true });
+  const dlg = openDialog(`Bài làm · ${w.task}`, workHtml(w), workActions(w, { steps: !location.hash.startsWith('#/luot/') }));
+  // Saved or closed, the ticket form gives the screen back to the work it came from.
+  mountWork(dlg, w, { side, afterTicket: (st) => openWork(w.id, st.front === 'side' ? st.cur : '') });
+}
+// root: the dialog, or the element in the page that holds workHtml and workActions.
+// at: where to open. side '' (the work), 'de' or 'nx'; cur: the side panel shown next to the work on a wide screen;
+// part: the file read last. onState(st) hears every change, so a page painted again opens where the reader was.
+// afterTicket(st): what to show when the ticket form closes (the dialog opens the work again; the page is still there).
+// onRemark(): a remark was sent. Only the remark box is painted again here; the page around it repaints what the remark
+// changed (the task's state in the dossier head).
+export async function mountWork(root, w, { side = '', cur: cur0 = '', part = '', onState = () => {}, afterTicket = null, onRemark = () => {} } = {}) {
+  const disc = taskOf(w.task)?.disc || '';
+  const pane = root.querySelector('[data-pane]'); const nav = root.querySelector('[data-nav]');
+  const split = root.querySelector('[data-split]'); const tabs = root.querySelector('[data-tabs]');
+  const de = root.querySelector('[data-de]'); const nx = root.querySelector('[data-nx]');
   // Wide: the work stays on the left and the side panel shows "Đề & yêu cầu" or the remarks. Narrow: one of the three
   // at a time. Both side panels stay in the page, so a remark being typed survives a look at the task.
-  let cur = side === 'nx' ? 'nx' : 'de';
+  let cur = ['de', 'nx'].includes(cur0) ? cur0 : side === 'nx' ? 'nx' : 'de';
   let front = side ? 'side' : 'work';
+  let shown = part;
+  const tell = () => onState({ cur, front, part: shown });
   const paintTabs = () => {
     const n = commentsOf('work', w.id).length;
     const on = (k) => (k === 'work' ? front === 'work' : cur === k && (WIDE.matches || front === 'side'));
@@ -409,29 +447,32 @@ async function openWork(id, side = '') {
   };
   paintTabs();
   WIDE.onchange = () => { if (split.isConnected) paintTabs(); };
-  cached(BRIEFS, w.task, `/api/task-brief/${w.task}`, 40).then((b) => { if (de.isConnected) de.innerHTML = h`${briefHtml(b)}`.s; },
+  briefOf(w.task).then((b) => { if (de.isConnected) de.innerHTML = h`${briefHtml(b)}`.s; },
     (e) => { if (de.isConnected) de.innerHTML = h`<p class="empty">Không mở được đề của bài này: ${e.message}</p>`.s; });
   // Set before the work loads, so the side panel and the buttons answer while it does.
   let showPart = () => {};
-  dlg.onclick = async (e) => {
+  // The panel answers its own clicks. In the page they stop here, so the page-wide handlers (a remark sent by
+  // actions['cmt-send']) do not act on them a second time.
+  root.onclick = async (e) => {
     const part = e.target.closest('[data-part]');
-    if (part) { showPart(part.dataset.part); dlg.querySelector(`[data-part="${part.dataset.part}"]`)?.focus(); return; }
+    if (part) { e.stopPropagation(); showPart(part.dataset.part); root.querySelector(`[data-part="${part.dataset.part}"]`)?.focus(); return; }
     const tab = e.target.closest('[data-side-tab]');
     if (tab) {
+      e.stopPropagation();
       const k = tab.dataset.sideTab;
       if (k === 'work') front = 'work'; else { cur = k; front = 'side'; }
-      paintTabs(); dlg.querySelector(`[data-side-tab="${k}"]`)?.focus(); return;
+      paintTabs(); tell(); root.querySelector(`[data-side-tab="${k}"]`)?.focus(); return;
     }
-    const b = e.target.closest('[data-act]'); if (!b) return;
-    if (b.dataset.act === 'cmt-at') { insertMention(b.dataset.target, b.dataset.name, dlg); return; }
-    if (b.dataset.act === 'cmt-send') { try { if (await sendComment(b.dataset.target, dlg)) paintTabs(); } catch (err) { toast(err.message, 'bad'); } return; }
+    const b = e.target.closest('[data-act]'); if (!b || !root.contains(b)) return;
+    if (b.dataset.act === 'cmt-at') { e.stopPropagation(); insertMention(b.dataset.target, b.dataset.name, root); return; }
+    if (b.dataset.act === 'cmt-send') { e.stopPropagation(); try { if (await sendComment(b.dataset.target, root)) { paintTabs(); onRemark(); } } catch (err) { toast(err.message, 'bad'); } return; }
     if (b.dataset.act === 'wv-ticket') {
+      e.stopPropagation();
       const build = S.d.builds?.[0];
       newTicketDialog({ task: w.task, disc, owner: OWNER_OF[disc] || S.as, work: w.id, harness: `${w.harness} · ${w.model}`,
         note: `Lượt ${when(w.date)} · ${ROUTE[w.route]} · ${w.harness} · ${w.model}${isNum(w.score) ? ` · điểm ${w.score.toFixed(3)}` : ''}.${build ? ` Gói harness mới nhất trên web lúc mở phiếu: ${build.commit ? `commit ${build.commit}` : build.id}.` : ''}\nSai hay thiếu ở: ` },
       `Phiếu gắn với bài làm của ${w.task}${disc ? ` (${DISC[disc]})` : ''}. Ghi rõ agent sai hay thiếu chỗ nào so với đề.`);
-      // Saved or closed, the ticket form gives the screen back to the work it came from.
-      $('#dlg').addEventListener('close', () => openWork(w.id, front === 'side' ? cur : ''), { once: true });
+      if (afterTicket) $('#dlg').addEventListener('close', () => afterTicket({ cur, front, part: shown }), { once: true });
     }
   };
   let r;
@@ -448,8 +489,9 @@ async function openWork(id, side = '') {
     const p = parts.find((x) => x.key === key) || first;
     nav.innerHTML = h`${parts.map((x) => h`<button class="wv-tab" data-part="${x.key}" aria-pressed="${x.key === p.key}"><span class="wv-tab-n">${x.label}</span><span class="small">${x.sub}</span></button>`)}`.s;
     pane.innerHTML = p.html().s; pane.scrollTop = 0;
+    shown = p.key; tell();
   };
-  showPart(first.key);
+  showPart(part || first.key);
 }
 // Leaving the page forgets the opened address, so a link to the same run or tool opens it again.
 window.addEventListener('hashchange', () => { if (!here()) S.hzHash = null; });

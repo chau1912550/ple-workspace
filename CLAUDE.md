@@ -47,11 +47,60 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
 - Lượt của đội: dự án mẹ ghi `results/_compare/run-metrics.json` (`python tools/export_run_metrics.py`); bản ở máy đọc
   thẳng tệp đó, bản trực tuyến nhận qua `tools/sync-vercel.mjs` (khóa `metrics` trong gói) và `GET /api/metrics`.
 
+## Bố cục 4 chặng, Bản đồ dự án, Hồ sơ bài (thêm 2026-12-10, ý của Châu; Opus code, Fable kiểm)
+- **Thanh bên 4 chặng theo thứ tự làm việc** (`NAV` trong `ws.js`):
+  - `01 · Tổng quan`: Bàn của tôi (`#/ban`), Bảng việc (`#/kanban`);
+  - `02 · 29 bài dev`: 29 bài dev (`#/luot`), Bảng điểm & So sánh (`#/bang-diem`);
+  - `03 · Cải tiến kiến thức`: Phiếu lỗi, Bài học, Skill, Tài liệu, Đơn & Duyệt;
+  - `04 · Harness & Tool`: Harness & Tool (`#/harness`), Agent thấy gì (`#/agent`).
+- **Bản đồ dự án** mở đầu Bàn của tôi (`public/map.js`, `map.css`), ba khối từ trên xuống:
+  1. *Đội đang ở chặng nào*: 5 chặng tới hạn nộp và ba con số (điểm đội trên Hermes so với mốc công khai, số bài có lượt
+     Hermes hợp lệ, tiền API đã đo / 300 USD);
+  2. *Hôm nay bạn làm gì*: đúng 3 bước theo vai của người đang xem, mỗi bước một nút;
+  3. *29 bài theo ngành*: mỗi bài một ô, bấm mở hồ sơ bài.
+- **Mọi luật và con số nằm ở `public/progress.js`** (không DOM, không import, test chạy thẳng): `taskStages`, `roadmap`,
+  `checklist`, `teamScore`, `progressFacts`, `knowledgeState`. Trang nào cần trạng thái bài thì gọi ở đây, không tự tính.
+- **Năm trạng thái của một bài** (`STAGE_ORDER`), xét theo thứ tự ưu tiên đang chạy > đã soát > còn lại:
+  - `none` Chưa chạy: chưa có lượt hợp lệ;
+  - `running` Đang chạy: có người đang giữ chỗ (`state.claims`);
+  - `nowork` Đã chạy, chưa có bài làm: có lượt hợp lệ nhưng trên web không có gì để đọc (không có bài làm trong gói,
+    không có nhật ký từng bước). Lượt điểm 0 hay chết giữa chừng không vào gói, nên bài loại này cần chạy lại;
+  - `wait` Đã chạy, chờ kỹ sư soát: có bài làm hoặc nhật ký để đọc, chưa kỹ sư nào xem;
+  - `done` Đã soát: kỹ sư đã chấm cờ, điền đối chiếu hay ghi nhận xét ở bài làm.
+
+  `/api/state` gửi kèm `workTasks` (các bài có bài làm trên web, lấy từ mục lục gói) để phân biệt `nowork` với `wait`.
+  Vì sao có `nowork`: ngày 2026-12-10, 22 bài có lượt hợp lệ nhưng chỉ 7 bài có bài làm trên web; đếm cả 22 là "chờ
+  soát" thì bước 1 của kỹ sư dẫn tới trang trống.
+- **Số trong ô bài:** điểm hợp lệ tốt nhất trên Hermes (`bestHermes`, ghi "Hermes 0,707"); bài chưa có lượt Hermes hợp lệ
+  thì ghi điểm tốt nhất trên harness khác ("harness khác 0,934"). Không trộn hai loại điểm trong một nhãn.
+- **Hồ sơ bài** `#/bai/<mã bài>?tab=…` (`public/dossier.js`, `dossier.css`): mọi thứ của một bài trên một trang, 5 tab là
+  link có địa chỉ riêng (`aria-current="page"`, không phải tablist):
+  - `de` Đề & Chạy bài: thông tin bài, đề (nguyên văn đề gấp lại, để 4 bước chạy bài nằm gần đầu trang), bộ chạy bài;
+  - `bai-lam` Bài làm & Soát: các lượt có bài làm, bảng đọc bài nằm ngay trong trang (`mountWork` của `harness.js`);
+  - `nhat-ky` Nhật ký từng bước: lượt có log và mọi lượt có điểm của bài;
+  - `agent` Agent thấy gì: prompt harness dựng cho bài này;
+  - `phieu` Phiếu & Bài học: phiếu và bài học của bài, nút mở phiếu, nút viết bài học.
+
+  Mọi tên bài trên web là link tới đây (`taskLink`, `taskHref` trong `core.js`; địa chỉ dựng ở `public/routes.js`).
+  Ghi nhận xét trong trang thì dòng trạng thái đầu trang đổi ngay (`onRemark` của `mountWork`).
+- **Địa chỉ cũ tự chuyển** (`legacyTarget` trong `routes.js`, `moveOld` trong `ws.js`, dùng `location.replace`):
+  `#/luot?bai=<bài>` → `#/bai/<bài>`; `#/harness?tab=ket-qua` → `#/luot?tab=bai-lam`;
+  `#/harness?tab=ket-qua&xem=<id>&o=nx` → `#/bai/<bài>?tab=bai-lam&xem=<id>&o=nx`; `#/do` và `#/luot?tab=so-sanh` →
+  `#/bang-diem?tab=so-sanh`. Không trang nào còn dựng địa chỉ cũ (test `tests/dossier.test.mjs`).
+- **Tab đã dời:** "Kết quả đã chạy" rời trang Harness & Tool sang `#/luot?tab=bai-lam` ("Bài làm đã chạy"); "So sánh
+  phiên bản" sang `#/bang-diem?tab=so-sanh`. Trang 29 bài dev có ba tab: Các bài, Lượt có log, Bài làm đã chạy.
+- **Tiêu điểm bàn phím:** đổi trang thì tiêu điểm về tiêu đề `h1`; mỗi bài trong hồ sơ bài là một trang riêng (đổi bài
+  cũng về `h1`), và trang vẽ lại khi dữ liệu về thì giữ tiêu điểm ở tiêu đề mới (`render` trong `ws.js`).
+- Test: `tests/map.test.mjs` (luật của `progress.js`, không chạy máy chủ), `tests/dossier.test.mjs`. Plan:
+  `hackathon/docs/web-plans/2026-12-10-ban-do-ho-so-bai.md`.
+
 ## Trang Harness & Tool (`#/harness`, thêm 2026-12-09)
-- Ba tab: **Tải harness** (gói harness Hermes của đội và cách dùng), **Tool và người chạy** (nhóm tool của dự án mẹ và
-  tool thành viên tự đăng, mỗi tool ghi ai chạy), **Kết quả đã chạy** (bài làm của từng lượt: lời đáp cuối và tệp nộp,
-  chia theo đường API Vertex hay gói Antigravity). Mã: `public/harness.js`; test: `tests/harness.test.mjs`.
-- Menu có ba nhóm: Việc của tôi, Chạy bài (trang này đứng đầu), Kiến thức.
+- Hai tab (đổi 2026-12-10): **Tải harness** (gói harness Hermes của đội và cách dùng), **Tool và người chạy** (nhóm tool
+  của dự án mẹ và tool thành viên tự đăng, mỗi tool ghi ai chạy). Tab thứ ba cũ, **Kết quả đã chạy** (bài làm của từng
+  lượt: lời đáp cuối và tệp nộp, chia theo đường API Vertex hay gói Antigravity), nay là tab "Bài làm đã chạy" của trang
+  29 bài dev (`#/luot?tab=bai-lam`) và tab "Bài làm & Soát" của hồ sơ bài. Mã: `public/harness.js`; test:
+  `tests/harness.test.mjs`.
+- Menu có bốn chặng (đổi 2026-12-10, xem mục "Bố cục 4 chặng" ở trên).
 - Dữ liệu gói do dự án mẹ tạo: `python tools/pack_for_team.py` ghi `dist/index.json` và các tệp zip trong
   `dist/harness|tools|works/`. Bản ở máy đọc thẳng `dist/`; bản trực tuyến nhận qua `tools/sync-vercel.mjs` (mục lục nằm
   trong gói `plews:src`, mỗi zip một khóa `plews:dist:<loại>:<id>`, chỉ gửi zip đổi mã băm). Đọc: `GET /api/dist`,
@@ -74,7 +123,8 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
     là mã bài). Màn từ 980px: hai cột; hẹp hơn: ba tab, mỗi lúc một phần;
   - chân bảng có **Mở phiếu lỗi từ lượt này** (phiếu giữ `work` và `harness`, điền sẵn bài, ngành, người giữ ngành, dòng
     ghi lượt và gói harness) và **Viết bài học từ lượt này** (`#/bai-hoc/moi?disc=…&work=…&bai=…`);
-  - link mở thẳng: `#/harness?tab=ket-qua&xem=<id>` (thêm `&o=nx` để mở phần nhận xét, `&o=de` để mở đề).
+  - link mở thẳng (đổi 2026-12-10): `#/bai/<bài>?tab=bai-lam&xem=<id>` (thêm `&o=nx` để mở phần nhận xét, `&o=de` để
+    mở đề). Link cũ `#/harness?tab=ket-qua&xem=<id>` tự chuyển sang.
 - **Tool có phiên bản và chỗ trao đổi** (thêm 2026-12-10): `POST /api/tool-update` (người đăng hay Châu; cần tệp và một
   câu "bản này đổi gì") tăng số bản, giữ người chạy và bình luận; 5 bản gần nhất còn tệp (`TOOL_KEEP`), tải lại bằng
   `GET /api/tool-file/<id>?v=<n>`. Dưới mỗi tool (cả nhóm tool của dự án mẹ) có ô "Hướng dẫn nhanh & trao đổi" (bình
@@ -84,7 +134,7 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   ở Đơn & Duyệt nói "bản vN đã đóng vào gói harness <commit>", hoặc nói chưa và in lệnh cần chạy.
 
 ## Phối hợp đội (thêm 2026-12-10, ý của Châu)
-- **Nhận chạy bài** (`#/luot`, và trong Bộ chạy bài): nút "Tôi nhận chạy bài này" ghi `state.claims`
+- **Nhận chạy bài** (trong Bộ chạy bài, tab "Đề & Chạy bài" của hồ sơ bài): nút "Tôi nhận chạy bài này" ghi `state.claims`
   (`POST /api/claim { task, action?: 'release' }`). Mỗi bài một người giữ trong 4 giờ (`CLAIM_HOURS`), nhận lại là gia
   hạn; người khác bấm thì được báo ai đang giữ (409). Người giữ hay Châu bỏ nhận được. Kỹ sư chỉ nhận bài ngành mình.
 - **Dòng "Tiến độ đội"** đầu trang Lượt chạy, tính lại mỗi lần vẽ: số ngày tới hạn 05/01/2027, số bài có lượt Hermes hợp
@@ -210,7 +260,7 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   - `runs.js`: Lượt chạy và Phiếu lỗi.
     - Tab "Bài của tôi": bảng phân công ở đầu (Châu: Điện; Tuấn: Xây dựng và Kết cấu; Hưng: Cơ khí; Phương, Học xem
       mọi bài), rồi bài xếp theo ngành kèm người phụ trách. Kỹ sư chỉ thấy bài ngành mình; Châu, Phương, Học thấy hết.
-    - **Bộ chạy bài** (`#/luot?bai=<bài>`): thẻ **Bảng công khai** (Neon trên Hermes là harness đội dùng, so với agy;
+    - **Bộ chạy bài** (`#/bai/<bài>`, tab "Đề & Chạy bài"; trước 2026-12-10 là `#/luot?bai=<bài>`): thẻ **Bảng công khai** (Neon trên Hermes là harness đội dùng, so với agy;
       số lấy từ `hackathon/docs/harness-compare-hermes.md`, khoảng 13 USD một bài), rồi 4 bước:
       1. prompt lấy đề (bộ dữ liệu Hugging Face, chỉ `environment/`) thành thư mục 29 bài chia theo ngành, rồi chạy
          bằng Hermes; agent phải báo chi phí và chờ người dùng đồng ý;
@@ -307,7 +357,7 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   - chữ hiển thị tiếng Việt, tên trong code tiếng Anh.
 - **Kiểm sau khi sửa:**
   1. `node --check server.mjs` và `node --check` từng tệp `public/*.js`, `lib/*.mjs`.
-  2. `node --test tests/*.mjs` trong Git Bash (11 tệp, 67 bài kiểm ngày 2026-12-10; Node 22 không nhận tên thư mục
+  2. `node --test tests/*.mjs` trong Git Bash (13 tệp, 85 bài kiểm ngày 2026-12-10; Node 22 không nhận tên thư mục
      `tests/`, phải để shell liệt kê tệp). Kiểm thử chạy máy chủ trên thư mục dữ liệu tạm (`PLE_DATA_DIR`).
      `hosted.test.mjs` chạy bản trực tuyến trên một Upstash giả (giới hạn 1 MB mỗi lệnh) và hai máy chủ cùng ghi.
   3. Mở trang, chạy thử cả vòng (cờ lỗi → phiếu → bài học → gửi thử → Agent thấy gì → gửi duyệt → duyệt → xuất bản →

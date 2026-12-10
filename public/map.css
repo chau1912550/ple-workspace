@@ -1,0 +1,93 @@
+/* Bản đồ dự án (map.js), the opening of "Bàn của tôi". Tokens of base.css only. State is always a word; the tint
+   and the border style only repeat it (dashed: not run yet), so the map reads the same in dark mode and in print. */
+.pmap { container: pmap / inline-size; display: grid; gap: var(--s4); margin-bottom: var(--s4); }
+.pm-block > h2 { margin-bottom: var(--s3); }
+.pmap ol, .pmap ul { list-style: none; margin: 0; padding: 0; }
+.pm-t { font-weight: 700; color: var(--ink); }
+.pm-x { font-size: 13px; color: var(--ink-2); overflow-wrap: anywhere; }
+.pm-state { font-size: 12px; font-weight: 700; color: var(--ink-3); }
+.pm-n {
+  display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px; border-radius: var(--r-xs);
+  border: 1px solid var(--edge-strong); font-size: 12px; font-weight: 750; font-variant-numeric: tabular-nums; color: var(--ink-2);
+}
+/* The current stage or step: the accent tint, and the number in ink. */
+.pmap [aria-current="step"] { border-color: var(--accent); background: var(--accent-soft); }
+.pmap [aria-current="step"] .pm-n { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+
+/* ---------- 1 · Đội đang ở chặng nào: five stages, then the three numbers ---------- */
+.pm-road { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: var(--s2); }
+.pm-stage {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; align-content: start; gap: 4px var(--s2);
+  padding: 10px 12px; border: 1px solid var(--edge); border-radius: var(--r-sm);
+}
+.pm-stage > .pm-t, .pm-stage > .pm-x { grid-column: 1 / -1; }
+.pm-stage .pm-t { font-size: 13.5px; line-height: 1.35; }
+.pm-stage.is-done .pm-state { color: var(--ok); }
+.pm-stage.is-doing .pm-state { color: var(--warn); }
+.pm-facts {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: var(--s2);
+  margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--edge);
+}
+.pm-fact { display: grid; align-content: start; gap: 1px; padding: 6px 10px; border: 1px solid transparent; border-radius: var(--r-sm); color: inherit; text-decoration: none; }
+a.pm-fact:hover { border-color: var(--edge-strong); }
+.pm-fk { font-size: 12.5px; font-weight: 650; color: var(--ink-3); }
+a.pm-fact .pm-fk { color: var(--accent); }
+.pm-fv { font-size: 24px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.pm-fs { font-size: 12.5px; color: var(--ink-3); }
+
+/* ---------- 2 · Hôm nay bạn làm gì: three steps, one button each ---------- */
+.pm-steps { display: grid; gap: var(--s2); }
+.pm-step {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s3);
+  padding: 10px 12px; border: 1px solid var(--edge); border-radius: var(--r-sm);
+}
+.pm-sb { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s2); min-width: 0; }
+.pm-sb > .pm-x { flex-basis: 100%; }
+.pm-step.is-done .pm-state { color: var(--ok); }
+.pm-step.is-done .pm-t, .pm-step.is-idle .pm-t { color: var(--ink-2); }
+
+/* ---------- 3 · Các bài theo ngành: one row per discipline, one cell per task ---------- */
+.pm-disc + .pm-disc { margin-top: var(--s3); }
+.pm-dh { margin: 0 0 6px; font-size: 13px; font-weight: 700; color: var(--ink-2); }
+.pm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: 6px; }
+.pm-grid > li { min-width: 0; display: grid; }
+.pm-cell {
+  display: grid; align-content: start; gap: 1px; min-width: 0; padding: 6px 10px; border: 1px solid var(--edge-strong);
+  border-radius: var(--r-sm); background: var(--surface); color: var(--ink); text-decoration: none;
+  transition: border-color var(--dur-fast) var(--ease);
+}
+.pm-cell:hover { border-color: var(--ink-3); }
+/* A task id is read whole: it wraps at its hyphens rather than being cut. */
+.pm-id { font-family: var(--mono); font-size: 12.5px; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; }
+.pm-cst { font-size: 12.5px; font-weight: 650; }
+.pm-tag { font-size: 12px; color: var(--ink-3); }
+.pm-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--s4); margin-top: var(--s3); font-size: 12.5px; color: var(--ink-2); }
+.pm-key { display: inline-block; padding: 0 8px; border: 1px solid var(--edge-strong); border-radius: var(--r-xs); font-weight: 650; }
+/* The five states. Not run yet is the only dashed one; the others differ by tint and by the word. A task that ran and
+   left no work is plain grey: it is work to do again, not an error. */
+.s-none.pm-cell, .s-none.pm-key { border-style: dashed; background: transparent; }
+.s-none .pm-cst, .s-none.pm-key { color: var(--ink-3); }
+.s-nowork.pm-cell, .s-nowork.pm-key { background: var(--hover); }
+.s-nowork .pm-cst, .s-nowork.pm-key { color: var(--ink-2); }
+.s-running.pm-cell, .s-running.pm-key { background: var(--accent-soft); }
+.s-running .pm-cst, .s-running.pm-key { color: var(--accent); }
+.s-wait.pm-cell, .s-wait.pm-key { background: var(--warn-soft); }
+.s-wait .pm-cst, .s-wait.pm-key { color: var(--warn); }
+.s-done.pm-cell, .s-done.pm-key { background: var(--ok-soft); }
+.s-done .pm-cst, .s-done.pm-key { color: var(--ok); }
+
+/* Wide: the discipline label sits left of its row. Narrow: tighter cards, the step's button under its text. */
+@container pmap (min-width: 760px) {
+  .pm-disc { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: var(--s3); align-items: start; }
+  .pm-dh { margin: 8px 0 0; }
+}
+@container pmap (max-width: 520px) {
+  .pm-block { padding: var(--s3) 14px; }
+  .pm-step { grid-template-columns: auto minmax(0, 1fr); }
+  .pm-step > .btn { grid-column: 2; justify-self: start; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+}
+/* Windows high contrast: tints are dropped, so borders carry the shape and the current item keeps an outline. */
+@media (forced-colors: active) {
+  .pm-cell, .pm-key, .pm-stage, .pm-step, .pm-n { border-color: CanvasText; }
+  .pmap [aria-current="step"] { outline: 2px solid Highlight; outline-offset: -2px; }
+}

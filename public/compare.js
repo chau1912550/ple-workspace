@@ -1,7 +1,7 @@
 // So sánh phiên bản (#3): two milestones side by side over all dev tasks, drops first.
 // A milestone is a harness label from results/*/run-*/summary.json. Knowledge versions are listed but locked until the
 // run machine records which knowledge version a run used (harness change 3, WORKSPACE.md §4).
-import { S, h, render, copy, DISC, actions, changes, when, runInfo } from './core.js';
+import { S, h, render, copy, DISC, actions, changes, when, runInfo, taskHref } from './core.js';
 
 const RULE = { latest: 'Lượt hợp lệ mới nhất', best: 'Lượt cao nhất', mean: 'Trung bình các lượt hợp lệ' };
 const f3 = (x) => (typeof x === 'number' ? x.toFixed(3) : '—');
@@ -74,7 +74,7 @@ export function viewCompare(embedded = false) {
     ${byDisc.map(([d, x]) => h`<div class="card stat"><div class="l">${DISC[d]} · ${x.n} bài</div><div class="n pair">${x.n ? h`${f3(x.L)} → ${f3(x.R)}` : '—'}</div><div class="${x.n && x.R - x.L < -EPS ? 'tag-bad' : x.n && x.R - x.L > EPS ? 'tag-ok' : 'muted'}">${x.n ? sign(x.R - x.L) : 'chưa so được'}</div></div>`)}
   </div>
   <section class="card" style="overflow-x:auto"><table class="tbl"><tr><th>Bài</th><th>Ngành</th><th class="num">${C.left}</th><th class="num">${C.right}</th><th class="num">Chênh lệch</th><th>Log</th></tr>
-    ${rows.map((r) => h`<tr class="${r.d !== null && r.d < -EPS ? 'row-drop' : ''}"><td><a class="mono" href="#/agent?tab=bai&task=${r.t.id}">${r.t.id}</a></td><td>${DISC[r.t.disc]}</td>
+    ${rows.map((r) => h`<tr class="${r.d !== null && r.d < -EPS ? 'row-drop' : ''}"><td><a class="mono task-link" href="${taskHref(r.t.id)}">${r.t.id}</a></td><td>${DISC[r.t.disc]}</td>
       <td class="num">${cell(r.L)}</td><td class="num">${cell(r.R)}</td>
       <td class="num">${r.d === null ? h`<span class="small muted">${r.L || r.R ? 'chỉ có một bên' : ''}</span>` : h`<span class="delta ${r.d > EPS ? 'up' : r.d < -EPS ? 'down' : ''}">${sign(r.d)}</span>`}</td>
       <td>${runInfo(r.t.id) ? h`<a href="#/luot/${runInfo(r.t.id).trace}">mở</a>` : h`<span class="small muted">chưa có</span>`}</td></tr>`)}</table></section>`;

@@ -177,8 +177,9 @@ test('GET /api/metrics on the machine: updated, price, runs with the agreed fiel
     assert.match(js.headers.get('content-type'), /javascript/);
     // The page is wired into the shell: route, nav and command palette.
     const ws = await (await fetch('http://localhost:5402/ws.js')).text();
-    assert.match(ws, /\['bang-diem', 'Bảng điểm'\]/);
-    assert.match(ws, /'bang-diem': \(\) => viewScoreboard\(\)/);
+    // Since the 4-stage nav (2026-12-10) the page also holds "So sánh phiên bản" as a tab, chosen by its query.
+    assert.match(ws, /\['bang-diem', 'Bảng điểm & So sánh'\]/);
+    assert.match(ws, /'bang-diem': \(\) => viewScoreboard\(query\)/);
     assert.match(ws, /href: '#\/bang-diem'/);
     // No other json is served from the root: uploaded files and the state stay behind /api.
     assert.equal((await fetch('http://localhost:5402/config.json')).status, 404);

@@ -125,10 +125,13 @@ test('page order: the work first, reference last; the harness is named plainly',
   const at = (s) => { const i = view.indexOf(s); assert.ok(i > 0, `missing ${s}`); return i; };
   assert.ok(at('>Lượt của đội</h2>') < at('>Bảng công khai</h2>') && at('>Bảng công khai</h2>') < at('>Cách chấm</h2>'));
   const runs = await src('runs.js');
-  const kit = runs.slice(runs.indexOf('function runKit'), runs.indexOf("actions['kit-prompt']"));
+  // The run kit is the first tab of a task dossier: facts, then the task's brief, then the 4 steps, then the public bar.
+  // The task's runs moved to the dossier's tab "Nhật ký từng bước" (kitRuns), after the kit.
+  const kit = runs.slice(runs.indexOf('export function runKit'), runs.indexOf('export function kitRuns'));
   const k = (s) => { const i = kit.indexOf(s); assert.ok(i > 0, `missing ${s}`); return i; };
-  assert.ok(k('kit-facts') < k('kit-steps') && k('kit-steps') < k('Lượt đã có của bài này') && k('Lượt đã có của bài này') < k('${benchCard(t)}'));
-  const list = runs.slice(runs.indexOf("if (tab === 'bai')"), runs.indexOf("if (tab === 'so-sanh')"));
+  assert.ok(k('kit-facts') < k('${brief}') && k('${brief}') < k('kit-steps') && k('kit-steps') < k('${benchCard(t)}'));
+  assert.ok(runs.slice(runs.indexOf('export function kitRuns'), runs.indexOf("actions['kit-prompt']")).includes('Lượt đã có của bài này'));
+  const list = runs.slice(runs.indexOf("if (tab === 'bai')"), runs.indexOf("if (tab === 'bai-lam')"));
   assert.ok(list.indexOf('kit-grid') > 0 && list.indexOf('kit-grid') < list.indexOf('${assignment()}'), 'the task list comes before the assignment card');
   // The team runs Gemini 4 Neon; "hermes-opus" is only the kit's sample folder and is said so where it appears on the page.
   assert.doesNotMatch(runs, /name: 'Hermes \(mẫu hermes-opus\)'/);
