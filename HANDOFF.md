@@ -1506,3 +1506,14 @@ nhanh, fable check kết quả". Làm cả Bước A (Bản đồ dự án) và 
 - Chi tiết và phần ảnh hưởng dự án mẹ: `hackathon/HANDOFF.md`, "Bàn giao (2026-12-10 04:31)".
 Đính chính 2026-12-10 04:33: hai máy chủ xem thử khởi động lại lúc 04:19 (theo giờ ghi của máy chủ), không phải 04:17
 như dòng bàn giao trên.
+
+### Ghi thêm 2026-12-10 11:43 (bảng "Lượt của đội" chỉ còn Hermes API và agy-v3)
+- Châu xem trang Bảng điểm và bảo: chỉ cho người xem thấy harness Hermes qua API với Neon, giữ thêm lượt chạy bằng gói
+  `agy-v3`, bỏ các dòng khác. Hỏi lại "bỏ luôn agy-v3?", Châu chọn "Giữ agy-v3".
+- [QĐ] Châu quyết: bảng liệt kê lượt `hermes*` đi đường API và lượt `agy-v3`. Luật ở `SHOWN` trong `public/scoreboard.js`,
+  lọc ở trang; tệp số liệu và `/api/metrics` không đổi.
+- [KQ] 11:40 · trên dữ liệu thật: 11 lượt có số liệu, hiện 9 (2 Hermes API, 7 agy-v3), không liệt kê 2
+  (`agy-harness` qua API 0,635 và 10,52 USD; `agy` bằng gói, không có điểm). Dòng đầu bảng ghi số lượt không liệt kê.
+  Quỹ API ở Bản đồ vẫn 29,92 USD: tính cả lượt 10,52 USD đó vì là tiền đã tiêu.
+- [KQ] 11:43 · `node --test tests/*.mjs` 85/85; leak-scan "sạch". Commit ở máy ngay sau dòng này, chưa push (`main` đi
+  trước GitHub 6 commit).

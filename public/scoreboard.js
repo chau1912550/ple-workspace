@@ -64,7 +64,11 @@ function metrics() {
   return MT;
 }
 // The hero's numbers (ws.js HERO_FACTS).
-export const scoreboardFacts = () => [['85', 'bài: 29 dev và 56 ẩn', ''], ...(MT?.data ? [[String(MT.data.runs.length), 'lượt của đội có số liệu', '']] : [])];
+// The runs the page shows (Châu, 2026-12-10): the team's main harness, Hermes on the paid API, and the free comparison
+// agy-v3 on the Antigravity plan. Rehearsal runs on other harness names stay in the metrics file and are not listed.
+const SHOWN = (r) => (/hermes/i.test(r.harness || '') && r.route === 'api') || r.harness === 'agy-v3';
+const shownRuns = (runs) => runs.filter(SHOWN);
+export const scoreboardFacts = () => [['85', 'bài: 29 dev và 56 ẩn', ''], ...(MT?.data ? [[String(shownRuns(MT.data.runs).length), 'lượt của đội có số liệu', '']] : [])];
 
 // ---------- the chosen table of the leaderboard ----------
 function tableOf(lb, v) {
@@ -230,9 +234,10 @@ function teamSection() {
   const reload = h`<button class="btn sm" data-act="bd-reload">Tải lại</button>`;
   if (m.loading) return h`<section class="card stack"><p class="muted">Đang tải số liệu lượt chạy…</p></section>`;
   if (m.error) return h`<section class="card stack"><p class="note-bad">Không tải được số liệu lượt chạy: ${m.error}</p><div>${reload}</div>${devLine()}${why}</section>`;
-  const runs = m.data.runs;
+  const runs = shownRuns(m.data.runs);
+  const left = m.data.runs.length - runs.length;
   const hosted = !!S.d.host?.hosted;
-  const top = h`<div class="row bd-top"><p class="small muted">${runs.length ? `${runs.length} lượt, mới nhất ở trên` : 'Chưa có lượt nào'}${m.data.updated ? ` · cập nhật ${when(m.data.updated)}` : ''}</p>${reload}</div>`;
+  const top = h`<div class="row bd-top"><p class="small muted">${runs.length ? `${runs.length} lượt Hermes (API) và agy-v3 (gói), mới nhất ở trên` : 'Chưa có lượt nào'}${left ? ` · không liệt kê ${left} lượt tập dượt trên harness khác` : ''}${m.data.updated ? ` · cập nhật ${when(m.data.updated)}` : ''}</p>${reload}</div>`;
   if (!runs.length) {
     return h`<section class="card stack">${top}<p class="empty">Chưa có số liệu lượt chạy. Dự án mẹ ghi tệp results/_compare/run-metrics.json sau mỗi lượt; ${hosted ? 'khi đã có tệp, Châu chạy node tools/sync-vercel.mjs trên máy để đẩy lên web.' : 'có tệp rồi thì bấm Tải lại.'}</p>${devLine()}${why}</section>`;
   }
