@@ -1,7 +1,9 @@
-// Harness & Tool (#/harness): what the team downloads to run tasks, and who runs what. Two tabs, in the order a
+// Harness & Tool (#/harness): what the team downloads to run tasks, and who runs what. The tabs, in the order a
 // member needs them:
 //   1 Tải harness        the team's Hermes harness, packed on Châu's machine, with how to use it;
-//   2 Tool và người chạy  the project's tool groups and the tools members post, each with the people who run it.
+//   2 Tool của agent     the tools the agent has in that harness, and a page for each (what it does, when, how);
+//   3 Tool và người chạy  the project's tool groups and the tools members post, each with the people who run it;
+//   4 Bảng theo dõi       the run monitor.
 // This file also holds what the pack index brings for the 29 dev tasks (stage 02 of the nav):
 //   the table "Bài làm đã chạy" (tab of #/luot): the work of the runs worth opening (valid, finished, score above 0);
 //   the work panel: the delivered file (Word, workbook, code) and the final message, with the task ("Đề & yêu cầu")
@@ -65,7 +67,7 @@ export function viewHarness(query) {
   const q = new URLSearchParams(query || '');
   // The third tab of old, "Kết quả đã chạy", is now "Bài làm đã chạy" under 29 bài dev: its addresses move there
   // before this view is reached (routes.js, legacyTarget).
-  const tab = ['tool', 'theo-doi'].includes(q.get('tab')) ? q.get('tab') : 'tai';
+  const tab = ['agent', 'tool', 'theo-doi'].includes(q.get('tab')) ? q.get('tab') : 'tai';
   packState();
   const d = packs();
   const latest = d?.harness[0];
@@ -78,19 +80,21 @@ export function viewHarness(query) {
   }
   const lead = {
     tai: 'Harness Hermes đội đang dùng, đóng gói từ máy Châu. Tải về, kiểm offline miễn phí, rồi chạy bài trên máy của bạn.',
+    agent: 'Những tool agent có trong harness của đội khi làm bài: tool đội viết thêm, lệnh đội đặt sẵn trong máy bài, và tool có sẵn của Hermes.',
     tool: 'Các tool của đội và tool từng người tự viết. Mỗi tool ghi rõ ai chạy, để không ai chạy trùng và không việc nào bị bỏ sót.',
     'theo-doi': 'Xem một lượt Hermes đang chạy trên máy bạn: từng lời gọi model, token, trúng cache và tiền đã tiêu so với trần.',
   }[tab];
-  const main = tab === 'tai' ? (latest ? h`<a class="btn primary" href="/api/dist/harness/${latest.id}" download>Tải gói harness (.zip)</a>` : '')
+  const main = tab === 'tai' || tab === 'agent' ? (latest ? h`<a class="btn primary" href="/api/dist/harness/${latest.id}" download>Tải gói harness (.zip)</a>` : '')
     : tab === 'tool' ? h`<button class="btn primary" data-act="hz-tool-new">Đăng tool</button>` : h`<button class="btn primary" data-act="hz-monitor-copy">Chép prompt dựng bảng</button>`;
   const body = tab === 'theo-doi' ? tabMonitor() : !DI || DI.loading ? h`<p class="empty" role="status">Đang tải danh sách gói…</p>`
     : DI.error ? h`<div class="empty stack"><p>Không tải được danh sách gói: ${DI.error}</p><div><button class="btn" data-act="hz-reload">Tải lại</button></div></div>`
-      : tab === 'tai' ? tabDownload(d) : tabTools(d);
+      : tab === 'tai' ? tabDownload(d) : tab === 'agent' ? tabAgent(d, q.get('id') || '') : tabTools(d);
   return h`<div class="ph"><div><h1 tabindex="-1">Harness &amp; Tool</h1><p>${lead}</p></div>${main}</div>
   <div class="tabs page-tabs in-nav" role="tablist" style="margin-bottom:16px">
     <a role="tab" href="#/harness" aria-selected="${tab === 'tai'}">1 · Tải harness</a>
-    <a role="tab" href="#/harness?tab=tool" aria-selected="${tab === 'tool'}">2 · Tool và người chạy${d ? ` · ${d.tools.length + (S.d.state.tools || []).length}` : ''}</a>
-    <a role="tab" href="#/harness?tab=theo-doi" aria-selected="${tab === 'theo-doi'}">3 · Bảng theo dõi lượt chạy</a>
+    <a role="tab" href="#/harness?tab=agent" aria-selected="${tab === 'agent'}">2 · Tool của agent${d?.agent_tools?.length ? ` · ${d.agent_tools.length}` : ''}</a>
+    <a role="tab" href="#/harness?tab=tool" aria-selected="${tab === 'tool'}">3 · Tool và người chạy${d ? ` · ${d.tools.length + (S.d.state.tools || []).length}` : ''}</a>
+    <a role="tab" href="#/harness?tab=theo-doi" aria-selected="${tab === 'theo-doi'}">4 · Bảng theo dõi lượt chạy</a>
   </div>${body}`;
 }
 
@@ -113,7 +117,7 @@ function tabDownload(d) {
     return h`<div class="empty stack"><p><b>Chưa có gói harness trên web.</b></p>
       <p>Châu tạo gói trên máy chạy bài: ở dự án hackathon chạy <span class="mono">python tools/pack_for_team.py</span>, rồi ở ple-workspace chạy <span class="mono">node --env-file=.env.vercel tools/sync-vercel.mjs</span>.</p></div>`;
   }
-  const step = (n, title, text) => h`<li class="kit-step"><span class="kit-no">${n}</span><div class="stack" style="gap:6px"><h3>${title}</h3><p class="small muted">${text}</p></div></li>`;
+  const step = (n, title, text) => h`<li class="kit-step"><span class="kit-no">${n}</span><div class="stack" style="gap:6px"><h3>${title}</h3>${text ? h`<p class="small muted">${text}</p>` : ''}</div></li>`;
   return h`<div class="hz">
     <section class="card stack">
       <div class="row" style="justify-content:space-between;gap:12px"><h2>Bản mới nhất</h2><span class="chip">Đóng gói ${when(v.made)}${v.commit ? ` · commit ${v.commit}` : ''}</span></div>
@@ -123,15 +127,16 @@ function tabDownload(d) {
       <div style="overflow-x:auto"><table class="tbl"><tr><th>Trong gói</th><th class="num">Số tệp</th><th>Để làm gì</th></tr>
         <tr><td class="mono">DOC-TRUOC.md</td><td class="num">1</td><td>Hướng dẫn dùng gói. Đọc tệp này trước tiên.</td></tr>
         ${v.parts.map((p) => h`<tr><td class="mono">${p.name}/</td><td class="num">${p.files ?? '—'}</td><td>${p.what}</td></tr>`)}</table></div>
+      ${d.agent_tools?.length ? h`<p class="small">Trong harness này agent có <b>${d.agent_tools.length} tool</b>, ${d.agent_tools.filter((t) => t.kind !== 'hermes').length} cái do đội viết. <a href="#/harness?tab=agent">Xem từng tool làm gì</a></p>` : ''}
       <div class="row"><button class="btn" data-act="hz-howto">Đọc hướng dẫn trong gói</button>
         <span class="small muted hz-sha">SHA-256 <span class="mono">${v.sha256.slice(0, 16)}…</span> <button class="quiet-act" data-act="hz-copy" data-text="${v.sha256}">Chép mã đầy đủ</button></span></div>
     </section>
     <h2 class="sec-h">Dùng thế nào</h2>
     <ol class="kit-steps">
-      ${step(1, 'Tải gói và giải nén', h`Đặt ở <span class="mono">D:\\Local\\Projects\\Active\\hackathon</span> thì các lệnh trong <span class="mono">tools/</span> chạy được ngay. ${v.hard_paths ?? 'Một số'} lệnh ghi cứng đường dẫn máy Châu: đặt chỗ khác thì đổi các đường dẫn đó (danh sách ở cuối DOC-TRUOC.md).`)}
+      ${step(1, 'Tải gói và giải nén')}
       ${step(2, 'Kiểm offline, miễn phí', h`Chạy <span class="mono">python tools/test_hermes_harness.py</span> và <span class="mono">python tools/test_hermes_toolkit.py</span>. Hai lệnh này không cần khóa và không gọi model.`)}
       ${step(3, 'Sửa kiến thức hay prompt', h`Sửa <span class="mono">skills/*.md</span> hoặc <span class="mono">prompts/task-agent.md</span>, rồi chạy <span class="mono">python tools/build_hermes_team.py</span> để sinh lại skill và prompt của Hermes. Không sửa lõi Hermes.`)}
-      ${step(4, 'Chạy một bài (trả tiền, có trần)', h`Trong WSL: <span class="mono">bash tools/run_hermes_vertex.sh &lt;bài&gt; &lt;trần USD&gt;</span>. Mỗi lượt gọi Gemini 4 Neon qua API trả tiền: hỏi Châu trước và luôn đặt trần. Muốn xem lượt đang chạy: tab <a href="#/harness?tab=theo-doi">Bảng theo dõi lượt chạy</a>.`)}
+      ${step(4, 'Chạy một bài (trả tiền, có trần)')}
       ${step(5, 'Gửi kết quả lên web', h`Vào <a href="#/luot">29 bài dev</a>, mở hồ sơ bài vừa chạy, làm bước 2 đến 4 (đọc log, đóng gói, tải lên). Có bản sửa harness thì báo Châu hoặc Phương: đội giữ một bản harness duy nhất.`)}
     </ol>
     <section class="card stack"><h2>Luật khi dùng gói</h2>
@@ -143,7 +148,57 @@ function tabDownload(d) {
         ${d.harness.slice(1).map((o) => h`<tr><td class="mono small">${o.id}</td><td>${when(o.made)}${o.commit ? ` · ${o.commit}` : ''}</td><td>${knowledgeOf(o) ? `v${knowledgeOf(o)}` : h`<span class="muted">chưa mang</span>`}</td><td class="num">${size(o.bytes)}</td><td><a href="/api/dist/harness/${o.id}" download>Tải về</a></td></tr>`)}</table></div></section>` : ''}
   </div>`;
 }
-// ---------- 3 · Bảng theo dõi lượt chạy: sample pictures, how to read the board, and a prompt for the member's AI ----------
+// ---------- 2 · Tool của agent: what the agent can call in the harness, and a page for each tool ----------
+// The list comes with the pack index (agent_tools: the team's description of each tool, and for the team's own tools
+// what the tool says about itself in its code). A tool's name is a link to its page (#/harness?tab=agent&id=<tool>).
+const AT_KIND = {
+  doi: ['Tool của đội, model gọi trực tiếp', 'Đội viết thêm vào Hermes. Model gọi bằng tên như mọi tool khác.'],
+  lenh: ['Lệnh của đội trong máy bài', 'Script đội chép vào /tmp/team của máy bài. Model chạy bằng terminal hay edit_and_run.'],
+  hermes: ['Tool có sẵn của Hermes', 'Đi kèm Hermes Agent, đội không sửa. Tên và số lượng đúng như model nhận trong lượt chạy 11/12.'],
+};
+const atHref = (id) => `#/harness?tab=agent&id=${encodeURIComponent(id)}`;
+const dayVi = (s) => (/^\d{4}-\d{2}-\d{2}$/.test(s || '') ? `${s.slice(8, 10)}/${s.slice(5, 7)}` : '');
+const atDates = (t) => [t.added ? `thêm ${dayVi(t.added)}` : '', t.changed && t.changed !== t.added ? `sửa ${dayVi(t.changed)}` : ''].filter(Boolean).join(' · ');
+function tabAgent(d, id) {
+  const list = d.agent_tools || [];
+  if (id) return agentToolPage(d, list, id);
+  if (!list.length) {
+    return h`<p class="empty">Gói trên web chưa kèm danh sách tool của agent. Châu chạy <span class="mono">python tools/pack_for_team.py</span> ở dự án hackathon rồi đồng bộ lên web.</p>`;
+  }
+  const v = d.harness[0];
+  return h`<div class="hz agt">
+    ${v ? h`<p class="small muted">Theo gói <span class="mono">${v.id}</span>, đóng ${when(v.made)}. Bấm tên một tool để mở trang của nó: làm gì, dùng khi nào, gọi thế nào, đã đo được gì.</p>` : ''}
+    ${Object.keys(AT_KIND).map((kind) => {
+      const rows = list.filter((t) => t.kind === kind);
+      if (!rows.length) return '';
+      const dated = rows.some((t) => atDates(t));
+      return h`<section class="card stack"><div><h2>${AT_KIND[kind][0]} · ${rows.length}</h2><p class="small muted">${AT_KIND[kind][1]}</p></div>
+        <div style="overflow-x:auto"><table class="tbl at-tbl"><tr><th>Tool</th><th>Làm gì</th><th>Dùng khi</th>${dated ? h`<th>Cập nhật</th>` : ''}</tr>
+          ${rows.map((t) => h`<tr><td><a class="mono at-link" href="${atHref(t.id)}">${t.name}</a>${t.title ? h`<span class="at-t">${t.title}</span>` : ''}</td>
+            <td>${t.what || h`<span class="muted">chưa có mô tả tiếng Việt</span>`}</td><td class="small">${t.when || '—'}</td>${dated ? h`<td class="small at-d">${atDates(t) || '—'}</td>` : ''}</tr>`)}</table></div></section>`; })}
+  </div>`;
+}
+function agentToolPage(d, list, id) {
+  const i = list.findIndex((t) => t.id === id);
+  const back = h`<p class="at-back"><a href="#/harness?tab=agent">← Tất cả tool của agent</a></p>`;
+  if (i < 0) return h`${back}<p class="empty">Tool <span class="mono">${id}</span> không có trong gói hiện tại.</p>`;
+  const t = list[i];
+  const fact = (k, v) => (v ? h`<div><dt>${k}</dt><dd>${v}</dd></div>` : '');
+  const near = (x, label) => (x ? h`<a href="${atHref(x.id)}"><span class="small muted">${label}</span><span class="mono">${x.name}</span></a>` : h`<span></span>`);
+  return h`<div class="hz agt">${back}
+    <section class="card stack">
+      <div class="row" style="justify-content:space-between;gap:12px"><h2 class="mono at-name">${t.name}</h2><span class="chip">${AT_KIND[t.kind][0]}</span></div>
+      ${t.title ? h`<p class="at-title">${t.title}</p>` : ''}
+      ${t.what ? h`<p>${t.what}</p>` : h`<p class="muted">Tool này chưa có mô tả tiếng Việt; phần mô tả gốc trong mã ở cuối trang.</p>`}
+      <dl class="at-facts">${fact('Dùng khi', t.when)}${fact('Trả về', t.gives)}${fact('Giới hạn', t.limits)}${fact('Đã đo, đã kiểm', t.proof)}
+        ${fact('Cập nhật', atDates(t))}${t.source ? h`<div><dt>Trong gói</dt><dd class="mono small">${t.source}</dd></div>` : ''}</dl>
+    </section>
+    ${t.how ? h`<section class="card stack"><h3>Cách gọi</h3><pre class="at-pre">${t.how}</pre></section>` : ''}
+    ${t.doc ? h`<details class="card at-doc"><summary>Lời tool tự mô tả trong mã (tiếng Anh) · ${t.doc.length.toLocaleString('vi-VN')} ký tự</summary><pre class="at-pre">${t.doc}</pre></details>` : ''}
+    <nav class="at-near" aria-label="Tool trước và tool sau">${near(list[i - 1], 'Tool trước')}${near(list[i + 1], 'Tool sau')}</nav>
+  </div>`;
+}
+// ---------- 4 · Bảng theo dõi lượt chạy: sample pictures, how to read the board, and a prompt for the member's AI ----------
 // The monitor (http://localhost:8791) reads the logs of a run on the machine that runs it, so the web cannot show a
 // member's run. What the web gives instead: what the board looks like (public/kit/monitor.png, made from sample words
 // by tools/make_monitor_sample.py of the project) and a prompt that has the member's AI build the same board over the
@@ -273,7 +328,7 @@ actions['hz-howto'] = () => {
   openDialog('DOC-TRUOC.md', h`<div class="doc">${raw(md(v.howto || 'Gói này không kèm hướng dẫn.'))}</div>`, h`<a class="btn primary" href="/api/dist/harness/${v.id}" download>Tải gói harness (.zip)</a>`);
 };
 
-// ---------- 2 · Tool và người chạy ----------
+// ---------- 3 · Tool và người chạy ----------
 function tabTools(d) {
   const all = allTools(d);
   const own = all.filter((t) => t.kind === 'tv');

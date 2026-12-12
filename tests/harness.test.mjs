@@ -31,7 +31,7 @@ const SAMPLE = {
 
 test('distIndex keeps known fields only, drops rows with a bad id, and never lets text stand for a number', () => {
   const d = distIndex(SAMPLE);
-  assert.deepEqual(Object.keys(d).sort(), ['harness', 'made', 'tools', 'works', 'works_left_out']);
+  assert.deepEqual(Object.keys(d).sort(), ['agent_tools', 'harness', 'made', 'tools', 'works', 'works_left_out']);
   assert.equal(d.harness.length, 1, 'only the row with a valid id (at least 3 characters, no slash)');
   assert.equal(d.harness[0].grader, undefined);
   assert.equal(d.harness[0].hash, undefined);
@@ -53,15 +53,48 @@ test('distIndex keeps known fields only, drops rows with a bad id, and never let
   assert.deepEqual(distIndex(d), d, 'running it again on its own answer changes nothing: the sync stores the answer and the web reads it back through here');
   assert.deepEqual(distIndex({ works_left_out: [{ why: 'điểm 0', n: 2 }, null, 'x', { why: 'sai', n: 0 }] }).works_left_out, [{ why: 'điểm 0', n: 2 }]);
   for (const bad of [null, undefined, 'x', [], 7, { harness: 'no', tools: {}, works: 3 }]) {
-    assert.deepEqual(distIndex(bad), { made: null, harness: [], tools: [], works: [], works_left_out: [] });
+    assert.deepEqual(distIndex(bad), { made: null, harness: [], tools: [], works: [], works_left_out: [], agent_tools: [] });
   }
+});
+
+test('distIndex keeps the agent tools of the harness: known kinds, real dates, capped text, no stray field', () => {
+  const d = distIndex({ agent_tools: [
+    { id: 'calculator', name: 'calculator', kind: 'doi', title: 'Máy tính', what: 'Tính số', when: 'Khi cần số', how: 'calculator(values, steps)', gives: 'từng kết quả',
+      limits: 'không chạy code', proof: '732 mục kiểm', added: '2026-12-10', changed: 'hôm qua', source: 'hermes-harness/plugins/calculator/__init__.py', doc: 'd'.repeat(9000),
+      key: 'must not pass' },
+    { id: 'gate_run.py', name: 'gate_run.py', kind: 'la', what: 'Cổng kiểm', added: 20261209 },
+    { id: '../x', name: 'bad id' }, null, 'text'] });
+  assert.equal(d.agent_tools.length, 2, 'rows with a bad id are dropped');
+  const [a, b] = d.agent_tools;
+  assert.deepEqual(Object.keys(a).sort(), ['added', 'changed', 'doc', 'gives', 'how', 'id', 'kind', 'limits', 'name', 'proof', 'source', 'title', 'what', 'when']);
+  assert.equal(a.added, '2026-12-10');
+  assert.equal(a.changed, '', 'a date that is not a date is left out');
+  assert.equal(a.doc.length, 6000, 'the text a tool says about itself is capped');
+  assert.equal(b.kind, 'lenh', 'an unknown kind is shown as a command');
+  assert.equal(b.added, '');
+  assert.equal(b.title, '');
+});
+
+test('the Harness page lists the agent tools and gives each tool a page of its own', async () => {
+  const js = await readFile(join(ROOT, 'public', 'harness.js'), 'utf8');
+  assert.match(js, /href="#\/harness\?tab=agent" aria-selected="\$\{tab === 'agent'\}">2 · Tool của agent/, 'the second tab');
+  assert.match(js, /`#\/harness\?tab=agent&id=\$\{encodeURIComponent\(id\)\}`/, 'a tool has an address');
+  assert.match(js, /tabAgent\(d, q\.get\('id'\) \|\| ''\)/, 'the address opens the page of that tool');
+  const part = js.slice(js.indexOf('function tabAgent'), js.indexOf('// ---------- 4 ·'));
+  assert.ok(part.length > 1500 && !part.includes('raw('), 'every text of a tool goes through h`` (escaped), never in as HTML');
+  for (const k of ['what', 'when', 'gives', 'limits', 'proof', 'how', 'doc', 'source']) assert.ok(part.includes(`t.${k}`), `the page shows ${k}`);
+  assert.match(part, /← Tất cả tool của agent/, 'a way back to the list');
+  assert.match(part, /không có trong gói hiện tại/, 'an address of a tool that is gone says so');
+  assert.match(js, /Xem từng tool làm gì/, 'the download tab points to the list');
+  const routes = await readFile(join(ROOT, 'public', 'routes.js'), 'utf8');
+  assert.match(routes, /harness: \[\['', 'Tải harness'\], \['agent', 'Tool của agent'\], \['tool', 'Tool và người chạy'\], \['theo-doi', 'Bảng theo dõi lượt chạy'\]\]/, 'listed in the sidebar');
 });
 
 test('the file backend reads dist/ of the project and never leaves the dist folders', async () => {
   const project = await mkdtemp(join(tmpdir(), 'ple-ws-dist-'));
   try {
     const be = fileBackend({ project, data: join(project, 'data') });
-    assert.deepEqual(await be.dist(), { made: null, harness: [], tools: [], works: [], works_left_out: [] }, 'no dist/ yet');
+    assert.deepEqual(await be.dist(), { made: null, harness: [], tools: [], works: [], works_left_out: [], agent_tools: [] }, 'no dist/ yet');
     await mkdir(join(project, 'dist', 'works'), { recursive: true });
     await writeFile(join(project, 'dist', 'index.json'), `\uFEFF${JSON.stringify(SAMPLE)}`);
     await writeFile(join(project, 'dist', 'works', 'wc4d000b16305.zip'), Buffer.from('zip bytes'));

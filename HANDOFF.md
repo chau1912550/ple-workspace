@@ -1591,3 +1591,34 @@ như dòng bàn giao trên.
 - Bản sao lịch sử cũ nằm ở máy Châu, ngoài kho này.
 - [VĐ] GitHub vẫn mở được commit cũ nếu có link trực tiếp tới đúng mã commit, cho tới khi GitHub dọn. Muốn gỡ ngay thì
   Châu gửi yêu cầu cho GitHub Support, hoặc xóa kho rồi tạo lại.
+
+### Ghi thêm 2026-12-10 16:14 (Harness & Tool: bỏ hai đoạn hướng dẫn và thẻ "agy bản cũ v1")
+- Châu chọn ba chỗ trên trang và bảo xóa: (1) đoạn đường dẫn `D:\Local\Projects\Active\hackathon` ở bước 1 "Tải gói và
+  giải nén" ("không phải máy ai cũng có địa chỉ này"), (2) đoạn lệnh `run_hermes_vertex.sh` ở bước 4 "Chạy một bài",
+  (3) thẻ "agy bản cũ v1" ở tab Tool và người chạy.
+- `public/harness.js`: bước 1 và bước 4 chỉ còn tiêu đề; `step()` không in đoạn mô tả khi không có chữ.
+- Thẻ tool đến từ `hackathon/dist/index.json`, nên sửa ở nguồn: `hackathon/tools/pack_for_team.py` thêm `HIDDEN =
+  {"tool-agy-v1"}`. Nhóm vẫn nằm trong `GROUPS` để 5 tool v1 không rơi sang nhóm "Khác", nhưng không đóng gói và không
+  vào mục lục. Đã chạy `python tools/pack_for_team.py --only tools`.
+- [KQ] Mục lục còn 7 nhóm tool, `tool-agy-v1.zip` đã bị xóa; gói harness và bài làm không đổi (so trước/sau). Hai nhóm
+  có tool mới từ sau 09/12: "Kết quả và theo dõi" 15 → 16, "Đề, skill, bảng điểm" 8 → 10.
+- [KQ] `node --check` mọi tệp đạt; `node --test tests/*.mjs` 87/87. Trang ở máy: bước 1 và 4 không còn đoạn mô tả, tab
+  Tool không còn thẻ v1, không tràn ngang, console không lỗi. (16:14)
+- Bàn giao: chưa commit, chưa push. Bản trực tuyến cần push `harness.js` và chạy `tools/sync-vercel.mjs` để mục lục tool
+  mới lên kho web.
+
+### Ghi thêm 2026-12-11 23:18 (Harness & Tool: trang con "Tool của agent", gói harness mới)
+- Châu yêu cầu: cập nhật tool hiện tại lên web, liệt kê tool cho mọi người thấy kèm mô tả từng tool làm gì, bấm vào tool
+  thì mở trang của tool, rồi push.
+- Dự án mẹ: `docs/harness-tools.json` (mô tả tiếng Việt của 19 tool: 3 tool đội mà model gọi, 8 lệnh trong máy bài, 8 tool
+  có sẵn của Hermes); `tools/pack_for_team.py` ghi thêm khóa `agent_tools` vào `dist/index.json`. Gói mới:
+  `hermes-harness-doi-ple__20261211-2312__25aa4ae0` (278 tệp, commit WSL `a0ff0f3`), có `calculator` và `build_files.py`
+  mà gói 09/12 chưa có; 7 nhóm tool; 20 lượt có bài làm.
+- Web: `lib/backend.mjs` (`distIndex` thêm `agent_tools`), `public/routes.js` (trang con thứ hai của Harness & Tool),
+  `public/harness.js` (`tabAgent`, `agentToolPage`, dòng dẫn ở tab Tải harness), `public/ws.css` (lớp `at-*`, bọc `agt`),
+  `tests/harness.test.mjs` (2 bài kiểm mới), `CLAUDE.md`.
+- [VĐ] Lần dựng đầu chữ trong bảng ra màu nhấn: lớp bọc `at` trùng lớp `.at` của chữ @nhắc tên. Đổi lớp bọc thành `agt`.
+- [KQ] `node --check` các tệp đạt; `node --test tests/*.mjs` 89/89. Trang ở máy (cổng 5182): bảng 19 tool, bấm
+  `build_files.py` mở trang của nó, tool trước và sau đúng; 1440 px và 375 px không tràn ngang, nền sáng và tối đọc
+  được, console không lỗi; địa chỉ tool không có thì trang ghi "không có trong gói hiện tại".
+- Gộp vào lần push này cả thay đổi 10/12 16:14 ở trên (bỏ hai đoạn hướng dẫn, thẻ agy v1), khi đó chưa commit.

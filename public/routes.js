@@ -18,7 +18,7 @@ export const COMPARE_HREF = '#/bang-diem?tab=so-sanh';
 export const SUBNAV = {
   luot: [['', 'Các bài'], ['luot', 'Lượt có log'], ['bai-lam', 'Bài làm đã chạy']],
   'bang-diem': [['', 'Bảng điểm'], ['so-sanh', 'So sánh phiên bản']],
-  harness: [['', 'Tải harness'], ['tool', 'Tool và người chạy'], ['theo-doi', 'Bảng theo dõi lượt chạy']],
+  harness: [['', 'Tải harness'], ['agent', 'Tool của agent'], ['tool', 'Tool và người chạy'], ['theo-doi', 'Bảng theo dõi lượt chạy']],
   agent: [['', 'Một bài'], ['ma-tran', 'Ma trận 29 bài'], ['danh-muc', 'Danh mục note']],
 };
 export const subHref = (page, key = '') => `#/${page}${key ? `?tab=${key}` : ''}`;

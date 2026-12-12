@@ -109,6 +109,16 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   lượt: lời đáp cuối và tệp nộp, chia theo đường API Vertex hay gói Antigravity), nay là tab "Bài làm đã chạy" của trang
   29 bài dev (`#/luot?tab=bai-lam`) và tab "Bài làm & Soát" của hồ sơ bài. Mã: `public/harness.js`; test:
   `tests/harness.test.mjs`.
+- **Trang con "Tool của agent"** (`#/harness?tab=agent`, thêm 2026-12-11, Châu yêu cầu): trang nay có bốn trang con theo
+  thứ tự Tải harness, Tool của agent, Tool và người chạy, Bảng theo dõi lượt chạy.
+  - Bảng liệt kê tool agent có trong harness, chia ba nhóm: `doi` (tool đội viết, model gọi trực tiếp), `lenh` (lệnh đội
+    đặt trong máy bài), `hermes` (tool có sẵn của Hermes).
+  - Bấm tên một tool mở trang riêng của nó, `#/harness?tab=agent&id=<tool>`: làm gì, dùng khi, trả về, giới hạn, đã đo
+    đã kiểm, cách gọi, và lời tool tự mô tả trong mã (tiếng Anh). Địa chỉ của tool không còn trong gói thì trang nói rõ.
+  - Dữ liệu: khóa `agent_tools` của mục lục gói. Dự án mẹ ghi khóa này trong `tools/pack_for_team.py` từ
+    `docs/harness-tools.json` (mô tả tiếng Việt: sửa ở đó, không sửa trên web) cộng docstring trong mã của tool.
+    `distIndex` chỉ giữ trường đã biết, cắt độ dài, ngày phải đúng dạng `YYYY-MM-DD`.
+  - Lớp bọc của trang là `agt`; lớp `.at` đã dùng cho chữ @nhắc tên (tô màu nhấn), không dùng lại.
 - Menu có bốn chặng (đổi 2026-12-10, xem mục "Bố cục 4 chặng" ở trên).
 - Dữ liệu gói do dự án mẹ tạo: `python tools/pack_for_team.py` ghi `dist/index.json` và các tệp zip trong
   `dist/harness|tools|works/`. Bản ở máy đọc thẳng `dist/`; bản trực tuyến nhận qua `tools/sync-vercel.mjs` (mục lục nằm
