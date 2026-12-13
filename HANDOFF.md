@@ -1636,3 +1636,6 @@ như dòng bàn giao trên.
   lần thả bị từ chối (đúng ý).
 - Gói mẫu dùng để thử đã xóa; sổ hoạt động của bản ở máy (`.data/`) còn hai dòng "gửi gói" và "xóa gói" của lần thử.
 - Bàn giao: chưa commit, chưa push; bản trực tuyến chưa có ô này cho tới khi push `main`.
+- Đính chính 2026-12-13 12:16: dòng "Bàn giao: chưa commit, chưa push" ở trên không còn đúng. Châu bảo "push lên web luôn đi":
+  commit `df2a2a8`, quét lộ mã "sạch", push `main` lúc 12:15. Bản trực tuyến đã phục vụ `packs.js` và `desks.js` mới;
+  `/api/pack-file` không đăng nhập trả 401. Chưa thử thả gói trên bản trực tuyến sau đăng nhập.
