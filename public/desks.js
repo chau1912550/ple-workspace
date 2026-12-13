@@ -7,6 +7,7 @@ import { S, h, raw, api, toast, refresh, render, copy, PEOPLE, DISC, OWNER_OF, S
 import { newTicketDialog, ownerFor } from './runs.js';
 import { projectMap } from './map.js';
 import { COMPARE_HREF } from './routes.js';
+import { packBox } from './packs.js';
 
 const ORDER = { tra_lai: 0, dang_thu: 2, nhap: 3, cho_duyet: 4, da_duyet: 5 };
 const fmt = (n) => Number(n || 0).toLocaleString('vi-VN');
@@ -29,7 +30,8 @@ export function viewDesk() {
       : role === 'infra' ? [machineCard(), myWork(), infraFlags(), recentRuns(), testQueue(), myNotes(), activity()]
         : [myWork(), coverageCard(), engReview(), engTasks(), myNotes(), activity()];
   // The project map opens the desk (map.js): where the team is, what this person does today, where each task stands.
-  return h`${head}${pinBox()}${projectMap()}${kpiStrip(role)}${flowStrip()}<div class="desk">${mentionsCard()}${cols}</div>`;
+  // Right under the pinned notice: the box where a member drops their project pack, and the packs of the team (packs.js).
+  return h`${head}${pinBox()}${packBox()}${projectMap()}${kpiStrip(role)}${flowStrip()}<div class="desk">${mentionsCard()}${cols}</div>`;
 }
 // "Chốt mới nhất của đội": two or three lines Châu pins at the top of every desk (which harness the team runs, what
 // this week is for). Not a chat: one short notice, replaced when the decision changes. `text` in backticks is code.

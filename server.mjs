@@ -387,7 +387,7 @@ function seed() {
 // claims: who is running which task right now (#/bai/<task>); pin: the team's latest decisions, pinned by Châu on the desk;
 // bellSeen: what each person has already seen in the bell.
 const EXTRA = () => ({ tickets: [], verdicts: {}, tests: [], activity: [], harnessTodo: {}, versions: [], engChecks: {}, comments: [], proposals: [], kanban: [], tools: [], toolRunners: {},
-  claims: [], pin: null, bellSeen: {} });
+  claims: [], pin: null, bellSeen: {}, packs: [] });
 // A claim ("Tôi nhận chạy bài này") tells the others to stay off a task for a few hours: it ends by itself, when the
 // person drops it, or when their run of the task is uploaded.
 const CLAIM_HOURS = 4;
@@ -503,6 +503,70 @@ function toolProblems(fileName, ext, data) {
   return out;
 }
 const teamList = (v) => [...new Set((Array.isArray(v) ? v : []).filter((u) => USERS.includes(u)))];
+
+// ---------- Project packs: a member's whole project in one fixed shape, for the team to read and download ----------
+// The member copies a prompt from the desk into the AI that works in their project; the AI lays the project out as
+//   manifest.json  { format: "ple-pack/1", project, owner, made, summary, status, next: [], items: [{ path, kind, what, run }] }
+//   TOM-TAT.md     one page for a person
+//   tools/  skills/  tai-lieu/  ket-qua/
+// and zips it. The zip is searched like a posted tool (key files, grader/ and artifacts/ folders, text that looks like a
+// key), then the manifest is read: a pack that does not have the shape is refused with what to fix, so every pack the
+// team sees opens the same way. The same person sending the same project again makes the next version of that pack.
+const PACK_FORMAT = 'ple-pack/1';
+const PACK_KINDS = ['tool', 'skill', 'tai-lieu', 'ket-qua', 'khac'];
+const PACK_DIRS = ['tools', 'skills', 'tai-lieu', 'ket-qua'];
+const PACK_KEEP = 5;
+const packFold = (s) => String(s || '').normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
+// The files of a pack by their path inside it: the pack sits at the root of the zip, or in the one folder that was zipped.
+function packFiles(data) {
+  const entries = zipEntries(data).filter((e) => !e.name.endsWith('/'));
+  const tops = new Set(entries.map((e) => e.name.split('/')[0]));
+  const root = !entries.some((e) => e.name === 'manifest.json') && tops.size === 1 && entries.every((e) => e.name.includes('/')) ? `${[...tops][0]}/` : '';
+  return { entries, byName: new Map(entries.map((e) => [e.name.slice(root.length), e])) };
+}
+function packRead(fileName, data) {
+  const problems = toolProblems(fileName, 'zip', data);
+  let files;
+  try { files = packFiles(data); } catch { return { problems }; }
+  const { entries, byName } = files;
+  if (!entries.length) return { problems };
+  const mf = byName.get('manifest.json');
+  const doc = byName.get('TOM-TAT.md');
+  if (!mf) problems.push('Gói thiếu manifest.json ở gốc: chạy lại prompt đóng gói để AI tạo tệp này');
+  if (!doc) problems.push('Gói thiếu TOM-TAT.md ở gốc: chạy lại prompt đóng gói để AI viết trang tóm tắt');
+  else if (doc.size < 200) problems.push('TOM-TAT.md quá ngắn (dưới 200 ký tự): bảo AI viết đủ các mục của trang tóm tắt');
+  let m = null;
+  if (mf) {
+    try { m = JSON.parse(zipRead(data, mf).toString('utf8').replace(/^\uFEFF/, '')); } catch { problems.push('manifest.json không đọc được như JSON: bảo AI viết lại tệp này'); }
+    if (m !== null && (typeof m !== 'object' || Array.isArray(m))) { problems.push('manifest.json phải là một đối tượng JSON'); m = null; }
+  }
+  const info = { project: '', owner: '', made: '', summary: '', status: '', next: [], items: [], counts: {}, files: entries.length, rawBytes: entries.reduce((s, e) => s + e.size, 0), warnings: [] };
+  if (!m) return { problems, info };
+  if (m.format !== PACK_FORMAT) problems.push(`manifest.json phải có "format": "${PACK_FORMAT}"`);
+  info.project = str(m.project, 80).trim();
+  info.summary = str(m.summary, 600).trim();
+  if (info.project.length < 3) problems.push('manifest.json thiếu "project": tên dự án, ít nhất 3 ký tự');
+  if (info.summary.length < 20) problems.push('manifest.json thiếu "summary": hai ba câu dự án này làm gì');
+  if (!Array.isArray(m.items)) problems.push('manifest.json thiếu danh sách "items": mỗi tệp trong gói một dòng');
+  Object.assign(info, { owner: str(m.owner, 60).trim(), made: /^\d{4}-\d{2}-\d{2}$/.test(String(m.made)) ? String(m.made) : '', status: str(m.status, 300).trim(),
+    next: (Array.isArray(m.next) ? m.next : []).filter((x) => typeof x === 'string' && x.trim()).slice(0, 8).map((x) => str(x, 200).trim()) });
+  const rows = (Array.isArray(m.items) ? m.items : []).filter((x) => x && typeof x === 'object').slice(0, 300)
+    .map((x) => ({ path: str(x.path, 200).replace(/\\/g, '/').replace(/^\.?\//, ''), kind: PACK_KINDS.includes(x.kind) ? x.kind : 'khac', what: str(x.what, 240).trim(), run: str(x.run, 240).trim() }))
+    .filter((r) => r.path);
+  const missing = rows.filter((r) => !byName.has(r.path)).map((r) => r.path);
+  if (missing.length) problems.push(`manifest.json kể ${missing.length} tệp không có trong gói: ${missing.slice(0, 3).join(', ')}`);
+  const listed = new Set(rows.map((r) => r.path));
+  const content = [...byName.keys()].filter((n) => n !== 'manifest.json' && n !== 'TOM-TAT.md');
+  const stray = content.filter((n) => !PACK_DIRS.includes(n.split('/')[0]));
+  const unlisted = content.filter((n) => !listed.has(n));
+  const bare = rows.filter((r) => !r.what).length;
+  if (stray.length) info.warnings.push(`${stray.length} tệp nằm ngoài tools/, skills/, tai-lieu/, ket-qua/ (ví dụ ${stray[0]})`);
+  if (unlisted.length) info.warnings.push(`${unlisted.length} tệp chưa có dòng trong "items" của manifest.json (ví dụ ${unlisted[0]})`);
+  if (bare) info.warnings.push(`${bare} dòng của "items" chưa ghi tệp đó làm gì ("what")`);
+  info.items = rows.slice(0, 150);
+  for (const r of rows) info.counts[r.kind] = (info.counts[r.kind] || 0) + 1;
+  return { problems, info };
+}
 // A download: the bytes as they are, under a plain ASCII file name.
 function sendDownload(res, buf, name, type = 'application/octet-stream') {
   const safe = String(name).replace(/[^\w.-]/g, '_').replace(/^\.+/, '').slice(0, 160) || 'tep';
@@ -1016,6 +1080,20 @@ export async function handle(req, res) {
         if (!buf) return send(res, 404, { error: 'Không có tool này' });
         return sendDownload(res, buf, old ? old.fileName : t.fileName);
       }
+      // A project pack: the zip as it was sent (?v=<n> an earlier version while its bytes are kept), or its summary page.
+      const pf = path.match(/^\/api\/pack-(file|doc)\/([\w-]{3,40})$/);
+      if (pf) {
+        const p = (state.packs || []).find((x) => x.id === pf[2]);
+        const want = Number(url.searchParams.get('v') || 0);
+        const old = p && want && want !== p.v ? (p.history || []).find((x) => x.v === want) : null;
+        if (p && want && want !== p.v && !old?.file) return send(res, 404, { error: 'Bản này không còn giữ tệp' });
+        const buf = p ? await BE.getFile(old ? old.file : p.file) : null;
+        if (!buf) return send(res, 404, { error: 'Không có gói này' });
+        if (pf[1] === 'file') return sendDownload(res, buf, old ? old.fileName : p.fileName, 'application/zip');
+        let text = '';
+        try { const e = packFiles(buf).byName.get('TOM-TAT.md'); if (e) text = zipRead(buf, e).toString('utf8').slice(0, 40000); } catch { /* a pack that no longer opens has no page to show */ }
+        return send(res, 200, { id: p.id, v: old ? old.v : p.v, text });
+      }
       if (path === '/api/state') {
         const notes = await listNotes(state);
         const all = await scores();
@@ -1343,6 +1421,51 @@ export async function handle(req, res) {
       log(state, b.by, `xóa tool ${t.name}`, '#/harness?tab=tool');
       await save(state);
       for (const k of [t.file || t.id, ...(t.history || []).map((x) => x.file).filter(Boolean)]) await BE.delFile(k).catch(() => {});
+      return send(res, 200, { deleted: true });
+    }
+    // A project pack (the box on the desk): the zip a member's AI made from the pack prompt. Checked, kept, listed for
+    // the whole team. The same person sending the same project again makes the next version; the list keeps what each
+    // version was, and the bytes of the last PACK_KEEP earlier ones.
+    if (path === '/api/pack') {
+      if (!USERS.includes(b.by)) return send(res, 400, { error: 'Chọn người ở ô "Xem như" trước' });
+      const data = Buffer.from(String(b.data || ''), 'base64');
+      if (!data.length) return send(res, 400, { error: 'Chưa chọn tệp' });
+      if (data.length > MAX_UPLOAD) return send(res, 413, { error: 'Gói quá 3 MB: bảo AI bỏ dữ liệu nặng, ảnh và log thô rồi nén lại' });
+      const fileName = String(b.fileName || '').replace(/\\/g, '/').split('/').pop().replace(/[^\p{L}\p{N}._ -]/gu, '_').slice(0, 120);
+      if (!/\.zip$/i.test(fileName)) return send(res, 400, { error: 'Chỉ nhận tệp .zip: bảo AI nén thư mục ple-pack thành zip (bước 5 của prompt)' });
+      const { problems, info } = packRead(fileName, data);
+      if (problems.length) return send(res, 422, { error: problems.slice(0, 3).join(' · '), problems: problems.slice(0, 20) });
+      const now = new Date().toISOString();
+      const key = `p${Date.now().toString(36)}${randomBytes(2).toString('hex')}`;
+      state.packs ||= [];
+      const same = state.packs.find((p) => p.by === b.by && packFold(p.project) === packFold(info.project));
+      await BE.putFile(key, data);
+      const fresh = { ...info, fileName, size: data.length, file: key, at: now };
+      let row; let gone = [];
+      if (same) {
+        const history = [{ v: same.v, fileName: same.fileName, size: same.size, at: same.at, files: same.files, file: same.file }, ...(same.history || [])].slice(0, 20);
+        gone = history.slice(PACK_KEEP).filter((x) => x.file).map((x) => x.file);
+        for (const x of history.slice(PACK_KEEP)) delete x.file;
+        row = Object.assign(same, fresh, { v: same.v + 1, history });
+        state.packs = [row, ...state.packs.filter((p) => p !== row)];
+      } else {
+        row = { id: key, by: b.by, v: 1, history: [], ...fresh };
+        state.packs.unshift(row);
+      }
+      log(state, b.by, row.v > 1 ? `gửi bản ${row.v} của gói dự án ${row.project}` : `gửi gói dự án ${row.project}`, '#/ban');
+      // A save that loses a race runs the step again with a new key: drop the bytes this attempt stored.
+      try { await save(state); } catch (e) { await BE.delFile(key).catch(() => {}); throw e; }
+      for (const k of gone) await BE.delFile(k).catch(() => {});
+      return send(res, 200, { pack: row });
+    }
+    if (path === '/api/pack-delete') {
+      const p = (state.packs || []).find((x) => x.id === String(b.id || ''));
+      if (!p) return send(res, 404, { error: 'Không có gói này' });
+      if (b.by !== 'chau' && p.by !== b.by) return send(res, 403, { error: 'Chỉ người gửi gói hay Châu xóa được' });
+      state.packs = state.packs.filter((x) => x.id !== p.id);
+      log(state, b.by, `xóa gói dự án ${p.project}`, '#/ban');
+      await save(state);
+      for (const k of [p.file, ...(p.history || []).map((x) => x.file).filter(Boolean)]) await BE.delFile(k).catch(() => {});
       return send(res, 200, { deleted: true });
     }
     // "Tôi nhận chạy bài này" on the task list: one live claim per task. Taking it again renews the hours.

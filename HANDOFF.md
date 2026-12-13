@@ -1622,3 +1622,17 @@ như dòng bàn giao trên.
   `build_files.py` mở trang của nó, tool trước và sau đúng; 1440 px và 375 px không tràn ngang, nền sáng và tối đọc
   được, console không lỗi; địa chỉ tool không có thì trang ghi "không có trong gói hiện tại".
 - Gộp vào lần push này cả thay đổi 10/12 16:14 ở trên (bỏ hai đoạn hướng dẫn, thẻ agy v1), khi đó chưa commit.
+
+### Ghi thêm 2026-12-13 12:15 (Bàn của tôi: ô thả gói dự án của thành viên)
+- Châu yêu cầu: một ô thả trên Bàn của tôi; trong ô có prompt để AI của thành viên xếp dự án theo một cấu trúc chung rồi
+  nén zip; thành viên thả zip lên web; Châu tải về và nắm được dự án. Châu chốt: cả đội xem và tải được; cỡ gói theo mức
+  web cho phép (3 MB); prompt phải dặn AI nén thành zip.
+- Mã: `public/packs.js` (mới: `PACK_PROMPT`, ô thả, danh sách gói, hộp xem tóm tắt, xóa), `public/desks.js` (chèn ô dưới
+  bảng tin ghim), `public/ws.css` (lớp `pk-*`), `server.mjs` (`packRead`, `/api/pack`, `/api/pack-delete`,
+  `/api/pack-file`, `/api/pack-doc`, `state.packs`), `tests/packs.test.mjs` (mới, 4 bài), `CLAUDE.md`.
+- [KQ] `node --test tests/*.mjs` 93/93 (trước 89). Trang ở máy (cổng 5182): thả tệp không phải zip và zip rỗng thì ô
+  báo việc cần sửa; thả gói mẫu thì nhận, hiện "1 tool · 1 skill · 1 kết quả"; hộp "Xem tóm tắt" hiện bảng tệp và
+  `TOM-TAT.md`; xóa gói mẫu xong danh sách về rỗng. 1440 px và 375 px không tràn ngang. Console chỉ có dòng 422 của
+  lần thả bị từ chối (đúng ý).
+- Gói mẫu dùng để thử đã xóa; sổ hoạt động của bản ở máy (`.data/`) còn hai dòng "gửi gói" và "xóa gói" của lần thử.
+- Bàn giao: chưa commit, chưa push; bản trực tuyến chưa có ô này cho tới khi push `main`.

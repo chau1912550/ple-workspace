@@ -161,6 +161,21 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   (dự án mẹ ghi khi đóng gói, xem mục "Kéo kiến thức về harness"). Trang Tải harness, thanh trạng thái và bảng phiên bản
   ở Đơn & Duyệt nói "bản vN đã đóng vào gói harness <commit>", hoặc nói chưa và in lệnh cần chạy.
 
+## Gói dự án của thành viên (ô thả trên Bàn của tôi, thêm 2026-12-13, ý của Châu)
+- Mục đích: mỗi thành viên giao dự án của mình cho đội theo **một cấu trúc chung**, để Châu tải về là nắm được ai làm gì.
+- Luồng: thành viên bấm "Chép prompt đóng gói" (`PACK_PROMPT` trong `public/packs.js`), dán vào AI đang mở trong dự án của
+  họ; AI tạo thư mục `ple-pack/` rồi nén thành **một tệp .zip** dưới 3 MB; thành viên thả zip vào ô trên Bàn của tôi.
+- Cấu trúc gói `ple-pack/1`: `manifest.json` (`format`, `project`, `owner`, `made`, `summary`, `status`, `next[]`,
+  `items[]` gồm `path`, `kind`, `what`, `run`), `TOM-TAT.md`, và bốn thư mục `tools/`, `skills/`, `tai-lieu/`, `ket-qua/`.
+  `kind` là một trong `tool`, `skill`, `tai-lieu`, `ket-qua`, `khac`. Gói nằm ở gốc zip hay trong đúng một thư mục đều nhận.
+- Máy chủ (`server.mjs`, `packRead`): quét như tool thành viên đăng (tệp khóa, `grader/`, `artifacts/`, chữ giống khóa), rồi
+  kiểm cấu trúc. Sai thì trả 422 kèm danh sách việc cần sửa (trang hiện nguyên danh sách để dán cho AI); thiếu sót nhẹ
+  (tệp ngoài bốn thư mục, tệp chưa có dòng trong `items`, dòng thiếu `what`) thì vẫn nhận và ghi vào `warnings`.
+- Cùng người gửi lại cùng tên dự án thì thành **bản kế tiếp** của gói đó; giữ tệp của 5 bản trước (`PACK_KEEP`).
+- Ai xem và tải: **cả đội** (Châu chốt 2026-12-13). Xóa: người gửi hoặc Châu. Dữ liệu: `state.packs`; tệp zip qua
+  `BE.putFile`. Đường dẫn: `POST /api/pack`, `POST /api/pack-delete`, `GET /api/pack-file/<id>[?v=n]`, `GET /api/pack-doc/<id>`.
+- Đổi cấu trúc gói thì đổi cùng lúc ba chỗ: `PACK_PROMPT`, `packRead`, `tests/packs.test.mjs`. Prompt không nêu tên bài nào.
+
 ## Phối hợp đội (thêm 2026-12-10, ý của Châu)
 - **Nhận chạy bài** (trong Bộ chạy bài, tab "Đề & Chạy bài" của hồ sơ bài): nút "Tôi nhận chạy bài này" ghi `state.claims`
   (`POST /api/claim { task, action?: 'release' }`). Mỗi bài một người giữ trong 4 giờ (`CLAIM_HOURS`), nhận lại là gia
