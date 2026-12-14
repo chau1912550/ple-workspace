@@ -1679,3 +1679,11 @@ như dòng bàn giao trên.
 - [VĐ] Chưa thử trên iPhone hay iPad thật (chỉ giả lập của trình duyệt); chưa thử bản trực tuyến khi đăng nhập (nút tài
   khoản `#acct` vẫn ở thanh trên).
 - Bàn giao: commit ở máy, **chưa push** (bản trực tuyến chưa có bố cục này).
+
+### Ghi thêm 2026-12-14 01:06 (đã push bản điện thoại)
+- Châu: "Push lên web". Quét lộ mã "sạch" (70 tệp, 47 commit); push `main` `2853f8a..81dd389`.
+- [KQ] Khoảng 20 giây sau, bản trực tuyến phục vụ `base.css` có `tabbar`, `ws.js` có `narrowMode`, trang gốc có
+  `viewport-fit=cover`, `#side`, `#side-tools`, `#tabbar`; `/api/state` không đăng nhập trả 401 như cũ.
+- [VĐ] Màn đăng nhập của bản trực tuyến (chưa có dữ liệu nên chưa vẽ thanh dưới) hiện một dải trống ở đáy. Sửa
+  `public/base.css`: `.tabbar:empty` ẩn và bỏ khoảng trống đáy. [KQ] Test 94/94; bản ở máy, màn 375 px vẫn có 5 mục.
+- Chưa xem bản trực tuyến sau đăng nhập ở cỡ điện thoại (Claude không đăng nhập); chưa thử trên iPhone, iPad thật.
