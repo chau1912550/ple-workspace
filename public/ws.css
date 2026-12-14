@@ -1045,3 +1045,39 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
   input[type="checkbox"], input[type="radio"] { width: 22px; height: 22px; }
   label.row:has(> input[type="checkbox"], > input[type="radio"]) { min-height: 44px; align-items: center; }
 }
+
+/* ---------- "Chỉnh giao diện" (tweaks.js, local web only) ---------- */
+#tweak-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
+/* Edit mode: the part under the pointer has a dashed outline, the picked one a solid one; links do not look clickable. */
+body.tweaking :is(main, .top, .side, .tabbar) { cursor: crosshair; }
+[data-tw-hover] { outline: 1px dashed var(--accent) !important; outline-offset: 2px; }
+[data-tw-picked] { outline: 2px solid var(--accent) !important; outline-offset: 2px; }
+.tw-panel {
+  position: fixed; top: calc(var(--top) + var(--s3)); right: var(--s3); bottom: calc(var(--statusbar) + var(--s3)); z-index: 45;
+  width: min(360px, calc(100vw - 24px)); display: flex; flex-direction: column; overflow: hidden; cursor: auto;
+  border: 1px solid var(--edge-strong); border-radius: var(--r-md); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-lg);
+  font-size: 13.5px;
+}
+.tw-head { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3) var(--s2) var(--s4); border-bottom: 1px solid var(--edge); }
+.tw-head b { font-size: 14.5px; }
+.tw-head .muted { flex: 1; }
+.tw-body { flex: 1; overflow: auto; overscroll-behavior: contain; display: grid; align-content: start; gap: var(--s3); padding: var(--s3) var(--s4); }
+.tw-sec { display: grid; gap: 6px; padding-bottom: var(--s3); border-bottom: 1px solid var(--edge); }
+.tw-sec:last-child { border-bottom: 0; }
+.tw-hint { padding: var(--s3); border-radius: var(--r-sm); background: var(--surface-2); color: var(--ink-2); }
+.tw-pick { overflow-wrap: anywhere; }
+.tw-row { gap: var(--s2); flex-wrap: wrap; }
+.tw-form { display: grid; gap: 6px; }
+.tw-form input:not([type="radio"]), .tw-form textarea { width: 100%; }
+.tw-form label:has(input[type="radio"]) { display: inline-flex; align-items: center; gap: 6px; }
+.tw-tok { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: var(--s2); }
+.tw-tok input[type="color"] { width: 44px; height: 32px; padding: 0; border: 1px solid var(--edge-strong); border-radius: var(--r-xs); background: none; }
+.tw-tok input[type="range"] { width: 140px; }
+.tw-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.tw-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s2); align-items: center; padding: 6px 8px; border-radius: var(--r-xs); background: var(--surface-2); overflow-wrap: anywhere; }
+.tw-foot { display: flex; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); border-top: 1px solid var(--edge); }
+/* The toast stays readable beside the panel, not under it. */
+@media (min-width: 861px) { body.tweaking .toast { right: calc(min(360px, 100vw - 24px) + var(--s5)); } }
+@media (max-width: 860px) {
+  .tw-panel { top: auto; left: 0; right: 0; bottom: 0; width: 100%; max-height: 70dvh; border-radius: 18px 18px 0 0; padding-bottom: env(safe-area-inset-bottom); }
+}

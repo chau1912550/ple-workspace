@@ -577,6 +577,37 @@ function sendDownload(res, buf, name, type = 'application/octet-stream') {
 // The common run format ("ple-run/1", made by the member's agent from any harness's log): fill what the run pages need
 // and cap free text, so a package from Hermes reads like a run_digest.py digest.
 const FLAG_CLASSES = ['ky_su', 'ha_tang', 'cong_cu', 'code_agent', 'nhip', 'ket_thuc'];
+// The "Chỉnh giao diện" list, checked field by field: only known kinds, short strings, a page key, a hex colour and a
+// radius factor in range. Text is only ever set as text in the page (never as HTML), the length caps keep state small.
+const TWEAK_KINDS = ['rename', 'hide', 'note'];
+export function cleanTweaks(t) {
+  if (t == null) return { value: { items: [], tokens: {} } };
+  if (typeof t !== 'object') return { error: 'Dữ liệu chỉnh giao diện không đúng dạng' };
+  const items = Array.isArray(t.items) ? t.items : [];
+  if (items.length > 200) return { error: 'Tối đa 200 chỗ chỉnh: đưa bớt vào mã rồi xóa khỏi danh sách' };
+  const str = (v, n) => String(v ?? '').slice(0, n);
+  const out = [];
+  for (const it of items) {
+    if (!it || !TWEAK_KINDS.includes(it.kind)) return { error: 'Loại chỉnh không biết' };
+    const page = it.page === '*' || /^[a-z-]{1,20}$/.test(String(it.page || '')) ? String(it.page) : null;
+    if (!page) return { error: 'Trang của chỗ chỉnh không đúng' };
+    const row = { id: /^[\w-]{1,40}$/.test(String(it.id || '')) ? String(it.id) : `t${out.length + 1}`, kind: it.kind, page,
+      sel: str(it.sel, 400), text: str(it.text, 200), at: /^\d{4}-\d\d-\d\dT/.test(String(it.at || '')) ? String(it.at).slice(0, 30) : new Date().toISOString() };
+    if (it.kind === 'rename') {
+      row.from = str(it.from, 200).trim(); row.to = str(it.to, 200).trim();
+      if (!row.from || !row.to) return { error: 'Đổi chữ cần chữ cũ và chữ mới' };
+    }
+    if (it.kind === 'hide' && !row.sel) return { error: 'Ẩn cần biết thành phần nào' };
+    if (it.kind === 'note') { row.note = str(it.note, 500).trim(); if (!row.note) return { error: 'Ghi chú đang trống' }; }
+    out.push(row);
+  }
+  const tokens = {};
+  const tk = t.tokens && typeof t.tokens === 'object' ? t.tokens : {};
+  if (tk.accent) { if (!/^#[0-9a-f]{6}$/i.test(String(tk.accent))) return { error: 'Màu nhấn phải dạng #rrggbb' }; tokens.accent = String(tk.accent).toLowerCase(); }
+  if (tk.radius != null && tk.radius !== '') { const r = Number(tk.radius); if (!(r >= 0 && r <= 2)) return { error: 'Bo góc từ 0 tới 2 lần' }; tokens.radius = Math.round(r * 100) / 100; }
+  return { value: { items: out, tokens } };
+}
+
 function normalizeRun(d) {
   const str = (v, n) => String(v ?? '').slice(0, n);
   d.timeline = d.timeline.slice(0, 5000).map((x, k) => ({
@@ -1494,6 +1525,16 @@ export async function handle(req, res) {
       }
       await save(state);
       return send(res, 200, { claims: state.claims });
+    }
+    // "Chỉnh giao diện" (public/tweaks.js, Châu 2026-12-14): on the local web only, a rename, a hidden part, a note for
+    // Claude and two look tokens, kept until Claude moves them into the code. The hosted web takes its look from the code.
+    if (path === '/api/ui-tweaks') {
+      if (HOSTED) return send(res, 403, { error: 'Chế độ chỉnh giao diện chỉ có ở bản chạy trên máy' });
+      const t = cleanTweaks(b.tweaks);
+      if (t.error) return send(res, 400, { error: t.error });
+      state.uiTweaks = t.value;
+      await save(state);
+      return send(res, 200, { uiTweaks: state.uiTweaks });
     }
     // "Chốt mới nhất của đội": at most three short lines Châu pins at the top of every desk. Empty text takes it down.
     if (path === '/api/pin') {

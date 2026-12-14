@@ -301,6 +301,16 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
     - thanh trên một dòng: bước cuối của đường dẫn, nút tìm `#top-search`, chuông;
     - màn cảm ứng (`pointer: coarse`, cuối `ws.css`): ô nhập ≥ 16 px, nút ≥ 44 px;
     - một mốc 860 px cho CSS và JS; bài kiểm ở `tests/dossier.test.mjs`. Thêm tính năng mới thì phải có chỗ ở cả hai bố cục.
+  - **Chỉnh giao diện (chỉ bản ở máy, thêm 2026-12-14, Châu: "đổi tên component, đổi công cụ trực tiếp trên web local"):**
+    - nút bút chì `#tweak-btn` (ẩn trên bản trực tuyến); mã ở `public/tweaks.js`, lớp CSS `tw-*` cuối `ws.css`;
+    - bật thì bấm vào phần nào là chọn phần đó (không mở link): đổi chữ (trang này hay mọi trang; "mọi trang" đổi cả cụm
+      trong nhãn, tiêu đề ngắn ≤ 80 ký tự), ẩn, ghi chú cho Claude, "Phần tử cha"; cả web: màu nhấn, hệ số bo góc;
+    - lưu ở `state.uiTweaks` qua `POST /api/ui-tweaks` (`cleanTweaks` trong `server.mjs` kiểm từng trường; bản trực tuyến
+      trả 403); áp lại sau mỗi lần vẽ bằng `MutationObserver`; chữ mới đặt bằng `nodeValue`, không bao giờ là HTML;
+    - đây là **lớp tạm**: nút "Chép yêu cầu cho Claude" chép prompt để Claude đưa thay đổi vào mã (NAV, view, token), rồi
+      xóa danh sách. Khi Châu dán prompt đó: làm theo, chạy test, kiểm 1440 và 375 px, gửi danh sách rỗng, ghi HANDOFF;
+    - thử có ghi dữ liệu: cấu hình `ple-workspace-try` trong `.claude/launch.json` của folder này (cổng 5184, bản sao tạm
+      của `.data/`). Bài kiểm: `tests/tweaks.test.mjs`.
   - Mỗi trang một màu khu vực (`AREA` trong `ws.js`).
   - Đầu trang do `decorateHead()` gắn sau khi view vẽ xong (`.ph.hero` hay `.ph.compact`), nên các view không phải sửa.
   - Nền sáng/tối đổi qua `<meta name="color-scheme">`, lưu ở `localStorage['ws.theme']`.
@@ -408,7 +418,7 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   - chữ hiển thị tiếng Việt, tên trong code tiếng Anh.
 - **Kiểm sau khi sửa:**
   1. `node --check server.mjs` và `node --check` từng tệp `public/*.js`, `lib/*.mjs`.
-  2. `node --test tests/*.mjs` trong Git Bash (14 tệp, 94 bài kiểm ngày 2026-12-14; Node 22 không nhận tên thư mục
+  2. `node --test tests/*.mjs` trong Git Bash (15 tệp, 96 bài kiểm ngày 2026-12-14; Node 22 không nhận tên thư mục
      `tests/`, phải để shell liệt kê tệp). Kiểm thử chạy máy chủ trên thư mục dữ liệu tạm (`PLE_DATA_DIR`).
      `hosted.test.mjs` chạy bản trực tuyến trên một Upstash giả (giới hạn 1 MB mỗi lệnh) và hai máy chủ cùng ghi.
   3. Mở trang, chạy thử cả vòng (cờ lỗi → phiếu → bài học → gửi thử → Agent thấy gì → gửi duyệt → duyệt → xuất bản →

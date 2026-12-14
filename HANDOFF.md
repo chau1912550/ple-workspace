@@ -1687,3 +1687,22 @@ như dòng bàn giao trên.
 - [VĐ] Màn đăng nhập của bản trực tuyến (chưa có dữ liệu nên chưa vẽ thanh dưới) hiện một dải trống ở đáy. Sửa
   `public/base.css`: `.tabbar:empty` ẩn và bỏ khoảng trống đáy. [KQ] Test 94/94; bản ở máy, màn 375 px vẫn có 5 mục.
 - Chưa xem bản trực tuyến sau đăng nhập ở cỡ điện thoại (Claude không đăng nhập); chưa thử trên iPhone, iPad thật.
+
+### Ghi thêm 2026-12-14 01:15 (Chỉnh giao diện trên bản ở máy)
+- Châu hỏi: "ở bản local muốn có một monitor điều khiển UI UX, thay đổi công cụ hay đổi tên component trực tiếp trên web".
+- [QĐ] Làm "Chỉnh giao diện" chỉ cho bản ở máy, là **lớp tạm**: Châu đổi và thấy ngay, danh sách lưu trong state; nút "Chép
+  yêu cầu cho Claude" để Claude đưa vào mã thật (bản trực tuyến lấy giao diện từ mã, không có lớp này). Lý do: chữ nằm rải
+  trong mã (NAV, các view), sửa thẳng mã từ trình duyệt là không an toàn; lớp tạm cho Châu tự làm, mã vẫn một nguồn.
+- Mã: `public/tweaks.js` (mới), `public/index.html` (`#tweak-btn`), `public/ws.js` (gọi `startTweaks` sau mỗi lần vẽ;
+  bút chì vào tấm "Thêm" trên điện thoại), `public/ws.css` (`tw-*`), `server.mjs` (`cleanTweaks`, `/api/ui-tweaks`,
+  403 trên bản trực tuyến), `tests/tweaks.test.mjs` (mới), `.claude/launch.json` (`ple-workspace-try` cổng 5184),
+  `CLAUDE.md`.
+- [KQ] `node --test tests/*.mjs` 96/96. Thử trên máy chủ dữ liệu tạm (cổng 5184): bấm bút chì, bấm "Bảng việc" thì chọn
+  chứ không mở trang; đổi thành "Việc của đội" cho mọi trang: menu, đường dẫn, tiêu đề "Việc của đội (Kanban)" đổi theo,
+  còn sau khi tải lại; ẩn dải số liệu ở Bàn của tôi (selector `section.kpi-strip`), còn ẩn sau khi tải lại, hoàn tác thì
+  hiện lại; màu nhấn #d0452b áp cả web; "Chép yêu cầu cho Claude" ra prompt đủ 3 việc; Esc thoát; màn 375 px: bút chì trong
+  tấm "Thêm", bảng chỉnh thành tấm dưới, không tràn. Máy chủ 5182 bật lại (danh sách tệp tĩnh lập lúc khởi động):
+  `/tweaks.js` 200, console không lỗi, `.data/` thật không có chỗ chỉnh nào.
+- [VĐ] Đổi chữ khớp theo chữ: chữ ghép trong câu dài (> 80 ký tự) không đổi; chữ trong `aria-label` hay `title` không đổi.
+  Đủ cho nhãn và tiêu đề; muốn đổi tận gốc thì dùng "Chép yêu cầu cho Claude".
+- Bàn giao: commit ở máy, chưa push (tính năng chỉ ở bản ở máy).

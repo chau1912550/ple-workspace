@@ -22,6 +22,17 @@
         "PORT": "5183"
       },
       "port": 5183
+    },
+    {
+      "name": "ple-workspace-try",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "D:/Local/Projects/Active/ple-workspace/tools/try-server.mjs"
+      ],
+      "env": {
+        "PORT": "5184"
+      },
+      "port": 5184
     }
   ]
 }

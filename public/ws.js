@@ -14,6 +14,7 @@ import { viewHarness, harnessFacts } from "./harness.js";
 import { enhancePage, openHelp, helpEntries } from "./reader.js";
 import { paintBell, startBell } from "./bell.js";
 import { viewDossier, workTarget } from "./dossier.js";
+import { startTweaks } from "./tweaks.js";
 import { legacyTarget, taskHref, workHref, worksHref, COMPARE_HREF, SUBNAV, subHref, subOf } from "./routes.js";
 
 // ---------- zip, read in the browser without a library ----------
@@ -762,6 +763,7 @@ function render() {
     $('#main').innerHTML = view().s;
     decorateHead();
     enhancePage(); // reader support, the same on every page: term hints and "Trên trang này"
+    startTweaks(); // "Chỉnh giao diện" on the local web: the pencil, and Châu's renames, hidden parts and tokens (tweaks.js)
     S.route = route;
     const drop = $('#drop');
     if (drop) {
@@ -976,7 +978,7 @@ window.addEventListener('beforeunload', () => { flushLater(); });
 // popover sheet ("Thêm" in the tab bar opens it), the top bar's tools move into that sheet, and the top bar keeps the
 // page title, the search and the bell. Nothing is dropped, only moved; going wide puts every tool back in its place.
 const NARROW = window.matchMedia('(max-width: 860px)');
-const TOP_TOOLS = ['.top .pill-status', '#help-btn', '#view-btn', '#theme-btn', '.top label.as, #side-tools label.as'];
+const TOP_TOOLS = ['.top .pill-status', '#tweak-btn', '#help-btn', '#view-btn', '#theme-btn', '.top label.as, #side-tools label.as'];
 function narrowMode(on) {
   const side = $('#side'); const tools = $('#side-tools'); const top = $('.top');
   if (!side || !tools || !top) return;
@@ -989,7 +991,7 @@ function narrowMode(on) {
     // Back in the top bar in their old order: status, bell, help, display, theme, "Xem như", account.
     const bell = $('#bell-btn'); const acct = $('#acct');
     const status = tools.querySelector('.pill-status'); if (status) top.insertBefore(status, bell);
-    for (const sel of ['#help-btn', '#view-btn', '#theme-btn', 'label.as']) { const el = tools.querySelector(sel); if (el) top.insertBefore(el, acct); }
+    for (const sel of ['#tweak-btn', '#help-btn', '#view-btn', '#theme-btn', 'label.as']) { const el = tools.querySelector(sel); if (el) top.insertBefore(el, acct); }
   }
 }
 narrowMode(NARROW.matches);
