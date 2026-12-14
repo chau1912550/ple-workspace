@@ -75,6 +75,30 @@ nội dung, ba màu trạng thái (`--ok`, `--warn`, `--bad`) chỉ dùng cho tr
 - **Dưới 860px:**
   - Thanh bên thành thanh dính trên cùng: thương hiệu, nút tìm, và một dải điều hướng cuộn ngang.
   - Thanh trên và thanh trạng thái thôi dính.
+  - Đính chính 2026-12-14: hai dòng trên là bố cục cũ, đã thay bằng mục "Điện thoại và máy tính bảng dọc" ngay dưới.
+
+## Điện thoại và máy tính bảng dọc (≤ 860 px, thêm 2026-12-14; skill `giao-dien-dien-thoai`)
+Cùng một mã, bố cục riêng (adaptive). **Không bỏ tính năng nào**: thứ không có chỗ trên màn nhỏ được dời vào tấm "Thêm".
+
+| Phần | Máy tính (> 860 px) | Điện thoại, iPad dọc (≤ 860 px) |
+|---|---|---|
+| Điều hướng | Thanh bên 4 chặng, 11 trang, trang con | **Thanh dưới** cố định: 4 chặng (Tổng quan, 29 bài, Kiến thức, Harness) và "Thêm" |
+| Mọi trang | Thanh bên | Tấm "Thêm" (thanh bên mở thành popover từ dưới lên), có nhóm, số đếm, huy hiệu |
+| Trang con | Dưới trang trong thanh bên | Dải tab `in-nav` trong trang (tấm "Thêm" không lặp lại) |
+| Tìm (Ctrl+K) | Nút trong thanh bên | Nút kính lúp trên thanh trên, và ô tìm trong tấm "Thêm" |
+| Local, ?, Aa, sáng/tối, Xem như | Thanh trên | Trong tấm "Thêm" (`narrowMode` trong `ws.js` dời vào và trả về) |
+| Thanh trên | Đường dẫn đủ, các công cụ | Một dòng: bước cuối của đường dẫn, nút tìm, chuông; dính, chừa tai thỏ |
+| Mục lục trang, thông báo | Góc dưới phải | Nằm trên thanh dưới, không đè |
+
+- Thanh dưới: cao 60 px cộng `env(safe-area-inset-bottom)`, mỗi mục ≥ 48 px, tối đa 112 px rộng và căn giữa trên iPad.
+  Chặng đang ở: chữ đậm màu mực và viên nền màu khu vực (hai dấu hiệu), `aria-current="true"`. Huy hiệu của chặng là tổng
+  huy hiệu các trang trong chặng.
+- Khi một ô nhập đang được gõ (`body.typing`), thanh dưới và nút mục lục ẩn để bàn phím không che chữ.
+- Một mốc duy nhất 860 px, dùng chung cho CSS và `matchMedia` trong `ws.js`.
+- **Màn cảm ứng** (`@media (pointer: coarse)`, cuối `ws.css`): ô nhập, ô chọn, ô soạn ≥ 16 px (dưới mức này iPhone tự phóng
+  to); nút, nút biểu tượng, mục gấp ≥ 44 px; link đứng riêng (tên bài, "Mở…", tiêu đề thẻ) có vùng chạm cao hơn; ô đánh
+  dấu 22 px trong nhãn cao 44 px. Chuột vẫn giữ mật độ cũ.
+- Bàn của tôi: Bản đồ dự án đứng trước ô "Gửi dự án của bạn cho đội" (việc trước, tham khảo sau).
 
 ## Thành phần
 - **Một nút chính mỗi màn** (`.btn.primary`). Nút bị khóa ghi lý do.
@@ -101,6 +125,8 @@ nội dung, ba màu trạng thái (`--ok`, `--warn`, `--bad`) chỉ dùng cho tr
   - chữ trên pastel, thấp nhất: 9,8 / 6,0;
   - chữ nút chính: 6,3 / 8,2.
 - **Màn 375px:** `scrollWidth = 375` trên 11 đường dẫn.
+- **Đo lại 2026-12-14, màn 375 px cảm ứng, 20 trang và tab:** 0 trang tràn ngang; 0 chỗ bấm dưới 24 px (trước khi sửa:
+  107); 0 ô nhập dưới 16 px (trước: 1–8 ô mỗi trang); console không lỗi. Đã xem thêm 393×852, 820×1180, 1024 và nền sáng.
 
 ## Chống "AI slop" và màu có nghĩa (cập nhật 2026-12-07 15:04)
 Châu thấy giao diện trông "do AI làm", nhất là các thanh viền màu ở mép trên và mép trái. Luật đầy đủ nằm ở mục "Chống

@@ -1639,3 +1639,43 @@ như dòng bàn giao trên.
 - Đính chính 2026-12-13 12:16: dòng "Bàn giao: chưa commit, chưa push" ở trên không còn đúng. Châu bảo "push lên web luôn đi":
   commit `df2a2a8`, quét lộ mã "sạch", push `main` lúc 12:15. Bản trực tuyến đã phục vụ `packs.js` và `desks.js` mới;
   `/api/pack-file` không đăng nhập trả 401. Chưa thử thả gói trên bản trực tuyến sau đăng nhập.
+
+### Ghi thêm 2026-12-14 00:30 (rà xem web cần nâng cấp gì)
+- Châu hỏi: "xem thử hiện tại web cần được nâng cấp gì nữa hay không". Kho sạch, `main` khớp `origin/main` (`2853f8a`).
+- [VĐ] `node --test tests/*.mjs` 92/93: `tests/hosted.test.mjs` ghi cứng "49 note" ở hai chỗ, mà `hackathon/skills/` nay có
+  50 note. Mã web không sai; bài kiểm phụ thuộc dữ liệu thật của dự án mẹ.
+- Sửa `tests/hosted.test.mjs`: đếm note bằng chính `fileBackend().skills()` như `tools/sync-vercel.mjs` (biến `NOTES`),
+  thay hai số 49. [KQ] 93/93; `node --check` mọi tệp đạt. (00:20)
+- [KQ] Trang ở máy (cổng 5182), 19 trang và tab, màn 1024 px: không lỗi console, không tràn ngang. Màn 375 px: không trang
+  nào tràn ngang; bảng rộng nằm trong khung cuộn. (00:25)
+- [VĐ] Màn 375 px: ô nhập dưới 16 px ở mọi trang (ô "Xem như" `#as` 13,5 px; Bảng việc và tab Tool mỗi trang 8 ô), iPhone
+  sẽ tự phóng to khi bấm vào. Vùng bấm dưới 24 px: link "← Bàn của tôi" cao 20 px ở mọi trang, tab Tool 36 chỗ, 29 bài
+  dev 30 chỗ. Phần đầu trang (tên, menu, thanh trên, ô Xem như) chiếm khoảng 230 px trước nội dung; nút nổi "Mục lục
+  trang" đè lên ô thả gói.
+- [VĐ] `CLAUDE.md` ghi "13 tệp, 85 bài kiểm" nhưng nay là 14 tệp, 93 bài; tệp dài 433 dòng. Web chưa xuất bản phiên bản
+  kiến thức nào (`.data/published` trống).
+- Bàn giao: sửa bài kiểm chưa commit. Danh sách đề xuất nâng cấp nằm trong câu trả lời cho Châu.
+
+### Ghi thêm 2026-12-14 00:46 (bản điện thoại: thanh dưới, tấm "Thêm", vùng chạm và chữ ô nhập)
+- Châu hỏi: nghiên cứu "web một bản, điện thoại một bản, dễ nhìn dễ làm việc mà đủ tính năng", tìm repo hay skill trên
+  GitHub; rồi bảo "tự làm đi, đừng hỏi nhiều, làm tới xong".
+- Nghiên cứu: NN/g (responsive, adaptive, trang điện thoại riêng; điều hướng ẩn bị dùng 57% so với 86% khi để lộ một phần;
+  bảng và thẻ), Material 3 (mốc compact < 600, medium 600–839, expanded 840+; thanh dưới, rail, thanh bên), Apple (tối đa 5
+  tab, 44 pt), WCAG 2.2 (24 px). Skill trên GitHub đã xem: `nextlevelbuilder/ui-ux-pro-max-skill` (MIT, có script và CLI),
+  `wshobson/agents` responsive-design (MIT), `ceorkm/mobile-app-ui-design` (app gốc), `hamen/material-3-skill` (MIT,
+  chủ yếu Android). [QĐ] Không tự cài repo của người khác khi Châu vắng; viết skill riêng
+  `C:\Users\choit\.claude\skills\giao-dien-dien-thoai\SKILL.md` từ các nguồn gốc.
+- Mã: `public/index.html` (viewport-fit, `#side`, `#side-tools`, `.sheet-head`, `#top-search`, `#tabbar`),
+  `public/ws.js` (thanh dưới trong `paintNav`, `narrowMode`, đóng tấm khi đổi trang, `body.typing`), `public/base.css`
+  (khối ≤ 860 px viết lại), `public/ws.css` (bỏ hai luật cũ ẩn tiêu đề nhóm và chữ ô tìm; mục lục và thông báo nằm trên
+  thanh dưới; khối `pointer: coarse`), `public/desks.js` (Bản đồ dự án trước ô gửi gói),
+  `tests/dossier.test.mjs` (bài kiểm mới cho bố cục điện thoại; luật trang con đổi theo), `tests/packs.test.mjs` (vị
+  trí ô gửi gói), `docs/DESIGN.md`, `CLAUDE.md`.
+- [KQ] `node --test tests/*.mjs` 94/94. Màn 375 px cảm ứng, 20 trang và tab: 0 tràn ngang, 0 chỗ bấm dưới 24 px (trước:
+  107), 0 ô nhập dưới 16 px (trước: 1–8 ô mỗi trang), console không lỗi. Tấm "Thêm": 11 trang có nhóm, số đếm, huy hiệu;
+  Aa mở được khi tấm đang mở; chọn trang thì tấm đóng; Esc đóng tấm. Bấm thật vào ô tìm thì thanh dưới ẩn. 393×852,
+  820×1180 (thanh dưới căn giữa, thẻ 2 cột), 1024 (bố cục máy tính như cũ, công cụ về thanh trên khi đổi cỡ không tải
+  lại), nền sáng: đều đúng.
+- [VĐ] Chưa thử trên iPhone hay iPad thật (chỉ giả lập của trình duyệt); chưa thử bản trực tuyến khi đăng nhập (nút tài
+  khoản `#acct` vẫn ở thanh trên).
+- Bàn giao: commit ở máy, **chưa push** (bản trực tuyến chưa có bố cục này).

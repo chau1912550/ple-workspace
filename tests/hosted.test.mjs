@@ -5,13 +5,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deflateRawSync, crc32 } from 'node:zlib';
 import { randomBytes } from 'node:crypto';
+import { fileBackend } from '../lib/backend.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
+// The sync reports as many notes as the parent project has; count them the way tools/sync-vercel.mjs does, so a new
+// note in hackathon/skills/ does not break this test.
+const CONFIG = JSON.parse(await readFile(join(ROOT, 'config.json'), 'utf8').catch(() => readFile(join(ROOT, 'config.example.json'), 'utf8')));
+const NOTES = (await fileBackend({ project: CONFIG.project, digests: CONFIG.digests, data: join(ROOT, '.data') }).skills()).size;
 const TOKEN = 'mock-token-' + randomBytes(4).toString('hex');
 const MAX_REQUEST = 1024 * 1024; // the mock refuses bigger requests, like a store with a 1 MB request limit
 
@@ -143,7 +148,7 @@ test('the web asks for a login, needs the sync first, and the temporary password
     const early = await anon('/api/auth', { action: 'login', user: 'chau', password: 'x' });
     assert.equal(early.status, 503); assert.equal(early.json.setupNeeded, true);
     const { out, temps } = await w.sync();
-    assert.match(out, /49 note, 29 đề/);
+    assert.match(out, new RegExp(`: ${NOTES} note, 29 đề`));
     assert.deepEqual(Object.keys(temps).sort(), ['chau', 'hoc', 'hung', 'phuong', 'tuan']);
     assert.doesNotMatch(out, new RegExp(TOKEN));
     // A second run keeps the accounts.
@@ -155,7 +160,7 @@ test('the web asks for a login, needs the sync first, and the temporary password
     assert.equal(st.status, 200);
     assert.deepEqual(st.json.host, { hosted: true, me: 'chau' });
     assert.equal(st.json.tasks.length, 29);
-    assert.equal(st.json.notes.length, 49);
+    assert.equal(st.json.notes.length, NOTES);
     assert.ok(st.json.runs.length >= 3, 'run digests from the bundle');
     const t = st.json.tasks.find((x) => x.id === 'roof-deck-design');
     assert.deepEqual(Object.keys(t).sort(), ['disc', 'grading', 'hasApps', 'id', 'inputs', 'outFrom', 'outTypes']);

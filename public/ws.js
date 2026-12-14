@@ -602,6 +602,9 @@ const NAV = [['01', 'Tổng quan', [['ban', 'Bàn của tôi'], ['kanban', 'Bả
   ['04', 'Harness & Tool', [['harness', 'Harness & Tool'], ['agent', 'Agent thấy gì']]]];
 const AREA = { ban: 'yellow', kanban: 'mint', harness: 'steel', luot: 'blue', 'bang-diem': 'lilac', phieu: 'coral', agent: 'cyan', 'tai-lieu': 'orange', 'bai-hoc': 'acid', skill: 'tan', don: 'rose' };
 const PAGES = NAV.flatMap(([no, grp, list]) => list.map(([k, label]) => ({ k, label, grp, no })));
+// Short names of the four stages for the bottom tab bar of a phone (the full name is the tab's aria-label).
+const TAB_LABEL = ['Tổng quan', '29 bài', 'Kiến thức', 'Harness'];
+const MORE_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>';
 // "02 · 29 bài dev": the stage a page sits in, said once (a page named like its stage does not repeat the name).
 const stageOf = (pg) => (pg.label === pg.grp ? `${pg.no} · ${pg.grp}` : `${pg.no} · ${pg.grp} · ${pg.label}`);
 // A task dossier (#/bai/<task>) belongs to 29 bài dev; old pages (#/do, #/thu) to where they moved.
@@ -665,6 +668,15 @@ function paintNav() {
     const cur = active !== k ? '' : part !== null && SUBNAV[k] ? raw('aria-current="true"') : raw('aria-current="page"');
     return h`<a class="nav-item" href="#/${k}" style="--area: var(--${AREA[k]})" ${cur}><span class="tile">${raw(icon(k))}</span><span class="lbl">${label}</span>${b ? h`<span class="badge-n" title="${b} việc của bạn đang chờ" aria-label="${b} việc của bạn">${b}</span>` : n ? h`<span class="count" aria-label="${n} mục">${n}</span>` : ''}</a>${subNav(k, label)}`;
   })}`.s).join('');
+  // Phone and narrow tablet: the four stages at the bottom (each opens the stage's first page), then "Thêm", which opens
+  // the sidebar as a sheet with every page. The current stage is marked by ink, weight and a tinted pill, not by colour
+  // alone; a stage carries the sum of its pages' badges, so work waiting is seen without opening the sheet.
+  $('#tabbar').innerHTML = NAV.map(([no, grp, list], i) => {
+    const k0 = list[0][0];
+    const here = list.some(([k]) => k === active);
+    const b = list.reduce((s, [k]) => s + (c.badge[k] || 0), 0);
+    return h`<a class="tab" href="#/${k0}" style="--area: var(--${AREA[k0]})" ${here ? raw('aria-current="true"') : ''} aria-label="${grp}${b ? `, ${b} việc của bạn` : ''}"><span class="tab-ico">${raw(icon(k0))}</span><span class="tab-l">${TAB_LABEL[i]}</span>${b ? h`<span class="badge-n" aria-hidden="true">${b}</span>` : ''}</a>`.s;
+  }).join('') + h`<button class="tab" type="button" popovertarget="side" aria-label="Thêm: mọi trang và công cụ"><span class="tab-ico">${raw(MORE_ICON)}</span><span class="tab-l">Thêm</span></button>`.s;
   const pg = PAGES.find((p) => p.k === active);
   $('#crumb').innerHTML = h`${active !== 'ban' ? h`<a href="#/ban">← Bàn của tôi</a><span class="sep" aria-hidden="true"></span>` : ''}<span class="pos">${pg.no} ·${pg.label !== pg.grp ? ` ${pg.grp} ·` : ''}</span><b>${pg.label}</b>${part !== null && SUBNAV[active] ? h`<span aria-hidden="true">/</span><b>${partLabel(active, part, SUBNAV[active].find(([k]) => k === part)[1])}</b>` : ''}${sub ? h`<span aria-hidden="true">/</span><b class="mono">${(() => { try { return decodeURIComponent(sub); } catch { return sub; } })()}</b>` : ''}`.s;
   // The knowledge version, and whether a harness pack carries it yet (the newest pack that does).
@@ -959,6 +971,36 @@ document.addEventListener('keydown', (e) => {
 $('#as').addEventListener('change', (e) => { S.as = e.target.value; localStorage.setItem('ws.as', S.as); S.lesson = null; S.route = ''; render(); });
 window.addEventListener('hashchange', () => { flushLater(); render(); window.scrollTo(0, 0); });
 window.addEventListener('beforeunload', () => { flushLater(); });
+// ---------- phone and narrow tablet (up to 860 px): bottom tab bar, "Thêm" sheet, one-line top bar ----------
+// The same pages and tools as the wide screen, placed for a thumb (skill giao-dien-dien-thoai): the sidebar becomes a
+// popover sheet ("Thêm" in the tab bar opens it), the top bar's tools move into that sheet, and the top bar keeps the
+// page title, the search and the bell. Nothing is dropped, only moved; going wide puts every tool back in its place.
+const NARROW = window.matchMedia('(max-width: 860px)');
+const TOP_TOOLS = ['.top .pill-status', '#help-btn', '#view-btn', '#theme-btn', '.top label.as, #side-tools label.as'];
+function narrowMode(on) {
+  const side = $('#side'); const tools = $('#side-tools'); const top = $('.top');
+  if (!side || !tools || !top) return;
+  if (on) {
+    side.setAttribute('popover', 'auto');
+    for (const sel of TOP_TOOLS) { const el = $(sel); if (el && el.parentElement !== tools) tools.append(el); }
+  } else {
+    if (side.matches(':popover-open')) side.hidePopover();
+    side.removeAttribute('popover');
+    // Back in the top bar in their old order: status, bell, help, display, theme, "Xem như", account.
+    const bell = $('#bell-btn'); const acct = $('#acct');
+    const status = tools.querySelector('.pill-status'); if (status) top.insertBefore(status, bell);
+    for (const sel of ['#help-btn', '#view-btn', '#theme-btn', 'label.as']) { const el = tools.querySelector(sel); if (el) top.insertBefore(el, acct); }
+  }
+}
+narrowMode(NARROW.matches);
+NARROW.addEventListener('change', (e) => narrowMode(e.matches));
+// Choosing a page in the sheet closes it; so does a new page from anywhere else.
+window.addEventListener('hashchange', () => { const side = $('#side'); if (side?.matches('[popover]:popover-open')) side.hidePopover(); });
+$('#top-search')?.addEventListener('click', openCmdPalette);
+// While a field has the keyboard, the tab bar steps aside so it never covers what is being typed.
+const TYPING = 'input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"], [type="submit"]), textarea, select, [contenteditable="true"]';
+document.addEventListener('focusin', (e) => { if (NARROW.matches) document.body.classList.toggle('typing', !!e.target.closest?.(TYPING)); });
+document.addEventListener('focusout', () => { setTimeout(() => { if (!document.activeElement?.closest?.(TYPING)) document.body.classList.remove('typing'); }, 0); });
 // ---------- the web on Vercel: login, first password change, account menu ----------
 const LETTER = { chau: 'C', phuong: 'P', hoc: 'H', tuan: 'T', hung: 'Hư' };
 const avatarOf = (id) => h`<span class="av av-${id}" data-l="${LETTER[id] || '?'}" aria-hidden="true"></span>`;

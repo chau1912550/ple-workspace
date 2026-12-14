@@ -135,5 +135,28 @@ test('sub-pages: one list for the sidebar and the tab strips, every one reachabl
   assert.match(ws, /class="nav-sub-item" href="\$\{subHref\(k, key\)\}"/);
   const css = await readFile(join(ROOT, 'public', 'ws.css'), 'utf8');
   assert.match(css, /@media \(min-width: 861px\) \{ \.page-tabs\.in-nav \{ display: none; \} \}/);
-  assert.match(await readFile(join(ROOT, 'public', 'base.css'), 'utf8'), /\.side \.grp, \.side-foot, \.nav-sub \{ display: none; \}/, 'the strip takes over where the sidebar is a row');
+  // Up to 860 px the sidebar is the "Thêm" sheet; the page's tab strip shows the sub-pages, so the sheet does not repeat them.
+  assert.match(await readFile(join(ROOT, 'public', 'base.css'), 'utf8'), /\.side \.nav-sub \{ display: none; \}/, 'the strip takes over where the sidebar is the sheet');
+});
+
+test('phone and narrow tablet: a bottom tab bar, every page and tool in the "Thêm" sheet, fields a phone does not zoom', async () => {
+  const html = await readFile(join(ROOT, 'public', 'index.html'), 'utf8');
+  assert.match(html, /viewport-fit=cover/, 'the tab bar can clear the home bar');
+  assert.match(html, /<aside class="side" id="side"/, 'the sidebar has an id, so "Thêm" can open it');
+  assert.match(html, /<nav id="tabbar" class="tabbar"/);
+  assert.match(html, /id="side-tools"/, 'the sheet has a place for the top bar tools');
+  assert.match(html, /id="top-search"/, 'the search stays reachable from the top bar');
+  const ws = await readFile(join(ROOT, 'public', 'ws.js'), 'utf8');
+  assert.match(ws, /matchMedia\('\(max-width: 860px\)'\)/, 'one breakpoint with the CSS');
+  assert.match(ws, /popovertarget="side"/, '"Thêm" opens the sheet');
+  // Nothing is dropped on a phone: every tool of the top bar moves into the sheet and back.
+  for (const t of ['pill-status', '#help-btn', '#view-btn', '#theme-btn', 'label.as']) assert.ok(ws.includes(t), `the sheet takes ${t}`);
+  const labels = ws.match(/const TAB_LABEL = \[([^\]]+)\]/)[1].split(',').map((s) => s.trim().replace(/'/g, ''));
+  assert.equal(labels.length, 4, 'one tab per stage, then "Thêm" (five at most)');
+  const base = await readFile(join(ROOT, 'public', 'base.css'), 'utf8');
+  assert.match(base, /\.side:not\(:popover-open\) \{ display: none; \}/);
+  assert.match(base, /env\(safe-area-inset-bottom\)/);
+  const css = await readFile(join(ROOT, 'public', 'ws.css'), 'utf8');
+  assert.match(css, /@media \(pointer: coarse\) \{[\s\S]*font-size: max\(16px, 1em\)/, 'fields at 16 px on touch screens');
+  assert.match(css, /\.icon-btn \{ width: 44px; height: 44px; \}/, '44 px icon buttons on touch screens');
 });

@@ -396,21 +396,65 @@ pre.prompt mark.auto { background: var(--accent-soft); }
   main { padding: var(--s5); }
   .hero-art { display: none; }
 }
+/* ---------- phone and narrow tablet: tab bar, "Thêm" sheet, one-line top bar (skill giao-dien-dien-thoai) ---------- */
+/* Wide screens: none of the phone parts. The tools moved into the sheet come back to the top bar (ws.js, narrowMode). */
+.sheet-head, .top .narrow-only, .tabbar, .side-tools:empty { display: none; }
 @media (max-width: 860px) {
-  body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; }
-  .side {
-    grid-row: 1; grid-column: 1; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--s2);
-    padding: var(--s2) var(--s3); border-right: 0; border-bottom: 1px solid var(--edge); z-index: 30;
+  :root { --tabbar: 60px; }
+  /* Room under the page for the fixed tab bar and the home bar of the phone. */
+  body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; padding-bottom: calc(var(--tabbar) + env(safe-area-inset-bottom)); }
+  /* The sidebar is the "Thêm" sheet: closed it takes no room; open it rises from the bottom with every page and tool. */
+  .side:not(:popover-open) { display: none; }
+  .side:popover-open {
+    position: fixed; inset: auto 0 0 0; z-index: 40; width: 100%; max-width: none; height: auto; max-height: 86dvh; margin: 0;
+    display: flex; flex-direction: column; gap: var(--s2); overflow: auto; overscroll-behavior: contain;
+    padding: var(--s3) max(var(--s4), env(safe-area-inset-right)) calc(var(--s4) + env(safe-area-inset-bottom)) max(var(--s4), env(safe-area-inset-left));
+    border: 0; border-top: 1px solid var(--edge-strong); border-radius: 18px 18px 0 0;
+    background: var(--paper-2); color: var(--ink); box-shadow: var(--shadow-lg);
   }
-  .brand { margin-right: auto; height: 36px; }
-  .side-nav { order: 3; flex: 1 0 100%; display: flex; gap: 4px; overflow-x: auto; margin: 0; padding: 2px 0; scrollbar-width: none; }
-  .side-nav::-webkit-scrollbar { display: none; }
-  .side .grp, .side-foot, .nav-sub { display: none; }
-  .nav-item { flex: none; font-size: 13px; min-height: 34px; } .nav-item .count { display: none; }
-  .top { grid-row: 2; grid-column: 1; position: static; height: auto; min-height: 44px; flex-wrap: wrap; gap: var(--s2); padding: 6px var(--s3); }
-  .crumb .pos { display: none; }
-  main { grid-row: 3; grid-column: 1; padding: var(--s4) var(--s3) var(--s6); }
-  .statusbar { grid-row: 4; grid-column: 1; position: static; flex-wrap: wrap; padding: 6px var(--s3); }
+  .side::backdrop { background: rgb(0 0 0 / .4); }
+  .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: 44px; }
+  .sheet-head b { font-size: 15px; }
+  .side .brand { display: none; }
+  /* The page's own tab strip (in-nav) shows the sub-pages here, so the sheet does not list them a second time. */
+  .side .nav-sub { display: none; }
+  .side-nav { flex: none; overflow: visible; }
+  .nav-item { min-height: 48px; }
+  .nav-sub-item { min-height: 44px; }
+  .side-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); padding: var(--s3) 0; border-top: 1px solid var(--edge); }
+  .side-tools .as { flex: 1 1 100%; }
+  .side-tools .as select { flex: 1; }
+  /* The top bar: one line, the page title, the search and the bell; it stays in view and clears the notch. */
+  .top {
+    grid-row: 1; grid-column: 1; position: sticky; top: 0; height: auto; min-height: 52px; flex-wrap: nowrap; gap: var(--s2);
+    padding: env(safe-area-inset-top) max(var(--s3), env(safe-area-inset-right)) 0 max(var(--s3), env(safe-area-inset-left));
+  }
+  .top .narrow-only { display: inline-grid; }
+  .crumb { flex: 1; overflow: hidden; }
+  .crumb > a, .crumb > .sep, .crumb .pos { display: none; }
+  /* Only the last step of the path (the sub-page or the task): the stage is lit in the tab bar, the page is in the h1. */
+  .crumb > b:not(:last-child), .crumb > [aria-hidden="true"] { display: none; }
+  .crumb > b:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  main { grid-row: 2; grid-column: 1; padding: var(--s4) var(--s3) var(--s6); }
+  .statusbar { grid-row: 3; grid-column: 1; position: static; flex-wrap: wrap; padding: 6px var(--s3); }
+  /* The tab bar: four stages and "Thêm", 48 px targets, in reach of the thumb. */
+  .tabbar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-template-columns: repeat(5, minmax(0, 112px)); justify-content: center;
+    height: calc(var(--tabbar) + env(safe-area-inset-bottom)); padding: 4px max(6px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(6px, env(safe-area-inset-left));
+    background: color-mix(in oklab, var(--paper-2) 96%, transparent); border-top: 1px solid var(--edge); backdrop-filter: saturate(1.1);
+  }
+  body.typing .tabbar { display: none; }
+  body.typing { padding-bottom: 0; }
+  .tab {
+    position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 48px;
+    border: 0; border-radius: 12px; background: none; color: var(--ink-3); font: 600 11.5px/1.15 var(--font); text-decoration: none; cursor: pointer;
+  }
+  .tab-ico { display: grid; place-items: center; width: 48px; height: 28px; border-radius: 999px; transition: background-color var(--dur-fast) var(--ease); }
+  .tab-ico .ico { width: 20px; height: 20px; }
+  .tab-l { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tab[aria-current] { color: var(--ink); font-weight: 750; }
+  .tab[aria-current] .tab-ico { background: var(--area); color: var(--on-area); }
+  .tab .badge-n { position: absolute; top: 2px; left: calc(50% + 10px); }
   .ph.hero { padding: var(--s4); }
   .eyebrow .facts { flex-basis: 100%; }
   .eyebrow .facts::before { content: none; }

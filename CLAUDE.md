@@ -293,6 +293,14 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
     - thanh bên `aside.side` gồm `#cmd-btn` và `#nav`;
     - thanh trên `.top` gồm `#crumb`, `#theme-btn` và `#as`;
     - thanh trạng thái `#statusbar`.
+  - **Điện thoại và máy tính bảng dọc (≤ 860 px, thêm 2026-12-14, Châu: "trên điện thoại một bản dễ nhìn, dễ làm việc,
+    vẫn đủ tính năng"; skill `giao-dien-dien-thoai`; chi tiết ở `docs/DESIGN.md`):**
+    - thanh dưới `#tabbar` (4 chặng và "Thêm"), vẽ trong `paintNav` cùng huy hiệu;
+    - thanh bên `#side` thành tấm "Thêm" (popover `auto`, `narrowMode` trong `ws.js`); Local, ?, Aa, sáng/tối, Xem như dời
+      vào `#side-tools` và trả về thanh trên khi màn rộng lại; trang con vẫn ở dải tab `in-nav` của trang;
+    - thanh trên một dòng: bước cuối của đường dẫn, nút tìm `#top-search`, chuông;
+    - màn cảm ứng (`pointer: coarse`, cuối `ws.css`): ô nhập ≥ 16 px, nút ≥ 44 px;
+    - một mốc 860 px cho CSS và JS; bài kiểm ở `tests/dossier.test.mjs`. Thêm tính năng mới thì phải có chỗ ở cả hai bố cục.
   - Mỗi trang một màu khu vực (`AREA` trong `ws.js`).
   - Đầu trang do `decorateHead()` gắn sau khi view vẽ xong (`.ph.hero` hay `.ph.compact`), nên các view không phải sửa.
   - Nền sáng/tối đổi qua `<meta name="color-scheme">`, lưu ở `localStorage['ws.theme']`.
@@ -400,7 +408,7 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   - chữ hiển thị tiếng Việt, tên trong code tiếng Anh.
 - **Kiểm sau khi sửa:**
   1. `node --check server.mjs` và `node --check` từng tệp `public/*.js`, `lib/*.mjs`.
-  2. `node --test tests/*.mjs` trong Git Bash (13 tệp, 85 bài kiểm ngày 2026-12-10; Node 22 không nhận tên thư mục
+  2. `node --test tests/*.mjs` trong Git Bash (14 tệp, 94 bài kiểm ngày 2026-12-14; Node 22 không nhận tên thư mục
      `tests/`, phải để shell liệt kê tệp). Kiểm thử chạy máy chủ trên thư mục dữ liệu tạm (`PLE_DATA_DIR`).
      `hosted.test.mjs` chạy bản trực tuyến trên một Upstash giả (giới hạn 1 MB mỗi lệnh) và hai máy chủ cùng ghi.
   3. Mở trang, chạy thử cả vòng (cờ lỗi → phiếu → bài học → gửi thử → Agent thấy gì → gửi duyệt → duyệt → xuất bản →

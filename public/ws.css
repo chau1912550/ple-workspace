@@ -186,7 +186,6 @@ details summary { cursor: pointer; color: var(--accent); }
   .ctl, .judge { grid-template-columns: 1fr; }
   .rhead .btn { width: 100%; }
   .run { grid-template-columns: minmax(0, 1fr); }
-  .side .grp { display: none; }
 }
 .panes { grid-template-columns: 240px minmax(0, 1fr) 260px; }
 .panes.wide-mid { grid-template-columns: minmax(0, 1fr); }
@@ -322,8 +321,9 @@ kbd {
   border: 1px solid var(--edge-strong); background: var(--surface-2); color: var(--ink-2); font: 650 10.5px/1 var(--mono);
 }
 @media (max-width: 860px) {
-  .cmd-trigger { width: 36px; height: 36px; padding: 0; justify-content: center; }
-  .cmd-trigger > span, .cmd-trigger kbd { display: none; }
+  /* In the "Thêm" sheet: the search as a full-width field; no keyboard hint on a phone. */
+  .cmd-trigger { width: 100%; min-height: 44px; }
+  .cmd-trigger kbd { display: none; }
   .brand-txt small { display: none; }
 }
 
@@ -958,9 +958,13 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
   body:has(.toc-pill:not([hidden])) .toast { bottom: calc(var(--statusbar) + 60px); }
 }
 @media (max-width: 860px) {
-  #main h2 { scroll-margin-top: var(--s4); }
-  .toc-pill { right: var(--s3); bottom: var(--s3); }
-  body:has(.toc-pill:not([hidden])) .toast { bottom: 60px; }
+  /* The top bar stays in view on a phone, so a jump to a heading stops below it. */
+  #main h2 { scroll-margin-top: calc(52px + var(--s3)); }
+  /* Above the tab bar, never on it; the toast sits above the button. */
+  .toc-pill { right: var(--s3); bottom: calc(var(--tabbar) + env(safe-area-inset-bottom) + var(--s3)); }
+  .toast { bottom: calc(var(--tabbar) + env(safe-area-inset-bottom) + var(--s3)); }
+  body:has(.toc-pill:not([hidden])) .toast { bottom: calc(var(--tabbar) + env(safe-area-inset-bottom) + 60px); }
+  body.typing .toc-pill { display: none; }
 }
 
 /* Help dialog. One height for the three tabs, so the dialog does not jump while the dictionary is filtered. */
@@ -1017,3 +1021,27 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
 .tbl.pk-tbl td { vertical-align: top; overflow-wrap: anywhere; }
 .pk-old { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
 @media (max-width: 860px) { .pk-top { grid-template-columns: 1fr; } .pk-row { grid-template-columns: auto minmax(0, 1fr); } .pk-acts { grid-column: 1 / -1; justify-content: flex-start; } }
+
+/* ---------- touch screens (skill giao-dien-dien-thoai): 44 px targets, 16 px fields ---------- */
+/* A field under 16 px makes iPhone zoom the page when it is tapped; controls under 44 px are hard to hit with a finger
+   (Apple 44 pt, WCAG 2.2 at least 24 px). Only for a coarse pointer, so the mouse layout keeps its density. Links inside
+   a sentence keep their size (WCAG exception). */
+@media (pointer: coarse) {
+  /* "body" lifts the rule over a page's own field size (such as the prompt box of the run monitor). */
+  body :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) { font-size: max(16px, 1em); }
+  .btn, .btn.sm { min-height: 44px; }
+  .icon-btn { width: 44px; height: 44px; }
+  .quiet-act { min-height: 44px; padding-block: 0; }
+  summary { min-height: 44px; align-content: center; }
+  .more-menu > summary, .cmt-fold > summary { min-height: 44px; }
+  .nav-sub-item { min-height: 44px; }
+  .tbl td > a:first-child, .tbl th > a:first-child { display: inline-block; padding-block: 8px; }
+  /* Links that stand alone (a task name, "Mở…", a card title): a taller hit area, the same look. */
+  :is(.kit-id, .task-link, .kb-card-title, .row > a, .stack > a, td > a, .help > a) { display: inline-block; padding-block: 10px; }
+  a.quiet-act, td > a { display: inline-block; padding-inline: 8px; }
+  .at-link { min-height: 40px; padding-inline: 8px; }
+  .kb-mv { min-width: 40px; min-height: 40px; }
+  .seg button, .kb-pill { min-height: 44px; }
+  input[type="checkbox"], input[type="radio"] { width: 22px; height: 22px; }
+  label.row:has(> input[type="checkbox"], > input[type="radio"]) { min-height: 44px; align-items: center; }
+}

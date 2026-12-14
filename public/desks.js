@@ -30,8 +30,9 @@ export function viewDesk() {
       : role === 'infra' ? [machineCard(), myWork(), infraFlags(), recentRuns(), testQueue(), myNotes(), activity()]
         : [myWork(), coverageCard(), engReview(), engTasks(), myNotes(), activity()];
   // The project map opens the desk (map.js): where the team is, what this person does today, where each task stands.
-  // Right under the pinned notice: the box where a member drops their project pack, and the packs of the team (packs.js).
-  return h`${head}${pinBox()}${packBox()}${projectMap()}${kpiStrip(role)}${flowStrip()}<div class="desk">${mentionsCard()}${cols}</div>`;
+  // Under the map: the box where a member drops their project pack, and the packs of the team (packs.js). It is used now
+  // and then, so it comes after the map, which is what a member opens the desk for (work first, then the rest).
+  return h`${head}${pinBox()}${projectMap()}${packBox()}${kpiStrip(role)}${flowStrip()}<div class="desk">${mentionsCard()}${cols}</div>`;
 }
 // "Chốt mới nhất của đội": two or three lines Châu pins at the top of every desk (which harness the team runs, what
 // this week is for). Not a chat: one short notice, replaced when the decision changes. `text` in backticks is code.

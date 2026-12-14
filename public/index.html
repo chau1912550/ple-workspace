@@ -2,7 +2,9 @@
 <html lang="vi">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- viewport-fit=cover: the bottom tab bar on a phone reaches the edge and keeps clear of the notch and home bar with
+       env(safe-area-inset-*). -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
   <script>try { document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem('ws.theme') || 'light dark'; } catch (e) {}
     // Text size, page width and term hints chosen in the Aa menu (reader.js), set before the first paint.
@@ -19,7 +21,10 @@
 </head>
 <body>
   <a class="skip" href="#main">Bỏ qua điều hướng</a>
-  <aside class="side" aria-label="Thanh bên">
+  <!-- On a screen up to 860 px the sidebar is the "Thêm" sheet (ws.js, narrowMode): a popover that rises from the bottom
+       with every page, its sub-pages, the search and the display tools, so the phone keeps every feature. -->
+  <aside class="side" id="side" aria-label="Thanh bên">
+    <div class="sheet-head"><b>Mọi trang và công cụ</b><button type="button" class="icon-btn" popovertarget="side" popovertargetaction="hide" aria-label="Đóng"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
     <div class="brand"><span class="mark" aria-hidden="true">PLE</span><span class="brand-txt"><span>Kiến thức ngành</span><small>Đội PLE · bản mẫu</small></span></div>
     <button id="cmd-btn" class="cmd-trigger" type="button" title="Tìm nhanh trang, thẻ việc, note (Ctrl+K)" aria-label="Tìm nhanh (Ctrl K)">
       <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -27,6 +32,8 @@
       <kbd>Ctrl K</kbd>
     </button>
     <nav class="side-nav" id="nav" aria-label="Điều hướng"></nav>
+    <!-- Phone only: the top bar's tools (status, help, display, theme, "Xem như") move here; back to the top bar when wide. -->
+    <div class="side-tools" id="side-tools"></div>
     <div class="side-foot">
       <p class="proto-note">Bản mẫu · đổi người ở ô "Xem như"</p>
     </div>
@@ -34,6 +41,8 @@
   <header class="top">
     <nav class="crumb" id="crumb" aria-label="Đường dẫn"></nav>
     <span class="spacer"></span>
+    <!-- Phone only: the search, which lives in the sidebar on a wide screen. -->
+    <button id="top-search" class="icon-btn narrow-only" type="button" title="Tìm nhanh trang, thẻ việc, note" aria-label="Tìm nhanh"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
     <span class="pill-status" title="Máy chủ chạy ở máy này; chỉ ghi vào .data/">Local</span>
     <!-- The bell (bell.js): who wrote @Tên to me, what Châu returned, what waits for review, a new harness pack. -->
     <button id="bell-btn" class="icon-btn bell-btn" type="button" popovertarget="bell-pop" title="Thông báo" aria-label="Thông báo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/></svg></button>
@@ -64,6 +73,8 @@
   <div id="view-pop" class="pop view-pop" popover aria-label="Hiển thị"></div>
   <div id="bell-pop" class="pop bell-pop" popover aria-label="Thông báo"></div>
   <footer class="statusbar" id="statusbar" aria-label="Trạng thái"></footer>
+  <!-- Phone and narrow tablet (up to 860 px): the four stages and "Thêm" at the bottom, in thumb reach (ws.js, paintNav). -->
+  <nav id="tabbar" class="tabbar" aria-label="Điều hướng chính"></nav>
   <dialog id="dlg" class="dlg" closedby="any" aria-labelledby="dlg-title"></dialog>
   <dialog id="cmd-dlg" class="dlg cmd-dlg" closedby="any" aria-label="Tìm nhanh toàn cục"></dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
