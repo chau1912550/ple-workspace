@@ -12,7 +12,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { zipEntries, zipRead } from './lib/zip.mjs';
-import { workViews, workPdf } from './lib/workview.mjs';
+import { workViews, workPdf, workAsset, workDocxMedia } from './lib/workview.mjs';
+import { lintWork } from './lib/worklint.mjs';
+import { buildTelemetry } from './lib/telemetry.mjs';
 import { normalizeText, textHash, diffHunks, threeWayMerge, resolveBlocks, lessonSnapshot, lessonHash, mergeLessonFields, createWriteQueue } from './lib/merge3.mjs';
 import { fileBackend, redisBackend, redisEnv, storeEnvNames, DIST_ID } from './lib/backend.mjs';
 import { authRoute, sessionUser } from './lib/auth.mjs';
@@ -387,7 +389,16 @@ function seed() {
 // claims: who is running which task right now (#/bai/<task>); pin: the team's latest decisions, pinned by Châu on the desk;
 // bellSeen: what each person has already seen in the bell.
 const EXTRA = () => ({ tickets: [], verdicts: {}, tests: [], activity: [], harnessTodo: {}, versions: [], engChecks: {}, comments: [], proposals: [], kanban: [], tools: [], toolRunners: {},
-  claims: [], pin: null, bellSeen: {}, packs: [] });
+  claims: [], pin: null, bellSeen: {}, packs: [], annotations: [], blindReviews: [] });
+// Inline review of a run's work (harness.js, the work panel): a passage or a cell an engineer marks with one of three
+// tags and a sentence. The quote and the words around it find the passage again when the work is opened (annotate.js).
+const ANN_TAGS = ['sai_vat_ly', 'thieu', 'tot'];
+const ANN_TAG_LABEL = { sai_vat_ly: 'sai vật lý / tiêu chuẩn', thieu: 'thiếu kiểm tra / thiếu mục', tot: 'tốt / giữ lại' };
+// "Soát mù ẩn điểm": the engineer's own judgement of a work before its score is shown (one per person and work).
+const BLIND_LEVELS = ['cao', 'trung_binh', 'thap'];
+const cut = (v, n) => String(v ?? '').replace(/\r/g, '').slice(0, n);
+// GET /api/telemetry, one answer per discipline kept this long (the run digests change only when a run is added).
+const TELE = new Map(); const TELE_TTL = 120e3;
 // A claim ("Tôi nhận chạy bài này") tells the others to stay off a task for a few hours: it ends by itself, when the
 // person drops it, or when their run of the task is uploaded.
 const CLAIM_HOURS = 4;
@@ -1041,7 +1052,7 @@ export async function handle(req, res) {
     if (path.startsWith('/api/')) {
       if (!BE) return send(res, 503, { error: 'Web chưa nối kho dữ liệu (Upstash Redis).', setup: true, stage: 'store', envNames: storeEnvNames() });
       if (HOSTED) {
-        if (req.method === 'POST' && req.headers['x-requested-with'] !== 'ple') return send(res, 403, { error: 'Yêu cầu không đến từ trang của web' });
+        if ((req.method === 'POST' || req.method === 'DELETE') && req.headers['x-requested-with'] !== 'ple') return send(res, 403, { error: 'Yêu cầu không đến từ trang của web' });
         if (path === '/api/auth' || path === '/api/users') {
           await authRoute({ req, res, path, body: req.method === 'POST' ? await body(req, 64 * 1024) : {}, kv: BE.kv, send });
           return;
@@ -1058,6 +1069,22 @@ export async function handle(req, res) {
       // The team's own runs with cost metrics (Bảng điểm): read-only project data, no state needed. Shape and limits are
       // set in lib/backend.mjs (runMetrics); no run-metrics.json yet answers an empty list.
       if (path === '/api/metrics') return send(res, 200, await BE.metrics());
+      // "Sức khỏe Tool & Skill" (public/telemetry.js): counted from every run digest, the scores and the notes, per
+      // discipline. Kept in RAM for TELE_TTL (fresh=1 counts again); only counts, names of notes and tools, and the
+      // first word of a command from an allowlist go out (lib/telemetry.mjs), never a path or a task's text.
+      if (path === '/api/telemetry') {
+        const disc = ['E', 'M', 'C', 'S'].includes(url.searchParams.get('disc')) ? url.searchParams.get('disc') : '';
+        const hit = TELE.get(disc);
+        if (hit && Date.now() - hit.at < TELE_TTL && url.searchParams.get('fresh') !== '1') return send(res, 200, { ...hit.data, cached: true });
+        const own = [];
+        for (const f of (await BE.digestNames()).filter((x) => x.endsWith('-task.json'))) own.push(await readDigest(f));
+        const uploaded = (await uploadedDigests()).map((d) => ({ ...d, ...(uploadScore(d) || { score: null, valid: false }) }));
+        const skillNames = [...await BE.skills()].map(([name]) => ({ name, ...noteInfo(name) }));
+        const agentTools = (await BE.dist().catch(() => null))?.agent_tools || [];
+        const data = { ...buildTelemetry({ runs: [...own, ...uploaded], scores: await scores(), skillNames, agentTools, tasks: (await briefs()).tasks, filter: { disc } }), at: new Date().toISOString() };
+        TELE.set(disc, { at: Date.now(), data });
+        return send(res, 200, data);
+      }
       // What the hackathon project packed for the team (Harness & Tool page): harness versions, tool groups, the work
       // of each run. Read-only project data; shape and limits are set in lib/backend.mjs (distIndex).
       if (path === '/api/dist') return send(res, 200, await BE.dist());
@@ -1070,11 +1097,21 @@ export async function handle(req, res) {
       }
       // One run's work, to read on the page without downloading: the final message and every delivered file as plain
       // data the page lays out (lib/workview.mjs). /pdf/<n> sends delivered file n, a PDF, for a new browser tab.
-      const wk = path.match(/^\/api\/work\/([\w.-]{3,120})(?:\/pdf\/(\d{1,3}))?$/);
+      // /asset/<n>: delivered file n when it is a picture; /docx-media/<n>/<m>: picture m inside delivered Word file n.
+      // Both are checked by their first bytes (lib/workview.mjs, imageMime) and never sent as anything else.
+      const wk = path.match(/^\/api\/work\/([\w.-]{3,120})(?:\/pdf\/(\d{1,3})|\/asset\/(\d{1,3})|\/docx-media\/(\d{1,3})\/(\d{1,3}))?$/);
       if (wk) {
         const row = (await BE.dist()).works.find((r) => r.id === wk[1]);
         const zip = row ? await BE.distZip('works', wk[1]) : null;
         if (!zip) return send(res, 404, { error: 'Không có bài làm của lượt này' });
+        if (wk[3] !== undefined || wk[4] !== undefined) {
+          let pic = null;
+          try { pic = wk[3] !== undefined ? workAsset(zip, +wk[3]) : workDocxMedia(zip, +wk[4], +wk[5]); } catch { /* answered as not found */ }
+          if (!pic) return send(res, 404, { error: 'Không có hình này trong bài làm' });
+          const safe = pic.name.replace(/[^\w.-]/g, '_').replace(/^\.+/, '').slice(0, 160) || 'hinh';
+          res.writeHead(200, { 'content-type': pic.mime, 'content-disposition': `inline; filename="${safe}"`, 'cache-control': 'private, max-age=300', 'x-content-type-options': 'nosniff' });
+          return res.end(pic.data);
+        }
         if (wk[2] !== undefined) {
           let pdf = null;
           try { pdf = workPdf(zip, +wk[2]); } catch { /* answered as not found */ }
@@ -1085,7 +1122,10 @@ export async function handle(req, res) {
         }
         let view = { final: '', items: [] };
         try { view = workViews(zip); } catch { /* the download still works */ }
-        return send(res, 200, { work: row, ...view });
+        // "Quét nhanh kỹ thuật" (lib/worklint.mjs): counts and places of what a reviewer should look at first.
+        let lint = null;
+        try { lint = lintWork(view); } catch { /* the work is still readable without it */ }
+        return send(res, 200, { work: row, ...view, lint });
       }
       // The page's light check (the bell asks every few minutes): one short tag that changes when the team's data or
       // the project's packs change. No state is loaded; the page loads /api/state again only when the tag moved.
@@ -1197,7 +1237,8 @@ export async function handle(req, res) {
       }
       return send(res, 404, { error: 'không có' });
     }
-    if (req.method !== 'POST') return send(res, 404, { error: 'không có' });
+    // DELETE exists for one thing only: taking back an inline review note (/api/annotation).
+    if (req.method !== 'POST' && !(req.method === 'DELETE' && path === '/api/annotation')) return send(res, 404, { error: 'không có' });
     const b = await body(req);
     // On the web the person is the one logged in, whatever the page sent.
     if (me) b.by = me;
@@ -1525,6 +1566,59 @@ export async function handle(req, res) {
       }
       await save(state);
       return send(res, 200, { claims: state.claims });
+    }
+    // Inline review and blind review of a run's work. Always from the page (x-requested-with, here on the machine too);
+    // the person is the one logged in on the web (b.by set above) or the one chosen in "Xem như" on the machine; the
+    // task and the score come from the pack index, never from the page.
+    if (path === '/api/annotation' || path === '/api/blind-review') {
+      if (req.headers['x-requested-with'] !== 'ple') return send(res, 403, { error: 'Yêu cầu không đến từ trang của web' });
+      if (!USERS.includes(b.by)) return send(res, 400, { error: 'Chọn người ở ô "Xem như" trước' });
+      state.annotations ||= []; state.blindReviews ||= [];
+      if (path === '/api/annotation' && req.method === 'DELETE') {
+        const i = state.annotations.findIndex((a) => a.id === String(b.id || ''));
+        if (i < 0) return send(res, 404, { error: 'Không có ghi chú này' });
+        const a = state.annotations[i];
+        if (a.by !== b.by && b.by !== 'chau') return send(res, 403, { error: 'Chỉ người viết ghi chú hay Châu xóa được' });
+        state.annotations.splice(i, 1);
+        log(state, b.by, `xóa ghi chú gắn trên bài làm ${a.task}`, `#/bai/${a.task}?tab=bai-lam&xem=${a.work}`);
+        await save(state);
+        return send(res, 200, { annotations: state.annotations });
+      }
+      const row = (await BE.dist().catch(() => ({ works: [] }))).works.find((r) => r.id === String(b.work || ''));
+      if (!row) return send(res, 404, { error: 'Không có bài làm của lượt này' });
+      const href = `#/bai/${row.task}?tab=bai-lam&xem=${row.id}`;
+      if (path === '/api/annotation') {
+        // A link to a ticket opened from an existing note (its writer or Châu), else a new note.
+        if (b.id) {
+          const a = state.annotations.find((x) => x.id === String(b.id));
+          if (!a) return send(res, 404, { error: 'Không có ghi chú này' });
+          if (a.by !== b.by && b.by !== 'chau') return send(res, 403, { error: 'Chỉ người viết ghi chú hay Châu sửa được' });
+          if (b.ticketId !== undefined) a.ticketId = /^[\w-]{1,40}$/.test(String(b.ticketId)) ? String(b.ticketId) : '';
+          await save(state);
+          return send(res, 200, { annotation: a, annotations: state.annotations });
+        }
+        if (!ANN_TAGS.includes(b.tag)) return send(res, 400, { error: 'Chọn một nhãn: sai vật lý, thiếu, hay tốt' });
+        const a = { id: `an${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, work: row.id, task: row.task,
+          part: cut(b.part, 40), quote: cut(b.quote, 400).trim(), prefix: cut(b.prefix, 60), suffix: cut(b.suffix, 60), cellRef: cut(b.cellRef, 80).trim(),
+          tag: b.tag, note: cut(b.note, 1000).trim(), by: b.by, at: new Date().toISOString(), ticketId: '' };
+        if (!/^(f\d{1,3}|final)$/.test(a.part)) return send(res, 400, { error: 'Không rõ tệp nào của bài làm' });
+        if (a.quote.length < 4 && !a.cellRef) return send(res, 400, { error: 'Bôi đen ít nhất 4 ký tự, hoặc chọn một ô' });
+        if (state.annotations.length >= 5000) return send(res, 409, { error: 'Đã có 5000 ghi chú: dọn bớt ghi chú cũ trước' });
+        state.annotations.push(a);
+        log(state, b.by, `gắn ghi chú "${ANN_TAG_LABEL[a.tag]}" trên bài làm ${row.task}`, href);
+        await save(state);
+        return send(res, 200, { annotation: a, annotations: state.annotations });
+      }
+      // /api/blind-review: one per person and work; saving again replaces it.
+      if (!BLIND_LEVELS.includes(b.level)) return send(res, 400, { error: 'Chọn mức: cao, trung bình hay thấp' });
+      const c = b.checks && typeof b.checks === 'object' ? b.checks : {};
+      const review = { id: '', work: row.id, task: row.task, checks: { vat_ly: !!c.vat_ly, du_yeu_cau: !!c.du_yeu_cau, so_lieu: !!c.so_lieu },
+        level: b.level, scoreAtReview: typeof row.score === 'number' && Number.isFinite(row.score) ? row.score : null, by: b.by, at: new Date().toISOString() };
+      const old = state.blindReviews.find((x) => x.work === row.id && x.by === b.by);
+      if (old) { review.id = old.id; Object.assign(old, review); } else { review.id = `br${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`; state.blindReviews.push(review); }
+      log(state, b.by, `đánh giá soát mù bài làm ${row.task}: mức ${review.level.replace('_', ' ')}`, href);
+      await save(state);
+      return send(res, 200, { blindReview: old || review, blindReviews: state.blindReviews });
     }
     // "Chỉnh giao diện" (public/tweaks.js, Châu 2026-12-14): on the local web only, a rename, a hidden part, a note for
     // Claude and two look tokens, kept until Claude moves them into the code. The hosted web takes its look from the code.

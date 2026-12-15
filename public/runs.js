@@ -922,7 +922,8 @@ actions['flag-lesson'] = async (t) => {
 };
 
 // ---------- tickets ----------
-export function newTicketDialog(pre = {}, lead = '') {
+// onSaved(ticket): told the new ticket once it is saved (a note on a work links itself to the ticket it started).
+export function newTicketDialog(pre = {}, lead = '', onSaved = null) {
   const dlg = openDialog(pre.trace ? 'Tạo phiếu lỗi từ cờ' : pre.work ? 'Mở phiếu lỗi từ bài làm' : 'Mở phiếu lỗi', h`${lead ? h`<p class="note-info" style="margin:0">${lead}</p>` : ''}
     ${pre.code ? h`<div class="row">${clsChip(pre.cls)}<span class="chip mono">${pre.code}</span><span class="small muted">${pre.task} · ${pre.step != null ? `bước #${pre.step}` : 'tin nhắn cuối'}</span></div>` : ''}
     ${pre.excerpt ? h`<pre class="log">${pre.excerpt}</pre>` : ''}
@@ -937,7 +938,7 @@ export function newTicketDialog(pre = {}, lead = '') {
     const task = dlg.querySelector('[data-k]').value;
     try {
       const r = await api('/api/ticket', { ticket: { ...pre, title, owner: dlg.querySelector('[data-o]').value, task, disc: pre.disc || taskOf(task)?.disc || '', note: dlg.querySelector('[data-n]').value } });
-      dlg.close(); toast(`Đã mở phiếu ${r.ticket.id} cho ${who(r.ticket.owner)}`); await refresh();
+      dlg.close(); toast(`Đã mở phiếu ${r.ticket.id} cho ${who(r.ticket.owner)}`); if (onSaved) await onSaved(r.ticket); await refresh();
     } catch (e) { dlg.querySelector('[data-msg]').textContent = e.message; }
   };
 }

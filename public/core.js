@@ -79,9 +79,10 @@ export function toast(t, kind = 'ok') {
 // 503 setup (store not connected); ws.js shows the matching screen. The header marks calls made by this page.
 let authHook = () => {};
 export const setAuthHook = (fn) => { authHook = fn; };
-export async function api(path, body) {
+// method: 'DELETE' for the one call that takes something back (/api/annotation); a body always goes as POST otherwise.
+export async function api(path, body, { method = 'POST' } = {}) {
   const headers = { 'x-requested-with': 'ple' };
-  const r = await fetch(path, body ? { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify({ ...body, by: S.as }) } : { headers });
+  const r = await fetch(path, body ? { method, headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify({ ...body, by: S.as }) } : { headers });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) {
     const e = Object.assign(new Error(j.error || `Lỗi ${r.status}`), { status: r.status, info: j });

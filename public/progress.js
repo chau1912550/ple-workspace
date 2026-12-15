@@ -19,7 +19,8 @@ export function ranTasks(d) {
   const valid = [...(d.scores || []), ...(d.runs || [])].filter((r) => r.valid && ids.has(r.task));
   return { any: new Set(valid.map((r) => r.task)), hermes: new Set(valid.filter(isHermes).map((r) => r.task)) };
 }
-// Tasks an engineer has looked at: a flag judged, the engineer check filled, or a remark written on the run's work.
+// Tasks an engineer has looked at: a flag judged, the engineer check filled, a remark written on the run's work, a note
+// marked on a passage of the work (inline review), or a judgement saved before the score was shown (blind review).
 export function reviewedTasks(d) {
   const ids = new Set(d.tasks.map((t) => t.id));
   const taskOfTrace = Object.fromEntries((d.runs || []).map((r) => [r.trace, r.task]));
@@ -27,6 +28,8 @@ export function reviewedTasks(d) {
   for (const k of Object.keys(d.state.verdicts || {})) seen.add(taskOfTrace[k.split(':')[0]]);
   for (const [tr, ec] of Object.entries(d.state.engChecks || {})) if (ec?.rows?.length) seen.add(ec.task || taskOfTrace[tr]);
   for (const c of d.state.comments || []) if (c.type === 'work') seen.add(c.task);
+  for (const a of d.state.annotations || []) seen.add(a.task);
+  for (const r of d.state.blindReviews || []) seen.add(r.task);
   return new Set([...seen].filter((x) => ids.has(x)));
 }
 // Lessons and open tickets by task. A lesson belongs to a task when it was written from that task's work, or from a

@@ -16,6 +16,8 @@ import { S, $, h, raw, api, toast, refresh, render, openDialog, copy, avatar, wh
   taskOf, commentsOf, commentsHtml, sendComment, insertMention, pullCmd } from './core.js';
 import { newTicketDialog, BENCH } from './runs.js';
 import { workHref, worksHref, taskHref } from './routes.js';
+import { tabHealth, healthButton, HEALTH_LEAD } from './telemetry.js';
+import { TAGS, LEVELS, CHECKS, MIN_QUOTE, anchorFromRange, cellKey, findCell, applyHighlightsToRoot, removeHighlight, blindMismatch, MISMATCH } from './annotate.js';
 
 const TEAM = ['chau', 'phuong', 'hoc', 'tuan', 'hung'];
 export const ROUTE = { api: 'API Vertex (trả tiền)', plan: 'Gói Antigravity', cu: 'Harness cũ' };
@@ -67,7 +69,7 @@ export function viewHarness(query) {
   const q = new URLSearchParams(query || '');
   // The third tab of old, "Kết quả đã chạy", is now "Bài làm đã chạy" under 29 bài dev: its addresses move there
   // before this view is reached (routes.js, legacyTarget).
-  const tab = ['agent', 'tool', 'theo-doi'].includes(q.get('tab')) ? q.get('tab') : 'tai';
+  const tab = ['agent', 'tool', 'theo-doi', 'suc-khoe'].includes(q.get('tab')) ? q.get('tab') : 'tai';
   packState();
   const d = packs();
   const latest = d?.harness[0];
@@ -83,10 +85,12 @@ export function viewHarness(query) {
     agent: 'Những tool agent có trong harness của đội khi làm bài: tool đội viết thêm, lệnh đội đặt sẵn trong máy bài, và tool có sẵn của Hermes.',
     tool: 'Các tool của đội và tool từng người tự viết. Mỗi tool ghi rõ ai chạy, để không ai chạy trùng và không việc nào bị bỏ sót.',
     'theo-doi': 'Xem một lượt Hermes đang chạy trên máy bạn: từng lời gọi model, token, trúng cache và tiền đã tiêu so với trần.',
+    'suc-khoe': HEALTH_LEAD,
   }[tab];
   const main = tab === 'tai' || tab === 'agent' ? (latest ? h`<a class="btn primary" href="/api/dist/harness/${latest.id}" download>Tải gói harness (.zip)</a>` : '')
-    : tab === 'tool' ? h`<button class="btn primary" data-act="hz-tool-new">Đăng tool</button>` : h`<button class="btn primary" data-act="hz-monitor-copy">Chép prompt dựng bảng</button>`;
-  const body = tab === 'theo-doi' ? tabMonitor() : !DI || DI.loading ? h`<p class="empty" role="status">Đang tải danh sách gói…</p>`
+    : tab === 'tool' ? h`<button class="btn primary" data-act="hz-tool-new">Đăng tool</button>` : tab === 'suc-khoe' ? healthButton() : h`<button class="btn primary" data-act="hz-monitor-copy">Chép prompt dựng bảng</button>`;
+  // "Sức khỏe Tool & Skill" counts from the run logs on the server; it does not wait for the pack index.
+  const body = tab === 'theo-doi' ? tabMonitor() : tab === 'suc-khoe' ? tabHealth(q) : !DI || DI.loading ? h`<p class="empty" role="status">Đang tải danh sách gói…</p>`
     : DI.error ? h`<div class="empty stack"><p>Không tải được danh sách gói: ${DI.error}</p><div><button class="btn" data-act="hz-reload">Tải lại</button></div></div>`
       : tab === 'tai' ? tabDownload(d) : tab === 'agent' ? tabAgent(d, q.get('id') || '') : tabTools(d);
   return h`<div class="ph"><div><h1 tabindex="-1">Harness &amp; Tool</h1><p>${lead}</p></div>${main}</div>
@@ -95,6 +99,7 @@ export function viewHarness(query) {
     <a role="tab" href="#/harness?tab=agent" aria-selected="${tab === 'agent'}">2 · Tool của agent${d?.agent_tools?.length ? ` · ${d.agent_tools.length}` : ''}</a>
     <a role="tab" href="#/harness?tab=tool" aria-selected="${tab === 'tool'}">3 · Tool và người chạy${d ? ` · ${d.tools.length + (S.d.state.tools || []).length}` : ''}</a>
     <a role="tab" href="#/harness?tab=theo-doi" aria-selected="${tab === 'theo-doi'}">4 · Bảng theo dõi lượt chạy</a>
+    <a role="tab" href="#/harness?tab=suc-khoe" aria-selected="${tab === 'suc-khoe'}">5 · Sức khỏe Tool &amp; Skill</a>
   </div>${body}`;
 }
 
@@ -481,7 +486,7 @@ export function tabWorks(d, q) {
     ${list.length ? h`<div style="overflow-x:auto"><table class="tbl hz-works"><tr><th>Bài</th><th>Lúc chạy</th><th>Đường chạy</th><th>Harness · model</th><th class="num">Phút</th><th class="num">USD</th><th class="num">Điểm</th><th>Bài làm</th></tr>
       ${list.map((w) => h`<tr><td><a class="mono task-link" href="${taskHref(w.task)}">${w.task}</a></td><td>${when(w.date)}</td><td><span class="chip hz-r-${w.route}">${ROUTE[w.route]}</span></td>
         <td class="small"><span class="mono">${w.harness}</span><br><span class="muted">${w.model}</span></td><td class="num">${isNum(w.minutes) ? dec(w.minutes, 1) : '—'}</td><td class="num">${usdCell(w)}</td>
-        <td class="num">${scoreHtml(w.score, w.measured)}</td>
+        <td class="num">${workScore(w)}</td>
         <td><div class="row" style="flex-wrap:nowrap"><a class="btn sm" href="${workHref(w.id, w.task)}" aria-label="Xem bài làm của ${w.task} lúc ${when(w.date)}">Xem bài</a><a class="quiet-act" href="/api/dist/works/${w.id}" download aria-label="Tải bài làm của ${w.task} lúc ${when(w.date)}">Tải</a></div></td></tr>`)}</table></div>`
       : h`<p class="empty">Không có lượt nào cho bộ lọc này. <a href="${worksHref('', '')}">Bỏ lọc</a></p>`}
     <p class="small muted"><b>Chỉ hiện lượt dùng được:</b> lượt hợp lệ, chạy xong, có bài làm thật và điểm trên 0.${out ? h` ${out} lượt khác không đưa lên: ${(d.works_left_out || []).map((x) => `${x.n} ${x.why}`).join('; ')}.` : ''} Điểm của mọi lượt vẫn ở trang <a href="#/bang-diem">Bảng điểm &amp; So sánh</a>.</p>
@@ -503,7 +508,20 @@ function mdHtml(text) {
   return out;
 }
 const cutNote = (what) => h`<p class="small muted wv-note">${what} Tải bài làm về để xem đủ.</p>`;
-function docHtml(v) {
+// The address of a cell as Excel writes it (row 0, column 2 → C1), and an Excel error value (#REF!, #DIV/0!…): the same
+// rules as lib/worklint.mjs, so a cell the scan counts is the cell painted here.
+const colName = (c) => { let s = ''; let n = c + 1; while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; };
+const cellRef = (row, col) => `${colName(col)}${row + 1}`;
+const EXCEL_ERR = /^#(REF|DIV\/0|VALUE|NAME\?|N\/A|NUM|NULL|SPILL|CALC)!?$/i;
+function mediaHtml(w, n, v) {
+  const list = v.media || [];
+  if (!list.length) return v.pictures ? cutNote(`Tệp có ${v.pictures} hình ở dạng web không hiện được.`) : '';
+  const src = (m) => `/api/work/${w.id}/docx-media/${n}/${m.idx}`;
+  return h`<section class="stack wv-media"><h4 class="wv-h2">Hình trong tệp Word · ${list.length}</h4>
+    <div class="wv-media-grid">${list.map((m) => h`<a class="wv-media-a" href="${src(m)}" target="_blank" rel="noopener" aria-label="Mở hình ${m.name} ở thẻ mới"><img src="${src(m)}" alt="${m.name}" loading="lazy" decoding="async"><span class="small">${m.name}</span></a>`)}</div>
+    ${v.pictures > list.length ? cutNote(`Còn ${v.pictures - list.length} hình ở dạng web không hiện được.`) : ''}</section>`;
+}
+function docHtml(v, w, n) {
   return h`<div class="wv-doc">${v.blocks.map((b) => (b.t === 'h' ? (b.n <= 1 ? h`<h3 class="wv-h1">${runsHtml(b.runs)}</h3>` : h`<h4 class="wv-h2">${runsHtml(b.runs)}</h4>`)
     : b.t === 'li' ? h`<p class="wv-li">${runsHtml(b.runs)}</p>`
       : b.t === 'table' ? h`<div class="wv-tw"><table class="tbl wv-t">${b.rows.map((r) => h`<tr>${r.cells.map((c) => {
@@ -511,25 +529,60 @@ function docHtml(v) {
         return r.head ? h`<th colspan="${c.span}">${inner}</th>` : h`<td colspan="${c.span}">${inner}</td>`; })}</tr>`)}</table></div>`
         : h`<p>${runsHtml(b.runs)}</p>`))}
     ${v.blocks.length ? '' : h`<p class="muted">Tệp Word này không có chữ.</p>`}
-    ${v.cut ? cutNote('Tệp dài, ở đây chỉ hiện phần đầu.') : ''}${v.pictures ? cutNote(`Tệp có ${v.pictures} hình, hình không hiện ở đây.`) : ''}</div>`;
+    ${v.cut ? cutNote('Tệp dài, ở đây chỉ hiện phần đầu.') : ''}${w ? mediaHtml(w, n, v) : ''}</div>`;
 }
-function sheetsHtml(v) {
-  return h`<div class="wv-sheets">${v.sheets.map((s) => h`<section class="stack"><h4 class="wv-h2">${s.name} <span class="small muted">· ${s.rows.length} dòng × ${s.rows[0]?.length ?? 0} cột</span></h4>
-    ${s.rows.length ? h`<div class="wv-tw"><table class="tbl wv-t wv-grid">${s.rows.map((r, i) => h`<tr>${r.map((c) => (i ? h`<td>${c}</td>` : h`<th>${c}</th>`))}</tr>`)}</table></div>` : h`<p class="small muted">Sheet trống.</p>`}
-    ${s.formulas ? h`<p class="small muted wv-note">${s.formulas} ô là công thức chưa có kết quả lưu sẵn (tệp do script ghi, chưa mở bằng Excel): ở đây hiện công thức.</p>` : ''}
+// A workbook: one sheet at a time behind a row of sheet buttons (rows × columns, and a red count of the Excel error
+// cells the scan found there), a filter for the rows of the sheet in view, error cells in red, formulas saved without a
+// result marked. Every cell carries its address (data-cell-ref), so the scan's chip can scroll to it.
+function sheetsHtml(v, n = 0, lint = null) {
+  const errs = lint?.issues?.find((i) => i.kind === 'excel_error')?.bySheet || {};
+  const many = v.sheets.length > 1;
+  return h`<div class="wv-sheets" data-sheets>
+    ${many ? h`<div class="wv-sheet-tabs" role="group" aria-label="Chọn sheet">${v.sheets.map((s, i) => { const e = errs[`${n}|${s.name}`] || 0; return h`<button class="wv-sheet-tab" data-sheet="${i}" aria-pressed="${i === 0}"><span>${s.name}</span> <span class="small">${s.rows.length}×${s.rows[0]?.length ?? 0}</span>${e ? h`<span class="wv-err-n" aria-label="${e} ô lỗi công thức">${e}</span>` : ''}</button>`; })}</div>` : ''}
+    ${v.sheets.some((s) => s.rows.length > 1) ? h`<label class="wv-filter"><span class="sr">Lọc dòng trong sheet đang xem</span><input type="search" data-sheet-filter placeholder="Lọc dòng trong sheet đang xem…" autocomplete="off"></label>` : ''}
+    ${v.sheets.map((s, i) => h`<section class="stack wv-sheet" data-sheet-i="${i}" data-sheet-name="${s.name}" ${i ? h`hidden` : ''}><h4 class="wv-h2">${s.name} <span class="small muted">· ${s.rows.length} dòng × ${s.rows[0]?.length ?? 0} cột</span></h4>
+    ${s.rows.length ? h`<div class="wv-tw"><table class="tbl wv-t wv-grid">${s.rows.map((r, ri) => h`<tr>${r.map((c, ci) => {
+      const cls = EXCEL_ERR.test(String(c).trim()) ? 'wv-err' : String(c).startsWith('=') ? 'wv-formula' : '';
+      return ri ? h`<td data-cell-ref="${cellRef(ri, ci)}" class="${cls}">${c}</td>` : h`<th data-cell-ref="${cellRef(ri, ci)}" class="${cls}">${c}</th>`; })}</tr>`)}</table></div>` : h`<p class="small muted">Sheet trống.</p>`}
+    ${s.formulas ? h`<p class="small muted wv-note">${s.formulas} ô là công thức chưa có kết quả lưu sẵn (tệp do script ghi, chưa mở bằng Excel): ở đây hiện công thức, tô nền nhạt.</p>` : ''}
     ${s.cut ? cutNote('Sheet lớn, ở đây chỉ hiện 400 dòng và 40 cột đầu.') : ''}</section>`)}
     ${v.sheets.length ? '' : h`<p class="muted">Tệp không có sheet nào đọc được.</p>`}${v.more ? cutNote(`Còn ${v.more} sheet nữa.`) : ''}</div>`;
 }
-function viewHtml(w, it, n) {
+const ZOOMS = [['fit', 'Vừa khung'], ['1', '100%'], ['1.5', '150%'], ['2', '200%']];
+function viewHtml(w, it, n, lint = null) {
   const v = it.view;
-  if (v.kind === 'doc') return docHtml(v);
-  if (v.kind === 'sheets') return sheetsHtml(v);
+  if (v.kind === 'doc') return docHtml(v, w, n);
+  if (v.kind === 'sheets') return sheetsHtml(v, n, lint);
+  if (v.kind === 'image') {
+    const src = `/api/work/${w.id}/asset/${n}`;
+    return h`<div class="wv-img" data-img><div class="row wv-zoom" role="group" aria-label="Thu phóng ảnh">
+      ${ZOOMS.map(([z, label]) => h`<button class="btn sm" data-zoom-to="${z}" aria-pressed="${z === 'fit'}">${label}</button>`)}
+      <a class="quiet-act" href="${src}" target="_blank" rel="noopener">Mở ảnh ở thẻ mới</a><span class="small muted">${size(it.bytes)}</span></div>
+      <div class="wv-img-box"><img src="${src}" alt="${it.name}" decoding="async"></div></div>`;
+  }
   if (v.kind === 'md') return h`<div class="doc wv-doc">${mdHtml(v.text)}${v.cut ? cutNote('Tệp dài, ở đây chỉ hiện phần đầu.') : ''}</div>`;
   if (v.kind === 'text') return h`<pre class="wv-pre" tabindex="0">${v.text}</pre>${v.cut ? cutNote('Tệp dài, ở đây chỉ hiện phần đầu.') : ''}`;
-  if (v.kind === 'pdf') return h`<div class="empty stack"><p><b>${it.name}</b> là tệp PDF, ${size(it.bytes)}.</p><div><a class="btn primary" href="/api/work/${w.id}/pdf/${n}" target="_blank" rel="noopener">Mở PDF ở thẻ mới</a></div></div>`;
+  if (v.kind === 'pdf') {
+    // The browser's own PDF reader in the panel; the new-tab link stays for a browser that does not show it there.
+    return h`<div class="wv-pdf-wrap stack"><div class="row"><a class="btn sm" href="/api/work/${w.id}/pdf/${n}" target="_blank" rel="noopener">Mở PDF ở thẻ mới</a><span class="small muted">${it.name} · ${size(it.bytes)}</span></div>
+      <iframe class="wv-pdf" src="/api/work/${w.id}/pdf/${n}" title="PDF ${it.name}" loading="lazy"></iframe></div>`;
+  }
   return h`<div class="empty stack"><p><b>${it.name}</b> · ${size(it.bytes)}</p><p>${v.why || 'Tệp này chưa xem được trên web.'}</p></div>`;
 }
-const KIND_LABEL = { doc: 'Word', sheets: 'Bảng tính', md: 'Markdown', text: 'Chữ, mã', pdf: 'PDF', none: 'Tải về để mở' };
+const KIND_LABEL = { doc: 'Word', sheets: 'Bảng tính', md: 'Markdown', text: 'Chữ, mã', pdf: 'PDF', image: 'Ảnh', none: 'Tải về để mở' };
+// "Quét nhanh kỹ thuật" above the work (lint from GET /api/work/<id>): one quiet line when nothing was found, else one
+// chip per kind of finding; a chip opens the file (and the sheet and cell) of its first finding.
+const LINT_CHIP = {
+  excel_error: (i) => [`${i.count} ô lỗi công thức`, `${[...new Set(i.samples.map((s) => s.value.toUpperCase()))].slice(0, 3).join(', ')}`, 'bad'],
+  unsaved_formula: (i) => [`${i.count} ô công thức chưa có kết quả`, i.list.map((x) => x.sheet).slice(0, 2).join(', '), 'warn'],
+  empty: (i) => [`${i.count} tệp hay sheet trống`, i.list.map((x) => x.sheet || x.file).slice(0, 2).join(', '), 'warn'],
+  placeholder: (i) => [`${i.count} chữ giữ chỗ quên điền`, 'TODO, TBD…', 'warn'],
+};
+export function lintHtml(lint) {
+  if (!lint) return '';
+  if (!lint.issues?.length) return h`<p class="wv-lint-ok small"><b>Quét nhanh:</b> không thấy lỗi công thức hay chỗ bỏ trống.</p>`;
+  return h`<span class="small"><b>Quét nhanh:</b></span>${lint.issues.map((i, k) => { const [t, sub, tone] = LINT_CHIP[i.kind]?.(i) || [i.kind, '', 'warn']; return h`<button class="wv-lint-chip ${tone}" data-lint-go="${k}">${t}${sub ? h` <span class="small">· ${sub}</span>` : ''}</button>`; })}`;
+}
 // What the panel has asked the server for, kept for this page load: the work of the last few runs opened (going back
 // to a run from its ticket form does not load it again) and each task's brief.
 const WORKS = new Map(); const BRIEFS = new Map();
@@ -542,6 +595,8 @@ function cached(map, key, path, keep) {
   }
   return map.get(key);
 }
+// One run's work (GET /api/work/<id>), shared by the panel and "So sánh 2 lượt" (workdiff.js).
+export const workData = (id) => cached(WORKS, id, `/api/work/${id}`, 4);
 // One task's brief, asked once per page load (the work panel and the dossier's first tab share it).
 export const briefOf = (task) => cached(BRIEFS, task, `/api/task-brief/${encodeURIComponent(task)}`, 40);
 // The task next to the agent's work: what is asked, what must be delivered, what went in. Text as the agent gets it.
@@ -563,17 +618,59 @@ export function briefHtml(b, { fold = false } = {}) {
       : h`<h4 class="wv-h2">Đề bài agent nhận</h4>${full}${note}`}</div>`;
 }
 const WIDE = matchMedia('(min-width: 980px)'); // from here the work and the side panel sit next to each other
+const NARROW = matchMedia('(max-width: 860px)'); // the phone layout of ws.js: the note bar sits at the bottom
+const cutText = (s, n) => { const t = String(s ?? ''); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
+// "Soát mù": the scores of the runs' work stay hidden until the reader has judged the work (or chose to see the score).
+// On or off for this browser (localStorage); a score seen without a judgement stays seen for this page load.
+const BLIND_KEY = 'ple_blind_review';
+export const blindOn = () => localStorage.getItem(BLIND_KEY) === '1';
+export const toggleBlind = () => localStorage.setItem(BLIND_KEY, blindOn() ? '0' : '1');
+const REVEALED = new Set();
+const myBlind = (w) => (S.d.state.blindReviews || []).find((r) => r.work === w.id && r.by === S.as);
+export const scoreHidden = (w) => blindOn() && !myBlind(w) && !REVEALED.has(w.id);
+// A run's score where a list shows it: the score, or the hidden mark while blind review keeps it back.
+export const workScore = (w) => (scoreHidden(w) ? h`<span class="wv-hidden-score" title="Soát mù đang bật: đánh giá bài làm để mở điểm">ẩn</span>` : scoreHtml(w.score, w.measured));
+const scoreLine = (w) => (scoreHidden(w) ? h`<span class="wv-hidden-score">Điểm đang ẩn · soát xong để mở</span>` : h`Điểm ${scoreHtml(w.score, w.measured)}`);
+const blindLabel = () => (blindOn() ? 'Soát mù: đang bật' : 'Soát mù');
+actions['wv-blind'] = () => { toggleBlind(); render(); };
+// The box above the work: the form "Đánh giá trước khi lật điểm" while the score is hidden (or when judging again), the
+// judgement next to the score once there is one, and '' when there is nothing to show.
+function blindHtml(w, redo = false) {
+  const mine = myBlind(w);
+  if (mine && !redo) {
+    const ok = Object.keys(CHECKS).filter((k) => mine.checks?.[k]);
+    const mm = blindMismatch(mine.level, w.score);
+    return h`<div class="row wv-blind-res"><span class="small"><b>Bạn đánh giá:</b> mức ${LEVELS[mine.level] || mine.level} · ${ok.length}/3 điều đạt${ok.length ? ` (${ok.map((k) => CHECKS[k].toLowerCase()).join(', ')})` : ''}</span>
+      <span class="small"><b>Điểm chấm:</b> ${scoreHtml(w.score, w.measured)}</span>
+      ${mm ? h`<span class="wv-mismatch" role="note">${MISMATCH[mm]}</span>` : ''}
+      <button class="quiet-act" data-act="wv-blind-redo">Đánh giá lại</button></div>`;
+  }
+  if (!redo && !blindOn()) return '';
+  if (!redo && REVEALED.has(w.id)) return h`<div class="row wv-blind-res"><span class="small muted">Bạn đã mở điểm mà chưa đánh giá bài này.</span><button class="quiet-act" data-act="wv-blind-redo">Đánh giá bài này</button></div>`;
+  const pre = mine || { checks: {}, level: '' };
+  return h`<div class="stack wv-blind-form" role="group" aria-labelledby="wv-bh-${w.id}">
+    <div class="row wv-blind-head"><h4 class="wv-h2" id="wv-bh-${w.id}">Đánh giá trước khi lật điểm</h4><span class="small muted">${mine ? 'Sửa đánh giá của bạn: lưu lại thì thay bản cũ.' : 'Điểm của lượt này đang ẩn. Tự đánh giá theo ba điều rồi lật điểm, để so mắt kỹ sư với bộ chấm.'}</span></div>
+    <div class="row wv-blind-checks">${Object.entries(CHECKS).map(([k, label]) => h`<label class="wv-check"><input type="checkbox" data-blind-check="${k}" ${pre.checks?.[k] ? h`checked` : ''}> ${label}</label>`)}</div>
+    <fieldset class="row wv-blind-level"><legend class="small">Theo bạn, bài này đạt mức</legend>${Object.entries(LEVELS).map(([k, label]) => h`<label class="wv-check"><input type="radio" name="wv-level-${w.id}" value="${k}" data-blind-level ${pre.level === k ? h`checked` : ''}> ${label}</label>`)}</fieldset>
+    <div class="row"><button class="btn sm" data-act="wv-blind-save">Lưu đánh giá &amp; Lật điểm</button>${mine || REVEALED.has(w.id) ? h`<button class="quiet-act" data-act="wv-blind-cancel">Thôi</button>` : h`<button class="quiet-act" data-act="wv-blind-skip">Mở điểm luôn không đánh giá</button>`}<span class="small tag-bad" data-blind-msg role="status"></span></div></div>`;
+}
 // The work panel, in two places with one code: the dialog (openWork, from a run's page) and the task dossier's tab
 // "Bài làm & Soát" (dossier.js). workHtml is its body, workActions its buttons, mountWork brings both to life.
 export function workHtml(w) {
-  return h`<div class="row hz-run wv-meta"><span class="chip hz-r-${w.route}">${ROUTE[w.route]}</span><span class="small">Điểm ${scoreHtml(w.score, w.measured)}</span>
-      <span class="small muted">${when(w.date)}${isNum(w.minutes) ? ` · ${dec(w.minutes, 1)} phút` : ''}${isNum(w.usd) ? ` · $${dec(w.usd, 2)}${w.usd_is_estimate ? ' (ước)' : ''}` : ''} · <span class="mono">${w.harness}</span> · ${w.model}</span></div>
+  const blind = blindHtml(w);
+  return h`<div class="row hz-run wv-meta"><span class="chip hz-r-${w.route}">${ROUTE[w.route]}</span><span class="small" data-score>${scoreLine(w)}</span>
+      <span class="small muted">${when(w.date)}${isNum(w.minutes) ? ` · ${dec(w.minutes, 1)} phút` : ''}${isNum(w.usd) ? ` · $${dec(w.usd, 2)}${w.usd_is_estimate ? ' (ước)' : ''}` : ''} · <span class="mono">${w.harness}</span> · ${w.model}</span>
+      <button class="quiet-act wv-blind-btn" data-act="wv-blind" aria-pressed="${blindOn()}" title="Ẩn điểm tới khi bạn tự đánh giá bài làm">${blindLabel()}</button>
+      <button class="quiet-act wv-widen" data-act="wv-widen" aria-pressed="false">Mở rộng khung đọc</button></div>
+    <div class="row wv-lint" data-lint role="group" aria-label="Quét nhanh kỹ thuật" hidden></div>
+    <div class="wv-blind" data-blind ${blind ? '' : h`hidden`}>${blind}</div>
     <div class="wv-split" data-split>
       <div class="wv-side-tabs" data-tabs role="group" aria-label="Chọn phần để xem"></div>
       <div class="wv-nav" data-nav role="group" aria-label="Chọn tệp của bài làm để xem"></div>
       <div class="wv-pane" data-pane><p class="muted" role="status">Đang mở bài làm…</p></div>
-      <div class="wv-side-body" data-side><div data-de><p class="muted" role="status">Đang mở đề…</p></div><div data-nx hidden>${commentsHtml('work', w.id)}</div></div>
-    </div>`;
+      <div class="wv-side-body" data-side><div data-de><p class="muted" role="status">Đang mở đề…</p></div><div data-nx hidden><section class="stack wv-anns" data-anns></section>${commentsHtml('work', w.id)}</div></div>
+    </div>
+    <div class="wv-anno-bar" data-anno-bar role="group" aria-label="Gắn ghi chú lên đoạn đã chọn" hidden></div>`;
 }
 // steps: false where the reader already is on that run's page.
 export function workActions(w, { steps = true } = {}) {
@@ -601,9 +698,11 @@ export function openWork(id, side = '') {
 // at: where to open. side '' (the work), 'de' or 'nx'; cur: the side panel shown next to the work on a wide screen;
 // part: the file read last. onState(st) hears every change, so a page painted again opens where the reader was.
 // afterTicket(st): what to show when the ticket form closes (the dialog opens the work again; the page is still there).
-// onRemark(): a remark was sent. Only the remark box is painted again here; the page around it repaints what the remark
-// changed (the task's state in the dossier head).
-export async function mountWork(root, w, { side = '', cur: cur0 = '', part = '', onState = () => {}, afterTicket = null, onRemark = () => {} } = {}) {
+// onRemark(): a remark, a note on the work or a blind judgement was saved. Only the panel's own parts are painted again
+// here; the page around it repaints what that changed (the task's state in the dossier head).
+// onBlind(): blind review was turned on or off, or a score was revealed: the page repaints the scores it shows.
+let lastTag = ''; // the label of the last note saved, chosen again for the next one
+export async function mountWork(root, w, { side = '', cur: cur0 = '', part = '', onState = () => {}, afterTicket = null, onRemark = () => {}, onBlind = () => {} } = {}) {
   const disc = taskOf(w.task)?.disc || '';
   const pane = root.querySelector('[data-pane]'); const nav = root.querySelector('[data-nav]');
   const split = root.querySelector('[data-split]'); const tabs = root.querySelector('[data-tabs]');
@@ -614,8 +713,9 @@ export async function mountWork(root, w, { side = '', cur: cur0 = '', part = '',
   let front = side ? 'side' : 'work';
   let shown = part;
   const tell = () => onState({ cur, front, part: shown });
+  const annsOf = () => (S.d.state.annotations || []).filter((a) => a.work === w.id);
   const paintTabs = () => {
-    const n = commentsOf('work', w.id).length;
+    const n = commentsOf('work', w.id).length + annsOf().length;
     const on = (k) => (k === 'work' ? front === 'work' : cur === k && (WIDE.matches || front === 'side'));
     // On a phone the three names are cut to their first words (.wv-long is hidden there), so all three fit in one row;
     // the full name stays as the button's label for a screen reader.
@@ -629,13 +729,175 @@ export async function mountWork(root, w, { side = '', cur: cur0 = '', part = '',
   WIDE.onchange = () => { if (split.isConnected) paintTabs(); };
   briefOf(w.task).then((b) => { if (de.isConnected) de.innerHTML = h`${briefHtml(b)}`.s; },
     (e) => { if (de.isConnected) de.innerHTML = h`<p class="empty">Không mở được đề của bài này: ${e.message}</p>`.s; });
+  // ---------- notes on the work (inline review, annotate.js) ----------
+  // A selection of at least MIN_QUOTE characters in the work (or text in one cell of a workbook) opens the note bar; the
+  // anchor is read at once, because a click in the bar's own field clears the selection. Saved notes are painted on the
+  // part in view after each paint of it, listed above the remarks, and a click on a painted note opens that list.
+  const annBox = root.querySelector('[data-anns]'); const bar = root.querySelector('[data-anno-bar]');
+  let pending = null; let partsList = []; let kindShown = ''; const lost = new Set();
+  const partName = (key) => partsList.find((p) => p.key === key)?.label || (key === 'final' ? 'Lời đáp cuối' : 'tệp của bài làm');
+  const mayDel = (a) => a.by === S.as || S.as === 'chau';
+  const annListHtml = () => {
+    const list = annsOf().sort((a, b) => String(a.at).localeCompare(String(b.at)));
+    return h`<h4 class="wv-h2">Ghi chú gắn trên bài · ${list.length}</h4>
+      ${list.length ? h`<ul class="wv-ann-list">${list.map((a) => h`<li class="wv-ann" data-ann-item="${a.id}" tabindex="-1">
+        <div class="row wv-ann-top"><span class="wv-tag wv-tag-${TAGS[a.tag] ? a.tag : 'thieu'}">${TAGS[a.tag] || a.tag}</span><span class="small muted">${who(a.by)} · ${ago(a.at)} · ${partName(a.part)}</span></div>
+        ${a.cellRef ? h`<p class="small"><span class="mono">Ô ${a.cellRef}</span>${a.quote ? h`: ${cutText(a.quote, 120)}` : ''}</p>` : h`<blockquote class="wv-ann-q">${cutText(a.quote, 220)}</blockquote>`}
+        ${a.note ? h`<p class="wv-ann-note">${a.note}</p>` : ''}
+        ${lost.has(a.id) ? h`<p class="small tag-bad">Không còn thấy đoạn này trong tệp: tệp đã đổi khi đóng gói lại.</p>` : ''}
+        <div class="row wv-ann-acts"><button class="btn sm" data-ann-go="${a.id}">Đi tới vị trí</button>
+          ${a.ticketId ? h`<a class="btn sm" href="#/phieu?p=${a.ticketId}" data-close>Phiếu ${a.ticketId}</a>` : h`<button class="btn sm" data-ann-ticket="${a.id}">Tạo phiếu lỗi</button>`}
+          ${mayDel(a) ? h`<button class="quiet-act" data-ann-del="${a.id}">Xóa</button>` : ''}</div>
+        ${mayDel(a) ? h`<div class="row wv-ann-confirm" data-ann-confirm hidden><span class="small">Xóa ghi chú này? Không lấy lại được.</span><button class="btn sm" data-ann-del-yes="${a.id}">Xóa hẳn</button><button class="quiet-act" data-ann-del-no>Giữ</button></div>` : ''}</li>`)}</ul>`
+        : h`<p class="small muted">Bôi đen một đoạn trong bài làm (ít nhất ${MIN_QUOTE} ký tự) hay chữ trong một ô bảng tính, rồi gắn nhãn Sai vật lý, Thiếu hay Tốt kèm một câu ghi chú. Ghi chú hiện ở đây và tô màu ngay trên bài.</p>`}`;
+  };
+  const paintAnns = () => { if (annBox?.isConnected) annBox.innerHTML = h`${annListHtml()}`.s; };
+  // The notes of the part in view, painted on it; the ones whose passage is gone are told in the list.
+  const paintMarks = () => {
+    const mine = annsOf().filter((a) => a.part === shown);
+    mine.forEach((a) => lost.delete(a.id));
+    applyHighlightsToRoot(pane, mine).missing.forEach((id) => lost.add(id));
+  };
+  const closeBar = () => { pending = null; bar.hidden = true; bar.style.cssText = ''; bar.innerHTML = h``.s; };
+  const openBar = (rect) => {
+    const what = pending.cellRef ? h`ô <b class="mono">${pending.cellRef}</b>${pending.quote ? h`: “${cutText(pending.quote, 90)}”` : ''}`
+      : h`“${cutText(pending.quote, 140)}”${pending.cut ? ' (giữ 400 ký tự đầu)' : ''}`;
+    bar.innerHTML = h`<p class="small wv-ab-q"><span class="muted">Ghi chú cho</span> ${what}</p>
+      <div class="row wv-ab-tags" role="group" aria-label="Nhãn của ghi chú">${Object.entries(TAGS).map(([k, label]) => h`<button type="button" class="wv-ab-tag wv-tag-${k}" data-ann-tag="${k}" aria-pressed="${k === lastTag}">${label}</button>`)}</div>
+      <label class="wv-ab-note"><span class="sr">Ghi chú</span><textarea rows="2" maxlength="1000" data-ann-note placeholder="Một câu ghi chú cho đoạn này (không bắt buộc)…"></textarea></label>
+      <div class="row wv-ab-acts"><button class="btn sm primary" data-act="ann-save">Lưu ghi chú</button><button class="btn sm" data-act="ann-cancel">Bỏ</button><span class="small tag-bad" data-ann-msg role="status"></span></div>`.s;
+    bar.hidden = false;
+    if (NARROW.matches || !rect) { bar.style.cssText = ''; return; }
+    // Wide screens: just under the selection (above it when there is no room), inside the window.
+    const bw = Math.min(440, innerWidth - 24);
+    bar.style.width = `${bw}px`;
+    const bh = bar.offsetHeight;
+    const top = rect.bottom + 8 + bh > innerHeight - 8 ? Math.max(8, rect.top - bh - 8) : rect.bottom + 8;
+    bar.style.top = `${Math.round(top)}px`; bar.style.left = `${Math.round(Math.min(Math.max(12, rect.left), innerWidth - bw - 12))}px`;
+  };
+  const TEXT_KINDS = ['doc', 'md', 'text', 'sheets', 'final'];
+  const readSelection = () => {
+    if (!pane.isConnected) { document.removeEventListener('selectionchange', onSelection); return; }
+    const sel = document.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount || !TEXT_KINDS.includes(kindShown)) return;
+    const range = sel.getRangeAt(0);
+    if (!pane.contains(range.commonAncestorContainer)) return;
+    const elOf = (n) => (n?.nodeType === 1 ? n : n?.parentElement);
+    const cell = elOf(range.startContainer)?.closest('[data-cell-ref]');
+    let at = null;
+    if (cell && cell === elOf(range.endContainer)?.closest('[data-cell-ref]')) at = { cellRef: cellKey(cell), quote: cell.textContent.trim().slice(0, 400), prefix: '', suffix: '' };
+    else { at = anchorFromRange(pane, range); if (!at || at.quote.length < MIN_QUOTE) return; }
+    pending = { ...at, part: shown };
+    openBar(range.getBoundingClientRect());
+  };
+  let selWait = 0;
+  const onSelection = () => { clearTimeout(selWait); selWait = setTimeout(readSelection, 220); };
+  document.addEventListener('selectionchange', onSelection);
+  bar.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); closeBar(); } };
+  // A painted note: open the list of notes at it.
+  const showNote = (id) => {
+    cur = 'nx'; front = 'side'; paintTabs(); tell();
+    const li = [...root.querySelectorAll('[data-ann-item]')].find((x) => x.dataset.annItem === id);
+    if (!li) return;
+    li.scrollIntoView({ block: 'nearest' }); li.focus({ preventScroll: true });
+    li.classList.add('wv-flash-item'); setTimeout(() => li.classList.remove('wv-flash-item'), 2400);
+  };
+  // "Đi tới vị trí": the part of the note, its sheet, then the cell or passage itself.
+  const goToNote = (a) => {
+    front = 'work'; paintTabs(); tell();
+    if (shown !== a.part) showPart(a.part);
+    let el = a.cellRef ? findCell(pane, a.cellRef) : null;
+    const sec = el?.closest('[data-sheet-i]');
+    if (sec?.hidden) pickSheet(sec.closest('[data-sheets]'), sec.dataset.sheetI);
+    el ||= [...pane.querySelectorAll('[data-ann]')].find((x) => x.dataset.ann === a.id);
+    if (!el) { toast('Không còn thấy đoạn này trong bài làm: tệp đã đổi khi đóng gói lại.', 'bad'); paintAnns(); return; }
+    el.scrollIntoView({ block: 'center', inline: 'nearest' }); el.focus({ preventScroll: true });
+    el.classList.add('wv-flash'); setTimeout(() => el.classList.remove('wv-flash'), 2400);
+  };
+  // ---------- Soát mù ----------
+  let redo = false;
+  const paintBlind = () => {
+    const sc = root.querySelector('[data-score]'); if (sc) sc.innerHTML = h`${scoreLine(w)}`.s;
+    const bb = root.querySelector('[data-act="wv-blind"]'); if (bb) { bb.setAttribute('aria-pressed', String(blindOn())); bb.textContent = blindLabel(); }
+    const box = root.querySelector('[data-blind]'); if (!box) return;
+    const html = blindHtml(w, redo);
+    box.innerHTML = h`${html}`.s; box.hidden = !html;
+  };
+  paintAnns();
   // Set before the work loads, so the side panel and the buttons answer while it does.
   let showPart = () => {};
+  let lint = null; let jump = () => {};
+  // "Mở rộng khung đọc" (wide screens): the work and the side panel at half and half; remembered on this browser.
+  const even = () => { const on = localStorage.getItem('ple_wv_even') === '1'; split.toggleAttribute('data-even', on); root.querySelector('[data-act="wv-widen"]')?.setAttribute('aria-pressed', String(on)); };
+  even();
+  // One sheet of a workbook in view; the filter applies to the sheet in view.
+  const pickSheet = (box, i) => {
+    box.querySelectorAll('[data-sheet]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sheet === String(i))));
+    box.querySelectorAll('[data-sheet-i]').forEach((s) => { s.hidden = s.dataset.sheetI !== String(i); });
+    const f = box.querySelector('[data-sheet-filter]'); if (f?.value) filterRows(box, f.value);
+  };
+  const filterRows = (box, term) => {
+    const t = term.trim().toLowerCase();
+    const sheet = box.querySelector('[data-sheet-i]:not([hidden])');
+    sheet?.querySelectorAll('tr').forEach((tr, i) => { tr.hidden = !!t && i > 0 && !tr.textContent.toLowerCase().includes(t); });
+  };
+  root.onkeydown = (e) => {
+    const mk = (e.key === 'Enter' || e.key === ' ') && e.target.closest?.('[data-ann]');
+    if (mk && pane.contains(mk)) { e.preventDefault(); showNote(mk.dataset.ann); }
+  };
+  root.oninput = (e) => { const f = e.target.closest?.('[data-sheet-filter]'); if (f) filterRows(f.closest('[data-sheets]'), f.value); };
   // The panel answers its own clicks. In the page they stop here, so the page-wide handlers (a remark sent by
   // actions['cmt-send']) do not act on them a second time.
   root.onclick = async (e) => {
     const part = e.target.closest('[data-part]');
     if (part) { e.stopPropagation(); showPart(part.dataset.part); root.querySelector(`[data-part="${part.dataset.part}"]`)?.focus(); return; }
+    const sh = e.target.closest('[data-sheet]');
+    if (sh) { e.stopPropagation(); pickSheet(sh.closest('[data-sheets]'), sh.dataset.sheet); return; }
+    const zb = e.target.closest('[data-zoom-to]');
+    if (zb) {
+      e.stopPropagation();
+      const box = zb.closest('[data-img]'); const img = box?.querySelector('img'); if (!img) return;
+      const z = zb.dataset.zoomTo;
+      if (z === 'fit') { img.style.width = ''; img.style.maxWidth = ''; } else { img.style.maxWidth = 'none'; img.style.width = `${Math.round((img.naturalWidth || img.width) * Number(z))}px`; }
+      box.querySelectorAll('[data-zoom-to]').forEach((b) => b.setAttribute('aria-pressed', String(b === zb)));
+      return;
+    }
+    const lg = e.target.closest('[data-lint-go]');
+    if (lg) { e.stopPropagation(); jump(lint?.issues?.[+lg.dataset.lintGo]); return; }
+    const tg = e.target.closest('[data-ann-tag]');
+    if (tg) { e.stopPropagation(); bar.querySelectorAll('[data-ann-tag]').forEach((x) => x.setAttribute('aria-pressed', String(x === tg))); return; }
+    const go = e.target.closest('[data-ann-go]');
+    if (go) { e.stopPropagation(); const a = annsOf().find((x) => x.id === go.dataset.annGo); if (a) goToNote(a); return; }
+    const del = e.target.closest('[data-ann-del]');
+    if (del) { e.stopPropagation(); const li = del.closest('[data-ann-item]'); li.querySelector('[data-ann-confirm]').hidden = false; li.querySelector('[data-ann-del-yes]').focus(); return; }
+    if (e.target.closest('[data-ann-del-no]')) { e.stopPropagation(); e.target.closest('[data-ann-confirm]').hidden = true; return; }
+    const yes = e.target.closest('[data-ann-del-yes]');
+    if (yes) {
+      e.stopPropagation(); yes.disabled = true;
+      const id = yes.dataset.annDelYes;
+      try {
+        const r = await api('/api/annotation', { id, work: w.id }, { method: 'DELETE' });
+        S.d.state.annotations = r.annotations; removeHighlight(pane, id); lost.delete(id);
+        paintAnns(); paintTabs(); onRemark(); toast('Đã xóa ghi chú');
+      } catch (err) { yes.disabled = false; toast(err.message, 'bad'); }
+      return;
+    }
+    const tk = e.target.closest('[data-ann-ticket]');
+    if (tk) {
+      e.stopPropagation();
+      const a = annsOf().find((x) => x.id === tk.dataset.annTicket); if (!a) return;
+      const where = a.cellRef ? `ô ${a.cellRef}` : `"${cutText(a.quote, 160)}"`;
+      const pre = { task: w.task, disc, owner: OWNER_OF[disc] || S.as, work: w.id, harness: `${w.harness} · ${w.model}`,
+        title: cutText(a.note || `${TAGS[a.tag] || ''}: ${a.quote || a.cellRef}`, 90),
+        note: `Ghi chú gắn trên bài (${TAGS[a.tag] || a.tag}) ở ${partName(a.part)}, ${where}.${a.note ? `\n${a.note}` : ''}\nLượt ${when(w.date)} · ${ROUTE[w.route]} · ${w.harness} · ${w.model}.` };
+      // The note links itself to the ticket when its writer (or Châu) opens it.
+      newTicketDialog(pre, `Phiếu mở từ ghi chú của ${who(a.by)} trên bài làm ${w.task}. Ghi rõ agent sai hay thiếu chỗ nào so với đề.`,
+        mayDel(a) ? async (t) => { try { await api('/api/annotation', { id: a.id, work: w.id, ticketId: t.id }); } catch { /* the ticket stands without the link */ } } : null);
+      if (afterTicket) $('#dlg').addEventListener('close', () => afterTicket({ cur, front, part: shown }), { once: true });
+      return;
+    }
+    const mk = e.target.closest('[data-ann]');
+    if (mk && pane.contains(mk) && document.getSelection()?.isCollapsed !== false) { e.stopPropagation(); showNote(mk.dataset.ann); return; }
     const tab = e.target.closest('[data-side-tab]');
     if (tab) {
       e.stopPropagation();
@@ -644,6 +906,43 @@ export async function mountWork(root, w, { side = '', cur: cur0 = '', part = '',
       paintTabs(); tell(); root.querySelector(`[data-side-tab="${k}"]`)?.focus(); return;
     }
     const b = e.target.closest('[data-act]'); if (!b || !root.contains(b)) return;
+    if (b.dataset.act === 'wv-widen') { e.stopPropagation(); localStorage.setItem('ple_wv_even', localStorage.getItem('ple_wv_even') === '1' ? '0' : '1'); even(); return; }
+    if (b.dataset.act === 'ann-cancel') { e.stopPropagation(); closeBar(); return; }
+    if (b.dataset.act === 'ann-save') {
+      e.stopPropagation();
+      const tag = bar.querySelector('[data-ann-tag][aria-pressed="true"]')?.dataset.annTag;
+      const msg = bar.querySelector('[data-ann-msg]');
+      if (!tag) { msg.textContent = 'Chọn một nhãn: sai vật lý, thiếu, hay tốt.'; return; }
+      if (!pending) { closeBar(); return; }
+      const { cut, ...anchor } = pending;
+      b.disabled = true;
+      try {
+        const r = await api('/api/annotation', { work: w.id, ...anchor, tag, note: bar.querySelector('[data-ann-note]').value });
+        S.d.state.annotations = r.annotations; lastTag = tag;
+        if (r.annotation.part === shown) applyHighlightsToRoot(pane, [r.annotation]).missing.forEach((id) => lost.add(id));
+        closeBar(); document.getSelection()?.removeAllRanges();
+        paintAnns(); paintTabs(); onRemark(); toast('Đã gắn ghi chú lên bài làm');
+      } catch (err) { msg.textContent = err.message; b.disabled = false; }
+      return;
+    }
+    if (b.dataset.act === 'wv-blind') { e.stopPropagation(); toggleBlind(); redo = false; paintBlind(); onBlind(); return; }
+    if (b.dataset.act === 'wv-blind-skip') { e.stopPropagation(); REVEALED.add(w.id); redo = false; paintBlind(); onBlind(); return; }
+    if (b.dataset.act === 'wv-blind-redo') { e.stopPropagation(); redo = true; paintBlind(); root.querySelector('[data-blind] input')?.focus(); return; }
+    if (b.dataset.act === 'wv-blind-cancel') { e.stopPropagation(); redo = false; paintBlind(); return; }
+    if (b.dataset.act === 'wv-blind-save') {
+      e.stopPropagation();
+      const box = root.querySelector('[data-blind]'); const msg = box.querySelector('[data-blind-msg]');
+      const level = box.querySelector('[data-blind-level]:checked')?.value;
+      if (!level) { msg.textContent = 'Chọn mức: cao, trung bình hay thấp.'; box.querySelector('[data-blind-level]')?.focus(); return; }
+      const checks = Object.fromEntries([...box.querySelectorAll('[data-blind-check]')].map((x) => [x.dataset.blindCheck, x.checked]));
+      b.disabled = true;
+      try {
+        const r = await api('/api/blind-review', { work: w.id, checks, level });
+        S.d.state.blindReviews = r.blindReviews; redo = false;
+        paintBlind(); onRemark(); onBlind(); toast('Đã lưu đánh giá, điểm đã lật');
+      } catch (err) { msg.textContent = err.message; b.disabled = false; }
+      return;
+    }
     if (b.dataset.act === 'cmt-at') { e.stopPropagation(); insertMention(b.dataset.target, b.dataset.name, root); return; }
     if (b.dataset.act === 'cmt-send') { e.stopPropagation(); try { if (await sendComment(b.dataset.target, root)) { paintTabs(); onRemark(); } } catch (err) { toast(err.message, 'bad'); } return; }
     if (b.dataset.act === 'wv-ticket') {
@@ -656,22 +955,44 @@ export async function mountWork(root, w, { side = '', cur: cur0 = '', part = '',
     }
   };
   let r;
-  try { r = await cached(WORKS, w.id, `/api/work/${w.id}`, 4); } catch (e) { if (pane.isConnected) pane.innerHTML = h`<p class="empty">Không mở được bài làm: ${e.message}</p>`.s; return; }
+  try { r = await workData(w.id); } catch (e) { if (pane.isConnected) pane.innerHTML = h`<p class="empty">Không mở được bài làm: ${e.message}</p>`.s; return; }
   if (!pane.isConnected) return;
   // The parts to read: each delivered file and the final message, the readable ones first. Opened at once: the file a
   // person reads (a Word memo, a Markdown report), else a workbook, else text; the final message when no file reads.
-  const parts = (r.items || []).map((it, n) => ({ key: `f${n}`, label: it.name, sub: `${it.in ? `trong ${it.in} · ` : ''}${KIND_LABEL[it.view.kind] || ''}`, kind: it.view.kind, html: () => viewHtml(w, it, n) }));
+  lint = r.lint || null;
+  const lintBox = root.querySelector('[data-lint]');
+  if (lintBox && lint) { lintBox.innerHTML = h`${lintHtml(lint)}`.s; lintBox.hidden = false; }
+  const parts = (r.items || []).map((it, n) => ({ key: `f${n}`, label: it.name, sub: `${it.in ? `trong ${it.in} · ` : ''}${KIND_LABEL[it.view.kind] || ''}`, kind: it.view.kind, html: () => viewHtml(w, it, n, lint) }));
   if (r.final || !parts.length) parts.push({ key: 'final', label: 'Lời đáp cuối', sub: r.final ? `${r.final.length.toLocaleString('vi-VN')} ký tự` : 'không có', kind: 'final', html: () => (r.final ? h`<div class="doc wv-doc">${mdHtml(r.final)}</div>` : h`<p class="empty">Lượt này không có lời đáp cuối.</p>`) });
-  const RANK = ['doc', 'md', 'sheets', 'text', 'pdf', 'final', 'none']; // files that only download come last
+  const RANK = ['doc', 'md', 'sheets', 'text', 'pdf', 'image', 'final', 'none']; // files that only download come last
   parts.sort((a, b) => RANK.indexOf(a.kind) - RANK.indexOf(b.kind));
   const first = parts[0];
+  partsList = parts;
   showPart = (key) => {
     const p = parts.find((x) => x.key === key) || first;
+    if (pending && pending.part !== p.key) closeBar();
     nav.innerHTML = h`${parts.map((x) => h`<button class="wv-tab" data-part="${x.key}" aria-pressed="${x.key === p.key}"><span class="wv-tab-n">${x.label}</span><span class="small">${x.sub}</span></button>`)}`.s;
     pane.innerHTML = p.html().s; pane.scrollTop = 0;
-    shown = p.key; tell();
+    shown = p.key; kindShown = p.kind; tell();
+    paintMarks(); paintAnns();
   };
   showPart(part || first.key);
+  // A scan chip: open the file of the first finding; for a cell (an Excel error), its sheet, then the cell itself.
+  jump = (issue) => {
+    if (!issue) return;
+    const at = issue.samples?.[0] || issue.list?.[0];
+    if (!at) return;
+    front = 'work'; paintTabs();
+    showPart(at.itemIdx === -1 ? 'final' : `f${at.itemIdx}`);
+    const box = pane.querySelector('[data-sheets]');
+    if (box && at.sheet != null) {
+      const sheets = r.items[at.itemIdx]?.view?.sheets || [];
+      const i = sheets.findIndex((s) => s.name === at.sheet);
+      if (i >= 0) pickSheet(box, i);
+    }
+    const cell = at.ref ? pane.querySelector(`[data-sheet-i]:not([hidden]) [data-cell-ref="${at.ref}"]`) : null;
+    if (cell) { cell.scrollIntoView({ block: 'center', inline: 'center' }); cell.classList.add('wv-flash'); setTimeout(() => cell.classList.remove('wv-flash'), 2400); }
+  };
 }
 // Leaving the page forgets the opened address, so a link to the same run or tool opens it again.
 window.addEventListener('hashchange', () => { if (!here()) S.hzHash = null; });

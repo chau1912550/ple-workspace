@@ -6,12 +6,14 @@
 //   phieu    Phiếu & Bài học     the tickets and lessons of this task, and the two buttons that start one
 // Nothing is written here twice: every part is the function its own page uses. Markup goes into the page only as the
 // result of h`` (escaped), like the work panel of harness.js.
-import { S, h, DISC, OWNER_OF, who, hhmm, when, scoreHtml, taskOf, itemOf, lessonTitle, st, actions, toast } from './core.js';
+import { S, h, DISC, OWNER_OF, who, hhmm, when, taskOf, itemOf, lessonTitle, st, actions, toast, render } from './core.js';
 import { taskStage, lessonsByTask, ticketsByTask } from './progress.js';
 import { runKit, kitRuns, scoresTable, ticketTable, newTicketDialog } from './runs.js';
-import { packState, briefOf, briefHtml, workHtml, workActions, mountWork, ROUTE } from './harness.js';
+import { packState, briefOf, briefHtml, workHtml, workActions, mountWork, ROUTE, blindOn, workScore } from './harness.js';
 import { oneTask } from './agent.js';
-import { DOSSIER_TABS, taskHref, workHref, worksHref } from './routes.js';
+import { DOSSIER_TABS, taskHref, workHref, worksHref, runPairHref } from './routes.js';
+import { compareView } from './workdiff.js';
+import { pickDefaultPair } from './rundiff.js';
 
 const TAB_LABEL = { de: 'Đề & Chạy bài', 'bai-lam': 'Bài làm & Soát', 'nhat-ky': 'Nhật ký từng bước', agent: 'Agent thấy gì', phieu: 'Phiếu & Bài học' };
 const TICKET_ORDER = ['mo', 'dang_sua', 'cho_do', 'dong']; // open tickets first
@@ -41,7 +43,9 @@ function factsHtml(t) {
   const state = stage.k === 'running' ? h`<b>${stage.label}</b>: ${stage.by === S.as ? 'bạn' : who(stage.by)} giữ tới ${hhmm(stage.until)}`
     : stage.k === 'done' ? h`<b>${stage.label}</b>${stage.lessons ? ` · ${stage.lessons} bài học rút ra` : ' · chưa có bài học nào rút ra'}` : h`<b>${stage.label}</b>`;
   // The score the map's cell shows: the best valid Hermes score, or the best on another harness when Hermes has none.
-  const best = stage.bestHermes != null ? ` · điểm Hermes hợp lệ tốt nhất ${dec(stage.bestHermes)}`
+  // "Soát mù" on the tab of the work: the scores stay out of sight there, this line's included.
+  const blind = blindOn() && /[?&]tab=bai-lam(&|$)/.test(location.hash);
+  const best = blind ? ' · điểm đang ẩn (soát mù)' : stage.bestHermes != null ? ` · điểm Hermes hợp lệ tốt nhất ${dec(stage.bestHermes)}`
     : `${stage.hermes ? ' · có lượt Hermes hợp lệ' : stage.ran ? ' · chưa có lượt Hermes hợp lệ' : ''}${stage.best != null ? ` · điểm hợp lệ tốt nhất trên harness khác ${dec(stage.best)}` : ''}`;
   return h`${DISC[t.disc]} · phụ trách ${owner === S.as ? 'bạn' : who(owner)} · Trạng thái: ${state}${best}`;
 }
@@ -108,7 +112,10 @@ function tabWork(t, q, ps, works, stage) {
         : h`<p>Bài chưa có lượt nào chạy ra kết quả, nên chưa có bài làm để soát.</p>
           <p class="small muted">Việc cần làm: nhận chạy bài và làm theo 4 bước ở tab <a href="${taskHref(t.id, 'de')}">Đề &amp; Chạy bài</a>.</p>`}</section>`;
   }
+  // &so=<A>,<B>: two runs side by side (workdiff.js), from "So sánh 2 lượt".
+  if (q.has('so') && works.length >= 2) return compareView(t, works, q.get('so'));
   const w = works.find((x) => x.id === q.get('xem')) || works[0];
+  const pair = pickDefaultPair(works, w.id);
   const o = ['nx', 'de'].includes(q.get('o')) ? q.get('o') : '';
   const key = `${w.id}|${location.hash}`;
   if (PANEL.key !== key) Object.assign(PANEL, { key, at: { side: o } });
@@ -117,11 +124,15 @@ function tabWork(t, q, ps, works, stage) {
     if (!root || root.dataset.id !== w.id) return;
     const at = PANEL.at;
     mountWork(root, w, { side: at.front ? (at.front === 'side' ? at.cur : '') : at.side || '', cur: at.cur || '', part: at.part || '',
-      onState: (x) => { if (PANEL.key === key) PANEL.at = { ...x }; }, onRemark: () => paintFacts(t) });
+      onState: (x) => { if (PANEL.key === key) PANEL.at = { ...x }; }, onRemark: () => paintFacts(t), onBlind: () => render() });
   }, 0);
-  return h`<section class="stack"><h2>Các lượt có bài làm · ${works.length}</h2>
+  // "Soát mù": one switch for this browser (the same as the panel's); while on, every score of this tab stays hidden
+  // until the reader has judged that run's work.
+  return h`<div class="row dz-blind"><button class="btn sm" data-act="wv-blind" aria-pressed="${blindOn()}">${blindOn() ? 'Soát mù: đang bật' : 'Bật soát mù'}</button>
+      <span class="small muted">${blindOn() ? 'Điểm của mỗi lượt ẩn tới khi bạn tự đánh giá bài làm của lượt đó.' : 'Ẩn điểm tới khi bạn tự đánh giá bài làm, để mắt kỹ sư không bị điểm dẫn.'}</span></div>
+    <section class="stack"><div class="row dz-runs-head"><h2>Các lượt có bài làm · ${works.length}</h2>${pair ? h`<a class="btn sm" href="${runPairHref(t.id, pair.a, pair.b)}">So sánh 2 lượt</a>` : ''}</div>
       <ul class="dz-runs">${works.map((x) => h`<li><a class="dz-run" href="${workHref(x.id, t.id)}" ${x.id === w.id ? h`aria-current="true"` : ''}>
-        <span class="dz-run-t">${when(x.date)}</span><span class="small muted">${ROUTE[x.route] || x.route} · ${x.harness}</span><span class="small">Điểm ${scoreHtml(x.score, x.measured)}</span></a></li>`)}</ul></section>
+        <span class="dz-run-t">${when(x.date)}</span><span class="small muted">${ROUTE[x.route] || x.route} · ${x.harness}</span><span class="small">Điểm ${workScore(x)}</span></a></li>`)}</ul></section>
     <section class="stack"><h2>Đọc bài làm · ${when(w.date)}</h2>
       <div class="dz-work" id="dz-work" data-id="${w.id}">${workHtml(w)}<div class="row dz-acts">${workActions(w)}</div></div></section>`;
 }

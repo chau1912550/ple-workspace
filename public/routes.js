@@ -9,6 +9,8 @@ export const taskHref = (id, tab = '') => `#/bai/${encodeURIComponent(id)}${tab 
 // which looks the task up in the pack index and moves on to the dossier.
 export const workHref = (id, task = '', o = '') => (task ? `${taskHref(task, 'bai-lam')}&xem=${encodeURIComponent(id)}` : `#/luot?tab=bai-lam&xem=${encodeURIComponent(id)}`)
   + (o ? `&o=${o}` : '');
+// Two runs of one task compared (dossier.js → workdiff.js): A on the left, B on the right, changes counted from A to B.
+export const runPairHref = (task, a, b) => `${taskHref(task, 'bai-lam')}&so=${encodeURIComponent(a)},${encodeURIComponent(b)}`;
 export const worksHref = (route = '', task = '') => `#/luot?tab=bai-lam${route ? `&duong=${route}` : ''}${task ? `&bai=${encodeURIComponent(task)}` : ''}`;
 export const COMPARE_HREF = '#/bang-diem?tab=so-sanh';
 
@@ -18,7 +20,7 @@ export const COMPARE_HREF = '#/bang-diem?tab=so-sanh';
 export const SUBNAV = {
   luot: [['', 'Các bài'], ['luot', 'Lượt có log'], ['bai-lam', 'Bài làm đã chạy']],
   'bang-diem': [['', 'Bảng điểm'], ['so-sanh', 'So sánh phiên bản']],
-  harness: [['', 'Tải harness'], ['agent', 'Tool của agent'], ['tool', 'Tool và người chạy'], ['theo-doi', 'Bảng theo dõi lượt chạy']],
+  harness: [['', 'Tải harness'], ['agent', 'Tool của agent'], ['tool', 'Tool và người chạy'], ['theo-doi', 'Bảng theo dõi lượt chạy'], ['suc-khoe', 'Sức khỏe Tool & Skill']],
   agent: [['', 'Một bài'], ['ma-tran', 'Ma trận 29 bài'], ['danh-muc', 'Danh mục note']],
 };
 export const subHref = (page, key = '') => `#/${page}${key ? `?tab=${key}` : ''}`;

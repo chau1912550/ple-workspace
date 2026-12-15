@@ -87,7 +87,8 @@ test('the Harness page lists the agent tools and gives each tool a page of its o
   assert.match(part, /không có trong gói hiện tại/, 'an address of a tool that is gone says so');
   assert.match(js, /Xem từng tool làm gì/, 'the download tab points to the list');
   const routes = await readFile(join(ROOT, 'public', 'routes.js'), 'utf8');
-  assert.match(routes, /harness: \[\['', 'Tải harness'\], \['agent', 'Tool của agent'\], \['tool', 'Tool và người chạy'\], \['theo-doi', 'Bảng theo dõi lượt chạy'\]\]/, 'listed in the sidebar');
+  // The fifth sub-page, "Sức khỏe Tool & Skill" (2026-12-14, telemetry.js), comes last; the four before keep their place.
+  assert.match(routes, /harness: \[\['', 'Tải harness'\], \['agent', 'Tool của agent'\], \['tool', 'Tool và người chạy'\], \['theo-doi', 'Bảng theo dõi lượt chạy'\], \['suc-khoe', 'Sức khỏe Tool & Skill'\]\]/, 'listed in the sidebar');
 });
 
 test('the file backend reads dist/ of the project and never leaves the dist folders', async () => {

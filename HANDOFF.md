@@ -1706,3 +1706,64 @@ như dòng bàn giao trên.
 - [VĐ] Đổi chữ khớp theo chữ: chữ ghép trong câu dài (> 80 ký tự) không đổi; chữ trong `aria-label` hay `title` không đổi.
   Đủ cho nhãn và tiêu đề; muốn đổi tận gốc thì dùng "Chép yêu cầu cho Claude".
 - Bàn giao: commit ở máy, chưa push (tính năng chỉ ở bản ở máy).
+
+### Ghi thêm 2026-12-14 16:30 (4 giai đoạn soát bài làm trên web)
+- Mục tiêu: Châu dán đặc tả 4 giai đoạn, chọn "Do it here": (1) xem bài trực quan và quét nhanh kỹ thuật, (2) ghi chú bôi
+  đen trên bài và soát mù ẩn điểm, (3) so 2 lượt của một bài, (4) trang Sức khỏe Tool & Skill. Luật trong đặc tả: không gói
+  npm, mọi chữ qua `h```, lõi thuần để test, POST/DELETE cần `x-requested-with: ple`, `by` lấy từ phiên, cắt độ dài, không
+  đọc `grader/` hay `artifacts/`, **không tự commit, không push**.
+- Nhật ký (theo thứ tự làm, cùng phiên):
+  - GĐ1 · `lib/workview.mjs` (ảnh, hình trong Word, `workAsset`, `workDocxMedia`), `lib/worklint.mjs` (mới), `server.mjs`
+    (`/api/work/<id>/asset/<n>`, `/docx-media/<n>/<m>`, `lint`), `public/harness.js`, `public/ws.css`,
+    `tests/worklint.test.mjs` (mới).
+  - GĐ2 · `server.mjs` (`annotations`, `blindReviews`, `POST`/`DELETE /api/annotation`, `POST /api/blind-review`),
+    `public/annotate.js` (mới), `public/harness.js` (thanh ghi chú, tô lại sau mỗi lần vẽ, danh sách, phiếu từ ghi chú,
+    soát mù), `public/dossier.js`, `public/progress.js` (`reviewedTasks`), `public/core.js` (`api(..., { method })`),
+    `public/runs.js` (`newTicketDialog(pre, lead, onSaved)`), `public/ws.css`, `tests/annotate.test.mjs` (mới),
+    `tests/map.test.mjs`.
+  - GĐ3 · `public/rundiff.js` (mới), `public/workdiff.js` (mới), `public/routes.js` (`runPairHref`),
+    `public/dossier.js`, `public/dossier.css`, `tests/rundiff.test.mjs` (mới), `tests/dossier.test.mjs`.
+  - GĐ4 · `lib/telemetry.mjs` (mới), `server.mjs` (`GET /api/telemetry`, RAM 2 phút), `public/telemetry.js` (mới),
+    `public/routes.js` (SUBNAV thứ 5), `public/harness.js` (tab và dải `.in-nav`), `public/ws.css`,
+    `tests/telemetry.test.mjs` (mới), `tests/harness.test.mjs` (danh sách SUBNAV thêm trang con thứ 5).
+  - `CLAUDE.md`: mục "Soát bài làm trên web", số test.
+- [KQ] 16:2x, `node --check` mọi tệp `server.mjs`, `public/*.js`, `lib/*.mjs`: không lỗi. `node --test tests/*.mjs`: 19 tệp,
+  **122/122** (trước đặc tả: 15 tệp, 96 bài). `node tools/leak-scan.mjs`: "Đã quét 82 tệp, 49 commit, 43424 cụm 9 chữ của
+  đề: sạch."
+- [KQ] Thử trên máy chủ dữ liệu tạm (`ple-workspace-try`, cổng 5184; đã tắt sau khi thử), màn 1440 px:
+  - bôi đen trên bản ghi nhớ Word của `fire-test-validation-memo` → thanh ghi chú hiện ngay dưới chỗ chọn; chọn nhãn, gõ ghi
+    chú, lưu → chữ tô đỏ gạch sóng, tab "Nhận xét kỹ sư · 1", dòng trạng thái bài đổi "Đã soát"; tải lại trang vẫn tô đúng chỗ;
+    bấm chỗ tô thì mở danh sách ghi chú;
+  - ô `duct_assignment!A2` của `calc_book.xlsx` (`lv-cable-sizing`): chọn 2 ký tự trong ô vẫn ghi được (ghi chú ô); "Đi tới
+    vị trí" chuyển đúng sheet và nháy ô; "Tạo phiếu lỗi" điền sẵn rồi tạo P4, ghi chú tự gắn `ticketId` P4; Xóa hỏi lại trong
+    dòng rồi gỡ cả chỗ tô;
+  - soát mù: điểm 9 lượt thành "ẩn", dòng đầu hồ sơ "điểm đang ẩn"; lưu không chọn mức thì báo; mức Cao cho lượt 0,688 thì
+    không cảnh báo; mức Thấp cho lượt 1,000 thì hiện "Kỹ sư đánh giá thấp, điểm chấm cao…";
+  - so 2 lượt: 4 thẻ, chọn tệp, bảng hai cột; trang Sức khỏe: 4 thẻ, chip note, xếp bảng tool theo cột, lọc ngành Điện;
+  - bảng đọc bài trong hộp thoại (mở từ trang lượt chạy): thân hộp thoại thành cột, khung bài chiếm phần còn lại; thanh ghi
+    chú nằm đúng dưới chỗ chọn, trên cùng lớp hộp thoại;
+  - màn 375 px: hồ sơ bài, trang so 2 lượt, trang Sức khỏe không tràn ngang (`scrollWidth` 375); thanh ghi chú thành thanh
+    dưới, cách mép 8 px, trên thanh tab; nút cao 44 px, ô ghi chú chữ 16 px; so 2 lượt thành một cột "A −", "B +";
+  - console trình duyệt và log máy chủ không lỗi.
+- [KQ] Số liệu thật của trang Sức khỏe (bản ở máy, 16:1x): 3 lượt có nhật ký, 2 lượt có điểm hợp lệ, 3 bài; note đã dùng
+  18/51, 33 note chưa từng được mở; tool lỗi nhiều nhất `python3` 12/103 lần gọi (12 %). Nguồn: `GET /api/telemetry` trên
+  bản sao dữ liệu tạm, đọc 3 bản tóm tắt log của dự án mẹ.
+- [VĐ] Đã sửa trong lúc thử: `.row`/grid đè thuộc tính `hidden` nên hộp hỏi xóa ghi chú và thanh ghi chú luôn hiện; thêm luật
+  `[hidden] { display: none }` cho các phần đó. Thứ tự tệp ở GĐ1 thiếu loại `image` nên ảnh bị xếp lên trước Word; đã thêm.
+  Dòng thay gần như hết không còn bị gạch cả dòng (chỉ tô màu dòng).
+- [VĐ] Hai lượt do agent viết khác nhau thì gần hết dòng là "đổi" (cặp hermes-harness 09/12 của `fire-test-validation-memo`:
+  141/149 dòng), nên so từng dòng có ích nhất giữa hai lượt gần giống; thẻ "Nội dung" và so nhật ký vẫn đọc được.
+- [VĐ] Trang Sức khỏe hiện chỉ có 3 lượt có nhật ký ở máy (2 có điểm), nên cả 4 tín hiệu đều "mẫu nhỏ". Bước trong log không
+  có tên tool: lệnh mang tên chữ đầu trong danh sách cho phép, `grep` không thấy gì (mã 1) cũng tính là lỗi. Bản trực tuyến
+  chỉ có số khi `tools/sync-vercel.mjs` đã đẩy các bản tóm tắt log lên.
+- [VĐ] Chưa thử bản trực tuyến (cần đăng nhập, chưa push); chưa thử trên iPhone, iPad thật. Máy chủ 5182 không chạy lúc
+  ghi sổ: khi bật lại thì danh sách tệp tĩnh có 4 tệp mới (`annotate.js`, `rundiff.js`, `workdiff.js`, `telemetry.js`).
+- [QĐ] DELETE chỉ mở cho `/api/annotation`; hai đường dẫn ghi chú và soát mù đòi `x-requested-with: ple` cả ở máy (theo đặc
+  tả). Ô bảng tính lưu dạng `<sheet>!<ô>` vì cùng địa chỉ có ở nhiều sheet. Soát mù bật theo trình duyệt; "Mở điểm luôn"
+  chỉ giữ trong lần mở trang. Tool loại `hermes` trong `agent_tools` không tính là tool đội (tránh đếm hai lần
+  `read_file`). Lý do của từng điều ghi trong chú thích mã.
+- Bàn giao: **chưa commit, chưa push** (đặc tả cấm tự làm). Mọi thay đổi nằm trong cây làm việc (`git status`: 13 tệp sửa,
+  10 tệp mới). Bước tiếp: Châu xem trên bản ở máy (bật lại 5182), rồi bảo commit và push nếu ổn.
+- Đính chính 16:31: tính cả `CLAUDE.md` và `HANDOFF.md` thì là 15 tệp sửa, 10 tệp mới.
+- 18:08 · Châu bảo commit: 4 giai đoạn vào một commit trên `main` ở máy (25 tệp: 15 sửa, 10 mới). **Chưa push**; trước
+  khi push chạy lại `node tools/leak-scan.mjs`.

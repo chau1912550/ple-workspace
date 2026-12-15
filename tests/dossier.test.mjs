@@ -8,7 +8,7 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, rm, readFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DOSSIER_TABS, taskHref, workHref, worksHref, legacyTarget, COMPARE_HREF } from '../public/routes.js';
+import { DOSSIER_TABS, taskHref, workHref, worksHref, legacyTarget, COMPARE_HREF, runPairHref } from '../public/routes.js';
 
 const ROOT = process.cwd();
 const src = (f) => readFile(join(ROOT, 'public', f), 'utf8');
@@ -159,4 +159,19 @@ test('phone and narrow tablet: a bottom tab bar, every page and tool in the "Th�
   const css = await readFile(join(ROOT, 'public', 'ws.css'), 'utf8');
   assert.match(css, /@media \(pointer: coarse\) \{[\s\S]*font-size: max\(16px, 1em\)/, 'fields at 16 px on touch screens');
   assert.match(css, /\.icon-btn \{ width: 44px; height: 44px; \}/, '44 px icon buttons on touch screens');
+});
+
+// Stage 3: two runs of a task side by side live in the dossier's tab "Bài làm & Soát", at an address of their own.
+test('"So sánh 2 lượt": its address, not an old one, and the way back to one run', async () => {
+  assert.equal(runPairHref('task-a', 'w-1', 'w-2'), '#/bai/task-a?tab=bai-lam&so=w-1,w-2');
+  assert.equal(runPairHref('task a', 'w-1', 'w-2'), '#/bai/task%20a?tab=bai-lam&so=w-1,w-2');
+  assert.equal(new URLSearchParams(runPairHref('task-a', 'w-1', 'w-2').split('?')[1]).get('so'), 'w-1,w-2');
+  assert.equal(legacyTarget(runPairHref('task-a', 'w-1', 'w-2')), '', 'a new address: nothing moves it');
+  const dz = await src('dossier.js');
+  assert.match(dz, /href="\$\{runPairHref\(t\.id, pair\.a, pair\.b\)\}">So sánh 2 lượt</);
+  const wd = await src('workdiff.js');
+  assert.match(wd, /href="\$\{workHref\(B\.id, t\.id\)\}">Quay lại xem 1 lượt</);
+  assert.match(wd, /data-act="dz-so-swap"/);
+  // The two new modules are served (the static list is read at start, so the server knows them).
+  for (const f of ['workdiff.js', 'rundiff.js', 'annotate.js']) assert.ok((await readdir(join(ROOT, 'public'))).includes(f), f);
 });

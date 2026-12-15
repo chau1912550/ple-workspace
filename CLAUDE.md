@@ -110,7 +110,8 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   29 bài dev (`#/luot?tab=bai-lam`) và tab "Bài làm & Soát" của hồ sơ bài. Mã: `public/harness.js`; test:
   `tests/harness.test.mjs`.
 - **Trang con "Tool của agent"** (`#/harness?tab=agent`, thêm 2026-12-11, Châu yêu cầu): trang nay có bốn trang con theo
-  thứ tự Tải harness, Tool của agent, Tool và người chạy, Bảng theo dõi lượt chạy.
+  thứ tự Tải harness, Tool của agent, Tool và người chạy, Bảng theo dõi lượt chạy. Từ 2026-12-14 có trang con thứ năm,
+  Sức khỏe Tool & Skill (xem mục "Soát bài làm trên web").
   - Bảng liệt kê tool agent có trong harness, chia ba nhóm: `doi` (tool đội viết, model gọi trực tiếp), `lenh` (lệnh đội
     đặt trong máy bài), `hermes` (tool có sẵn của Hermes).
   - Bấm tên một tool mở trang riêng của nó, `#/harness?tab=agent&id=<tool>`: làm gì, dùng khi, trả về, giới hạn, đã đo
@@ -160,6 +161,44 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
 - **Gói nào mang phiên bản kiến thức nào** (thêm 2026-12-10): mỗi dòng gói có `knowledge_version` và `knowledge_pulled`
   (dự án mẹ ghi khi đóng gói, xem mục "Kéo kiến thức về harness"). Trang Tải harness, thanh trạng thái và bảng phiên bản
   ở Đơn & Duyệt nói "bản vN đã đóng vào gói harness <commit>", hoặc nói chưa và in lệnh cần chạy.
+
+## Soát bài làm trên web: quét nhanh, ghi chú trên bài, soát mù, so 2 lượt, sức khỏe tool (thêm 2026-12-14, đặc tả 4 giai đoạn Châu dán)
+- **Luật chung của 4 phần:** không gói npm; mọi giá trị vào HTML qua `h```, không SVG hay HTML thô từ bài làm hay ghi chú
+  (chữ đặt bằng nút chữ, `<mark>` bọc bằng cách dời nút chữ); lõi tính toán không DOM, không tệp, không HTTP để test chạy
+  thẳng: `lib/worklint.mjs`, `public/annotate.js`, `public/rundiff.js`, `lib/telemetry.mjs`.
+- **GĐ1 · Xem bài trực quan, quét nhanh** (`lib/workview.mjs`, `lib/worklint.mjs`, `harness.js`):
+  - ảnh png/jpg/webp/gif kiểm byte đầu (`imageMime`), `.svg` chỉ tải về; hình trong tệp Word (tối đa 20) thành lưới ảnh nhỏ.
+    Đường dẫn: `GET /api/work/<id>/asset/<n>`, `/api/work/<id>/docx-media/<n>/<m>` (nosniff, `private, max-age=300`);
+  - `GET /api/work/<id>` thêm `lint` (`lintWork`): ô lỗi Excel (#REF!…, tối đa 20 mẫu), công thức chưa có kết quả lưu,
+    sheet hay tệp trống, chữ giữ chỗ (TODO, TBD…). Dải "Quét nhanh" trên bài: bấm một chip là mở tệp, sheet và ô đó;
+  - sheet có nút chọn (cỡ, số ô lỗi màu đỏ), ô lọc dòng; ảnh thu phóng; PDF trong khung; "Mở rộng khung đọc" chia 50/50.
+- **GĐ2 · Ghi chú trên bài và soát mù** (`public/annotate.js`, `harness.js` `mountWork`):
+  - bôi đen ≥ 4 ký tự (hay chữ trong một ô bảng tính) thì hiện thanh ghi chú: 3 nhãn `sai_vat_ly`, `thieu`, `tot` và một câu.
+    Ghi `state.annotations` (`POST /api/annotation`; `DELETE /api/annotation` cho người viết hay Châu). Vị trí lưu bằng
+    `quote` + `prefix` + `suffix` (60 ký tự), ô bảng tính bằng `cellRef` dạng `<sheet>!<ô>`; mỗi lần vẽ tệp thì tô lại
+    (`applyHighlightsToRoot`), đoạn không còn thấy thì danh sách nói rõ. Danh sách "Ghi chú gắn trên bài" nằm trên phần
+    Nhận xét: Đi tới vị trí, Tạo phiếu lỗi (phiếu tự gắn `ticketId` vào ghi chú), Xóa (hỏi lại ngay trong dòng);
+  - soát mù: bật ở đầu tab Bài làm & Soát hay ở dòng đầu bảng đọc bài (`localStorage['ple_blind_review']`, theo trình
+    duyệt). Điểm ẩn tới khi người xem lưu "Đánh giá trước khi lật điểm" (`POST /api/blind-review`: 3 điều, 3 mức, mỗi
+    người một bản cho mỗi lượt, `scoreAtReview` lấy từ mục lục gói) hay bấm "Mở điểm luôn" (chỉ trong lần mở trang).
+    Lệch thì báo (`blindMismatch`): mức cao mà điểm < 0,5, mức thấp mà điểm ≥ 0,75;
+  - ghi chú hay đánh giá soát mù cũng tính là "Đã soát" (`reviewedTasks` trong `progress.js`);
+  - hai đường dẫn này luôn cần header `x-requested-with: ple`, cả ở máy; `by` lấy từ phiên đăng nhập (trên web), bài và
+    điểm lấy từ mục lục gói, không lấy từ trang. DELETE chỉ mở cho `/api/annotation`.
+- **GĐ3 · So 2 lượt** (`public/rundiff.js` thuần, trang `public/workdiff.js`): `#/bai/<bài>?tab=bai-lam&so=<A>,<B>`
+  (`runPairHref`), nút "So sánh 2 lượt" trên danh sách lượt, "Quay lại xem 1 lượt". Hai ô chọn và nút đổi chỗ, 4 thẻ (điểm,
+  thời gian và tiền, nội dung, bước làm), so từng dòng hai cột ("Chỉ hiện chỗ khác"), so từng ô bảng tính, so nhật ký
+  (tool theo mức đổi, note trong prompt và note tự mở, cờ lỗi chỉ A, chỉ B, cả hai). Màn hẹp: mỗi dòng A rồi B, có chữ "A −",
+  "B +". Dùng chung bộ nhớ bài làm (`workData`) và `logOfWork`.
+- **GĐ4 · Sức khỏe Tool & Skill** (trang con thứ 5 của Harness & Tool, `#/harness?tab=suc-khoe`, `public/telemetry.js`):
+  `GET /api/telemetry?disc=` (giữ trong RAM 2 phút, `fresh=1` tính lại) gọi `buildTelemetry` trên mọi bản tóm tắt log:
+  note dùng và chưa từng được mở, bảng tool xếp được (lần gọi, lỗi, tỉ lệ lỗi, giây, lượt lỗi nhiều nhất), 4 cách làm so
+  với điểm (n, TB, trung vị, "mẫu nhỏ" khi n < 5, kèm câu nói đây là tương quan).
+  - Bước trong log không có tên tool: lệnh mang tên chữ đầu nếu nằm trong `ALLOWED_COMMANDS`, hay tên tool đội (`lenh`,
+    `doi` trong `agent_tools`); còn lại là "khác". Không đường dẫn hay tham số nào ra khỏi máy chủ (test khóa). Tool loại
+    `hermes` không tính là tool đội. Lỗi: bước ERROR hay mã thoát khác 0.
+- Test: `tests/worklint.test.mjs`, `tests/annotate.test.mjs` (DOM giả nhỏ trong test), `tests/rundiff.test.mjs`,
+  `tests/telemetry.test.mjs`, thêm vào `map.test.mjs`, `dossier.test.mjs`, `harness.test.mjs`.
 
 ## Gói dự án của thành viên (ô thả trên Bàn của tôi, thêm 2026-12-13, ý của Châu)
 - Mục đích: mỗi thành viên giao dự án của mình cho đội theo **một cấu trúc chung**, để Châu tải về là nắm được ai làm gì.
@@ -418,7 +457,7 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   - chữ hiển thị tiếng Việt, tên trong code tiếng Anh.
 - **Kiểm sau khi sửa:**
   1. `node --check server.mjs` và `node --check` từng tệp `public/*.js`, `lib/*.mjs`.
-  2. `node --test tests/*.mjs` trong Git Bash (15 tệp, 96 bài kiểm ngày 2026-12-14; Node 22 không nhận tên thư mục
+  2. `node --test tests/*.mjs` trong Git Bash (19 tệp, 122 bài kiểm ngày 2026-12-14; Node 22 không nhận tên thư mục
      `tests/`, phải để shell liệt kê tệp). Kiểm thử chạy máy chủ trên thư mục dữ liệu tạm (`PLE_DATA_DIR`).
      `hosted.test.mjs` chạy bản trực tuyến trên một Upstash giả (giới hạn 1 MB mỗi lệnh) và hai máy chủ cùng ghi.
   3. Mở trang, chạy thử cả vòng (cờ lỗi → phiếu → bài học → gửi thử → Agent thấy gì → gửi duyệt → duyệt → xuất bản →

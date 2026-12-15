@@ -310,3 +310,21 @@ test('map.js and map.css: no fixed numbers, commits or colours; one primary butt
   assert.match(js, /s\.idle \|\| 'Xong'/);
   assert.doesNotMatch(css, /text-overflow: *ellipsis/, 'a task id is never cut');
 });
+
+// Stage 2 of the work panel: a note marked on the work, or a judgement saved before the score was shown, is a look by an
+// engineer as much as a remark is.
+test('task stages: a note on the work or a blind judgement makes the task "done"', () => {
+  const d = data();
+  d.workTasks = ['task-a', 'task-b', 'task-c'];
+  d.scores.push(hermes('task-a', 0.6), hermes('task-b', 0.5), hermes('task-c', 0.4));
+  assert.equal(taskStages(d, NOW)['task-a'].k, 'wait');
+  d.state.annotations = [{ id: 'an1', work: 'w1', task: 'task-a', part: 'f0', quote: 'tiết diện cáp', tag: 'sai_vat_ly', by: 'chau' }];
+  d.state.blindReviews = [{ id: 'br1', work: 'w2', task: 'task-b', checks: { vat_ly: true }, level: 'cao', by: 'tuan' }];
+  const s = taskStages(d, NOW);
+  assert.equal(s['task-a'].k, 'done', 'an inline note');
+  assert.equal(s['task-b'].k, 'done', 'a blind judgement');
+  assert.equal(s['task-c'].k, 'wait', 'nothing on task-c');
+  // A note on a task that is not one of the dev tasks counts for nothing.
+  d.state.annotations.push({ id: 'an2', work: 'w9', task: 'no-such-task', tag: 'tot', by: 'chau' });
+  assert.equal(Object.values(taskStages(d, NOW)).filter((x) => x.k === 'done').length, 2);
+});
