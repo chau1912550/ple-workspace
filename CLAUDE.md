@@ -508,6 +508,15 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
 - **Trang Harness còn hai trang con.** "Tool của agent", "Tool và người chạy", "Sức khỏe Tool & Skill" đã gỡ khỏi trang (địa chỉ cũ về `#/harness`);
   "Bảng theo dõi lượt chạy" thành **Run Insights** (`#/harness?tab=run-insights`): trang chỉ đường tới web phân tích lượt chạy ở máy từng người
   (kho mã công khai `chau1912550/runinsights`, chỉ có mã), một nút Chép prompt. Đường API của các trang đã gỡ vẫn còn.
+  - **Làm lại 2026-12-16 23:13** (Châu: "dán GitHub repo lên cho mọi người thấy, bảng là gì thêm detail, cách nhanh là chép prompt"):
+    mã ở `public/runinsights.js` (harness.js chỉ import `tabRunInsights`), CSS `.ri-*` trong `ws.css` và bộ `.mo-*` (khung ảnh có
+    thanh địa chỉ, chữ đặt cạnh ảnh, bước, tờ prompt). Thứ tự: thẻ GitHub + nút chính "Chép prompt cho agent" + 3 số + ảnh tổng
+    quan; 4 phần "Bảng cho bạn thấy gì" mỗi phần một ảnh; 4 bước "Cách nhanh" + terminal lệnh agent chạy + tờ prompt; Tự làm; Dữ
+    liệu ở lại máy bạn; 2 link bước tiếp.
+  - **Ảnh** `public/kit/ri-*.webp` chỉ được chụp từ **dữ liệu mẫu** (`run-insights/tools/make_demo_data.py`, máy chủ `run-insights-demo`
+    cổng 8797 trong `hackathon/.claude/launch.json`, rồi `node run-insights/tools/shoot_demo.mjs`). Không bao giờ chụp bảng thật:
+    kho này công khai. `server.mjs` phục vụ `/kit/*.png|webp`. Test khóa: một nút chính, mỗi ảnh dùng một lần, không figcaption,
+    prompt không tên bài, không khóa (`tests/harness.test.mjs`).
 - **Kiểm cả đội có trùng harness không** (trên trang Tải harness; `public/harnesscheck.js`, luật zip dùng chung trình duyệt và máy chủ
   `public/hcrules.mjs` (đuôi .mjs để Node trên Vercel chắc chắn nạp dạng ESM), lõi không DOM `lib/harnesscheck.mjs`; đổi 2026-12-16 theo yêu cầu của Châu, bỏ manifest của Run Insights và chế độ "đa số"):
   - 5 thẻ, mỗi người một thẻ: tên, lúc gửi, số tệp, trạng thái so với bản gốc (Trùng / Lệch N tệp / Chưa gửi), danh sách tệp khác. Bản gốc là

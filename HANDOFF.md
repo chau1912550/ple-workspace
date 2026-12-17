@@ -1879,3 +1879,15 @@ như dòng bàn giao trên.
 - [KQ] Chạy thật `publish_harness.py` trong WSL: clone repo bundle vào `hackathon/hermes-bundle/` (git.exe, đăng nhập GitHub của
   Windows), gói `hermes-bundle__20261216-2259__f0ef5b3f` (367 tệp) thành `main`; thẻ Châu ở mục so = hermes-harness/ của bundle.
   Đọc lại từ Redis: main đúng, SHA-256 khớp; mục so: Học trùng bản gốc. Gói thành viên cũ `harness-hoc__…b6aad464` thay bằng gói bundle.
+- 2026-12-16 23:13 · [KQ] (phiên Run Insights, Claude) Trang **Harness › Run Insights** (`#/harness?tab=run-insights`) làm lại theo ý Châu
+  ("dán GitHub repo lên cho mọi người thấy, bảng là gì thêm detail, cách nhanh là chép prompt cho AI agent"; trang cũ "chưa wow"):
+  mã tách sang `public/runinsights.js` (harness.js chỉ còn một dòng import). Trang có: thẻ GitHub `chau1912550/runinsights` (mở kho,
+  chép lệnh clone), nút chính "Chép prompt cho agent", 3 số thật (0 thư viện phải cài, 6 trang, 9 loại sự cố máy), 4 phần "Bảng cho
+  bạn thấy gì" mỗi phần một ảnh, 4 bước "Cách nhanh" + khung terminal lệnh agent chạy + tờ prompt, "Tự làm" (3 lệnh có nút Chép),
+  "Dữ liệu ở lại máy bạn", và 2 link bước tiếp. CSS: khối `.ri-*` trong `ws.css`, dùng lại bộ `.mo-*` của trang theo dõi cũ.
+- [KQ] Ảnh `public/kit/ri-*.webp` (5 ảnh, 38–81 KB) chụp Run Insights chạy trên **dữ liệu mẫu**: tên bài `demo-NN-*`, mục chấm
+  `kiem-tra-NN`, lời model thay bằng chữ mẫu; điểm, tiền, thời gian là số đo thật. Sinh bằng `run-insights/tools/make_demo_data.py`
+  (quét lại: sạch) rồi `run-insights/tools/shoot_demo.mjs`. Không chụp bảng thật vì kho này công khai.
+- [KQ] `server.mjs`: đường `/kit/` phục vụ thêm `.webp` (MIME theo đuôi tệp). Test: `node --test tests/*.mjs` 158/158; leak-scan sạch;
+  kiểm trình duyệt ở 1440 và 390: không tràn ngang, 5 ảnh tải được, 1 nút chính, 2 nút chép chạy, console 0 lỗi. Chưa commit, chưa push
+  (Châu chưa bảo); bản trên Vercel chỉ đổi khi push.

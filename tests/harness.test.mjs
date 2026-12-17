@@ -92,17 +92,27 @@ test('the Harness page has two sub-pages, Tải harness and Run Insights; the re
   assert.match(view, /<h1 tabindex="-1">Harness<\/h1>/);
   // The removed sub-pages left no UI behind (the server endpoints stay).
   for (const gone of ['function tabAgent', 'function tabTools', 'function tabMonitor', 'MONITOR_PROMPT', "data-act=\"hz-tool-new\"", 'tabHealth(', "tab === 'suc-khoe'"]) assert.ok(!js.includes(gone), gone);
-  // Run Insights: the facts, one copy button, the two links to the next steps, no picture.
-  const ri = js.slice(js.indexOf('function tabRunInsights'), js.indexOf("actions['ri-copy']"));
-  assert.ok(ri.length > 500 && !ri.includes('raw('), 'every text through h``');
-  assert.match(js, /RUN_INSIGHTS_REPO = 'https:\/\/github\.com\/chau1912550\/runinsights'/);
-  assert.match(js, /RUN_INSIGHTS_URL = 'http:\/\/localhost:8795'/);
-  for (const fact of ['Từng bước của một lượt chạy', 'Điểm và tiền', 'Lời gọi model và lời gọi tool', 'Đề bài đặt cạnh bài nộp', 'Harness Đội', 'PROMPT-AGENT.md', 'git clone ${RUN_INSIGHTS_REPO}.git run-insights', 'run-insights/server.py']) assert.ok(ri.includes(fact), fact);
-  assert.equal((ri.match(/<button /g) || []).length, 1, 'one button');
-  assert.match(ri, /<button class="btn primary" data-act="ri-copy">Chép prompt<\/button>/);
+  // Run Insights (public/runinsights.js since 2026-12-16): the public repo, what the board shows with pictures of the
+  // sample set, the fast way (prompt for an agent), by hand, what stays on the machine, the two links to the next steps.
+  assert.match(js, /import \{ tabRunInsights \} from '\.\/runinsights\.js';/);
+  assert.ok(!js.includes('function tabRunInsights') && !js.includes('RUN_INSIGHTS_PROMPT'), 'nothing of it left in harness.js');
+  const ri = await readFile(join(ROOT, 'public', 'runinsights.js'), 'utf8');
+  assert.ok(!ri.includes('raw('), 'every text through h``');
+  assert.match(ri, /RUN_INSIGHTS_REPO = 'https:\/\/github\.com\/chau1912550\/runinsights'/);
+  assert.match(ri, /RUN_INSIGHTS_URL = 'http:\/\/localhost:8795'/);
+  for (const fact of ['chau1912550 / <b>runinsights</b>', 'Mở trên GitHub', 'Bảng cho bạn thấy gì', 'Từng bước của một lượt', 'Điểm mất ở phần chấm nào',
+    'Sự cố máy, tách khỏi lỗi kỹ thuật', 'So các lượt của cùng một bài', 'Cách nhanh: agent cài và lắp lượt của bạn', 'PROMPT-AGENT.md',
+    'Tự làm, không qua agent', 'Dữ liệu của bạn ở lại máy bạn', 'run-insights/server.py', 'dữ liệu mẫu']) assert.ok(ri.includes(fact), fact);
+  assert.equal((ri.match(/class="btn primary"/g) || []).length, 1, 'one main button');
+  assert.match(ri, /<button class="btn primary" data-act="ri-copy">Chép prompt cho agent<\/button>/);
   assert.match(ri, /<a href="#\/bang-diem">Đóng gói và tải lượt lên Bảng điểm<\/a>/);
   assert.match(ri, /<a href="\$\{subHref\('harness'\)\}">Kiểm cả đội có trùng harness không<\/a>/);
-  assert.ok(!/<img|\/kit\/monitor/.test(ri), 'the old monitor pictures are not shown');
+  // The pictures: the sample set only, each in the kit folder, none twice, words beside them (no figcaption).
+  const pics = [...ri.matchAll(/\['(ri-[\w-]+)', '/g)].map((m) => m[1]);
+  assert.deepEqual(pics, ['ri-tong-quan', 'ri-luot', 'ri-cham', 'ri-su-co', 'ri-so-sanh']);
+  for (const p of pics) assert.ok((await readFile(join(ROOT, 'public', 'kit', `${p}.webp`))).length > 4000, p);
+  for (const key of ['overview', 'run', 'grade', 'incidents', 'compare']) assert.equal(ri.split(`'${key}'`).length - 1, 1, `picture ${key} shown once`);
+  assert.ok(!/<figcaption|\/kit\/monitor/.test(ri), 'no caption, no old monitor picture');
   // The work panel starts no lesson any more.
   const code = js.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n'); // a comment may say what left
   assert.ok(!code.includes('#/bai-hoc'), 'no link to Bài học');
@@ -303,12 +313,18 @@ test('the page is wired in: module served, nav entry, view, area colour', async 
     assert.equal(js.status, 200);
     assert.match(js.type, /javascript/);
     assert.match(js.buf.toString('utf8'), /href="\$\{subHref\('harness', 'run-insights'\)\}"/, 'Run Insights has its own tab');
+    const ri = await req('/runinsights.js');
+    assert.equal(ri.status, 200, 'the Run Insights page is served');
+    const pic = await req('/kit/ri-tong-quan.webp');
+    assert.equal(pic.status, 200);
+    assert.match(pic.type, /image\/webp/, 'its pictures are served as WebP');
+    assert.equal((await req('/kit/..%2Fserver.mjs')).status, 404, 'nothing outside the kit folder');
   } finally { await stop(); }
 });
 
 test('the Run Insights prompt keeps the team rules, names no task and holds no key', async () => {
-  // harness.js needs a page to load, so the prompt is read from its source: one template literal with no ${}.
-  const src = await readFile(join(ROOT, 'public', 'harness.js'), 'utf8');
+  // runinsights.js needs a page to load, so the prompt is read from its source: one template literal with no ${}.
+  const src = await readFile(join(ROOT, 'public', 'runinsights.js'), 'utf8');
   const PROMPT = src.split('export const RUN_INSIGHTS_PROMPT = `')[1].split('`;')[0];
   assert.ok(PROMPT.length > 300 && PROMPT.length < 1500 && !PROMPT.includes('${'), 'short, and plain text');
   for (const rule of [/git clone https:\/\/github\.com\/chau1912550\/runinsights\.git run-insights/, /PROMPT-AGENT\.md/, /localhost:8795/, /khóa hay token/, /Không gọi API trả tiền/, /không chạy bài/]) assert.match(PROMPT, rule);

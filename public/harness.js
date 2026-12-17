@@ -1,6 +1,7 @@
 // Harness (#/harness): what the team downloads to run tasks. Two sub-pages since 2026-12-16 (Châu):
 //   1 Tải harness   the team's Hermes harness, packed on Châu's machine, with how to use it;
-//   2 Run Insights  a signpost to the team's run-analysis web, which runs on each member's own machine.
+//   2 Run Insights  the team's run-analysis web, which runs on each member's own machine: its public repo, what the
+//                   board shows (pictures of a sample set) and the fast way in (public/runinsights.js).
 // "Tool của agent", "Tool và người chạy" and "Sức khỏe Tool & Skill" left the page; their addresses go to #/harness and
 // the old monitor address to Run Insights (routes.js, legacyTarget). The server endpoints stay.
 // This file also holds what the pack index brings for the 29 dev tasks (stage 03 of the nav):
@@ -14,6 +15,7 @@ import { S, $, h, raw, api, toast, render, openDialog, copy, who, when, ago, sco
   taskOf, commentsOf, commentsHtml, sendComment, insertMention, pullCmd } from './core.js';
 import { newTicketDialog } from './runs.js';
 import { harnessCheckSection } from './harnesscheck.js';
+import { tabRunInsights } from './runinsights.js';
 import { workHref, worksHref, taskHref, subHref } from './routes.js';
 import { TAGS, LEVELS, CHECKS, MIN_QUOTE, anchorFromRange, cellKey, findCell, applyHighlightsToRoot, removeHighlight, blindMismatch, MISMATCH } from './annotate.js';
 
@@ -216,48 +218,7 @@ export function repoSection() {
 actions['hr-reload'] = () => loadRepo(true);
 changes['hr-base'] = (t) => loadRepo(false, t.value);
 
-// ---------- 2 · Run Insights: where the team's run-analysis web lives and how to get it ----------
-// Run Insights reads the runs on the machine that ran them, so this web cannot show it: the page says what it is, where
-// its code is (a public repo with code only, no run data) and how to start it, then points to the next steps on this
-// web. A signpost, not documentation: the repo's own README and PROMPT-AGENT.md carry the details.
-export const RUN_INSIGHTS_REPO = 'https://github.com/chau1912550/runinsights';
-export const RUN_INSIGHTS_URL = 'http://localhost:8795';
-// The prompt a member gives their coding agent. It names no task and holds no key (tests/harness.test.mjs).
-export const RUN_INSIGHTS_PROMPT = `Bạn là trợ lý lập trình chạy được lệnh trên máy tôi. Hãy cài Run Insights, web phân tích lượt chạy của đội PLE, trên máy tôi.
-
-1. Clone kho mã công khai vào thư mục run-insights nằm cạnh thư mục dự án của tôi:
-   git clone https://github.com/chau1912550/runinsights.git run-insights
-   Chưa biết thư mục dự án ở đâu thì hỏi tôi một câu rồi làm tiếp.
-2. Đọc tệp PROMPT-AGENT.md trong kho đó và làm đúng theo tệp ấy.
-3. Bật web trong WSL bằng python3 <đường dẫn>/run-insights/server.py, rồi mở http://localhost:8795.
-
-Luật: web chỉ chạy trên máy tôi. Không đọc, in hay chép khóa hay token. Không gọi API trả tiền, không chạy bài. Không gửi log hay dữ liệu lượt chạy ra ngoài máy, không đẩy gì lên kho mã đó.
-
-Xong thì báo tôi: lệnh bật, lệnh tắt, địa chỉ mở, và những gì chưa làm được.`;
-function tabRunInsights() {
-  return h`<div class="hz ri">
-    <section class="card stack">
-      <h2>Run Insights là gì</h2>
-      <p>Web phân tích lượt chạy của đội. Nó chỉ chạy trên máy của từng người, ở <a class="mono" href="${RUN_INSIGHTS_URL}" target="_blank" rel="noopener">localhost:8795</a>, nên trang này không hiện được nó.</p>
-      <ul class="ri-list"><li>Từng bước của một lượt chạy</li><li>Điểm và tiền của lượt</li><li>Lời gọi model và lời gọi tool</li><li>Đề bài đặt cạnh bài nộp</li><li>Trang "Harness Đội"</li></ul>
-      <p class="small muted">Mã nguồn: kho công khai <a class="mono" href="${RUN_INSIGHTS_REPO}" target="_blank" rel="noopener">chau1912550/runinsights</a>, chỉ có mã, không có dữ liệu lượt chạy.</p>
-    </section>
-    <h2 class="sec-h">Cài trên máy bạn</h2>
-    <div class="ri-ways">
-      <section class="card stack"><h3>Cách nhanh</h3>
-        <p class="small">Chép prompt, dán cho agent lập trình của bạn (như Claude Code) mở trên máy bạn. Agent clone kho và làm theo tệp <span class="mono">PROMPT-AGENT.md</span> trong kho.</p>
-        <div><button class="btn primary" data-act="ri-copy">Chép prompt</button></div></section>
-      <section class="card stack"><h3>Tự làm</h3>
-        <ol class="ri-steps">
-          <li>Clone kho cạnh thư mục dự án: <span class="mono">git clone ${RUN_INSIGHTS_REPO}.git run-insights</span></li>
-          <li>Trong WSL: <span class="mono">python3 &lt;đường dẫn&gt;/run-insights/server.py</span></li>
-          <li>Mở <span class="mono">${RUN_INSIGHTS_URL}</span></li></ol></section>
-    </div>
-    <h2 class="sec-h">Bước tiếp trên web này</h2>
-    <ul class="ri-next"><li><a href="#/bang-diem">Đóng gói và tải lượt lên Bảng điểm</a></li><li><a href="${subHref('harness')}">Kiểm cả đội có trùng harness không</a></li></ul>
-  </div>`;
-}
-actions['ri-copy'] = () => copy(RUN_INSIGHTS_PROMPT);
+// ---------- 2 · Run Insights: its own file since 2026-12-16 (public/runinsights.js: repo, pictures, the fast way) ----------
 actions['hz-reload'] = () => { DI = null; render(); };
 actions['hz-copy'] = (t) => copy(t.dataset.text || '', 'Đã chép.');
 actions['hz-howto'] = () => {

@@ -1126,10 +1126,10 @@ export async function handle(req, res) {
   const path = viaRewrite !== null ? `/api/${viaRewrite.replace(/^\/+/, '')}` : decodeURIComponent(url.pathname);
   url.searchParams.delete('__path');
   try {
-    const km = req.method === 'GET' && path.match(/^\/kit\/([\w-]+\.png)$/);
+    const km = req.method === 'GET' && path.match(/^\/kit\/([\w-]+\.(?:png|webp))$/);
     if (km) {
       const img = await readFile(join(PUB, 'kit', km[1])).catch(() => null);
-      return img ? send(res, 200, img, 'image/png') : send(res, 404, { error: 'không có' });
+      return img ? send(res, 200, img, MIME[extname(km[1])]) : send(res, 404, { error: 'không có' });
     }
     if (req.method === 'GET' && STATIC[path]) {
       const [f, dir] = STATIC[path];

@@ -745,13 +745,45 @@ article.kit-card { position: relative; }
 .hz-id { font-size: 15px; font-weight: 650; overflow-wrap: anywhere; }
 .hz-sha { margin-left: auto; }
 .hz-rules { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
-/* ---------- Sub-page "Run Insights" (#/harness?tab=run-insights, harness.js tabRunInsights): a signpost ---------- */
+/* ---------- Sub-page "Run Insights" (#/harness?tab=run-insights, public/runinsights.js) ----------
+   Uses the picture page parts below (.mo-*): an opening with a picture of the board, four parts with words beside their
+   picture, four steps, the prompt sheet. Its own parts: the GitHub card, copyable commands, the agent's terminal. */
 .ri h2, .ri h3 { text-wrap: balance; }
 .ri p { text-wrap: pretty; max-width: 72ch; }
-.ri-list, .ri-steps, .ri-next { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
-.ri-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: var(--s4); }
-.ri-steps .mono { overflow-wrap: anywhere; }
-/* ---------- Tab "Bảng theo dõi lượt chạy" (old; harness.js no longer shows it since 2026-12-16) ---------- */
+.ri-list, .ri-next { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.ri-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: var(--s4); align-items: start; }
+.ri-repo { display: grid; gap: var(--s3); padding: var(--s4); border: 1px solid var(--edge-strong); border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow-sm); }
+.ri-repo-h { display: flex; align-items: center; gap: var(--s3); }
+.ri-gh { flex: none; color: var(--ink); }
+.ri-repo-name { font-size: 16px; color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
+.ri-repo-name b { font-weight: 800; }
+.ri-repo-name:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ri-repo-open { margin-left: auto; flex: none; }
+.ri-clone { display: flex; align-items: center; gap: var(--s3); min-width: 0; padding: 6px 6px 6px 10px; border-radius: var(--r-sm); background: var(--surface-2); }
+.ri-clone code { flex: 1; min-width: 0; font-size: 12.5px; overflow-wrap: anywhere; }
+.ri-clone .quiet-act { flex: none; min-height: 28px; padding: 2px 8px; }
+.ri .mo-part { align-items: center; }
+.ri-cmds { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s3); }
+.ri-cmds li { display: grid; gap: 4px; }
+/* The fast way: the commands the agent runs, as a terminal, beside the prompt sheet. A terminal stays dark in both
+   themes; its colours are fixed so they read on that ground (contrast ≥ 7 for the commands, ≥ 4.5 for the notes). */
+.ri-fast { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: var(--s4); align-items: stretch; margin-top: var(--s4); }
+.ri-term { min-width: 0; border-radius: var(--r-md); overflow: hidden; background: #1b1a17; border: 1px solid rgb(255 255 255 / .08); box-shadow: var(--shadow-md); color: #ebe7df; }
+.ri-term-bar { display: flex; align-items: center; gap: 6px; padding: 9px 12px; border-bottom: 1px solid rgb(255 255 255 / .08); font-size: 12px; color: #b9b3a8; }
+.ri-term-bar span { width: 10px; height: 10px; border-radius: 50%; background: #4a463f; }
+.ri-term-bar b { margin-left: 8px; font-weight: 600; }
+.ri-term-body { margin: 0; padding: var(--s4); font-family: var(--mono); font-size: 13px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; background: none; color: inherit; }
+.ri-line { display: block; }
+.ri-ps { color: #8fd3a7; user-select: none; }
+.ri-cmd { color: #f3efe7; }
+.ri-out { color: #9fb4ff; }
+.ri-note { color: #aaa398; }
+.ri-prompt { margin: 0; max-height: 360px; overflow: auto; white-space: pre-wrap; resize: none; }
+@media (max-width: 1100px) { .ri-fast { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) { .ri-repo-h { flex-wrap: wrap; } .ri-repo-open { margin-left: 0; } .ri-term-body { font-size: 12px; } }
+@media (forced-colors: active) { .ri-repo, .ri-term { border-color: CanvasText; } }
+@media (pointer: coarse) { .ri-next a { display: inline-block; padding: 10px 0; } }
+/* ---------- Picture page parts (.mo-*): first made for the old tab "Bảng theo dõi lượt chạy", now used by Run Insights ---------- */
 /* A picture of the board sits in a frame with the board's address on top. Words about a picture stand beside it, never
    under it. The picture is a link to its full size and grows a little inside its frame under the pointer. */
 .mo { gap: var(--s5); }
