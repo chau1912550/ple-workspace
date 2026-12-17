@@ -1896,3 +1896,4 @@ như dòng bàn giao trên.
   localStorage `ri-lang`; mọi chữ trong bảng `TEXT` (vi/en) của `public/runinsights.js`; prompt có bản `RUN_INSIGHTS_PROMPT_EN`, nút chép
   chép đúng ngôn ngữ đang xem; dòng mô tả đầu trang (harness.js) đổi theo. Test 158/158 (thêm: mỗi khóa vi có khóa en, prompt EN giữ đủ
   luật, không tên bài); leak-scan sạch; trình duyệt: đổi sang English, toast và prompt tiếng Anh, `lang="en"` trên trang.
+- 2026-12-17 10:06 · Châu: tạo `result/` cho đồng đội đẩy kết quả lượt chạy. [QĐ] Claude nêu kho công khai và luật K-R B.4; Châu: "cứ tạo 1 folder có cấu trúc thế thôi". Tạo `result/{chau,phuong,hoc,tuan,hung}/` mỗi thư mục một README (chia thư mục tùy ý, cách tải lên, kho công khai, không khóa). Commit `ac3d233`, đã push.
