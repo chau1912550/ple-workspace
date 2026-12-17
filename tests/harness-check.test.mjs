@@ -234,6 +234,16 @@ test('server: send two zips, compare with Châu, read a file of each, permission
     assert.ok(after.bytes - before.bytes < 2000, `state grew by ${after.bytes - before.bytes} bytes`);
     assert.ok(!JSON.stringify(after.json).includes('core/main.py'), 'no harness path in /api/state');
 
+    // The name and description on a card: its member or chau writes them; a new zip keeps them; nothing sent, nothing to describe.
+    assert.equal((await req('/api/harness-zip', { about: true, label: 'x', note: 'y' }, 'phuong')).status, 404, 'phuong sent no zip');
+    assert.equal((await req('/api/harness-zip', { about: true, for: 'chau', label: 'x' }, 'tuan')).status, 403, 'tuan cannot describe chau');
+    const ab = await req('/api/harness-zip', { about: true, for: 'tuan', label: '  Bản <b>thử</b>\n', note: `dòng 1\r\n\r\n\r\ndòng 2${'z'.repeat(5000)}` }, 'chau');
+    assert.equal(ab.status, 200, JSON.stringify(ab.json));
+    assert.equal(ab.json.label, 'Bản <b>thử</b>', 'trimmed; markup is kept as text, the page escapes it');
+    assert.ok(ab.json.note.startsWith('dòng 1\n\ndòng 2') && ab.json.note.length === 4000, 'blank lines cut to one, capped at 4000');
+    assert.equal((await req('/api/harness-zip', { data: other }, 'tuan')).status, 200, 'tuan sends again');
+    const tr = (await req('/api/harness-check')).json.rows.find((r) => r.member === 'tuan');
+    assert.deepEqual([tr.label, tr.about_by], ['Bản <b>thử</b>', 'chau'], 'a new zip keeps the name and description');
     assert.equal((await req('/api/harness-zip', { remove: true, for: 'chau' }, 'tuan')).status, 403, 'tuan cannot remove chau');
     assert.equal((await req('/api/harness-zip', { remove: true, for: 'tuan' }, 'chau')).status, 200, 'chau removes anyone');
     assert.equal((await req('/api/harness-zip', { remove: true }, 'tuan')).status, 404);

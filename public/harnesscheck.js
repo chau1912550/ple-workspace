@@ -119,6 +119,20 @@ function message(u) {
   if (m.ok) return h`<p class="small hc-msg" role="status"><b class="tag-ok">Đã nhận.</b> ${m.ok}</p>`;
   return h`<p class="small hc-msg" role="alert"><b class="tag-bad">Chưa nhận.</b> ${m.error}</p>`;
 }
+// The name and description a member (or Châu) wrote on the card: plain text, escaped by h``, line breaks kept by CSS.
+// A long description shows its first lines and opens in full on demand.
+const NOTE_SHORT = 420;
+function aboutBlock(d, r) {
+  if (r.status === 'missing') return '';
+  const u = r.member;
+  const edit = canSend(u) ? h`<button type="button" class="quiet-act" data-act="hc-about" data-u="${u}">${r.note || r.label ? 'Sửa mô tả' : 'Ghi tên và mô tả'}</button>` : '';
+  if (!r.note) return edit ? h`<div class="hc-about">${edit}</div>` : '';
+  const long = r.note.length > NOTE_SHORT; const open = ABOUT_OPEN.has(u);
+  return h`<div class="hc-about"><p class="hc-note">${long && !open ? `${r.note.slice(0, NOTE_SHORT).replace(/\s+\S*$/, '')}…` : r.note}</p>
+    <div class="row">${long ? h`<button type="button" class="quiet-act" data-act="hc-note" data-u="${u}" aria-expanded="${String(open)}">${open ? 'Thu gọn' : 'Đọc hết mô tả'}</button>` : ''}${edit}
+    ${r.about_by ? h`<span class="small muted">${nameOf(d, r.about_by)} ghi ${ago(r.about_at)}</span>` : ''}</div></div>`;
+}
+const ABOUT_OPEN = new Set();
 function card(d, r) {
   const u = r.member; const name = nameOf(d, u); const gone = r.status === 'missing';
   const isBase = d.base.member === u;
@@ -131,8 +145,10 @@ function card(d, r) {
   return h`<article class="card hc-card${isBase ? ' is-base' : ''}" aria-labelledby="hc-n-${u}">
     <div class="hc-card-head"><h3 id="hc-n-${u}">${name}</h3>${isBase ? h`<span class="hc-tag">bản gốc</span>` : ''}
       ${!gone && canSend(u) ? h`<button type="button" class="quiet-act" data-act="hc-del" data-u="${u}" aria-label="Gỡ harness của ${name}">Gỡ</button>` : ''}</div>
+    ${!gone && r.label ? h`<p class="hc-label">${r.label}</p>` : ''}
     <p class="hc-status">${statusLine(d, r)}</p>
     ${meta}
+    ${aboutBlock(d, r)}
     ${fileList(d, r)}
     ${drop}
     ${message(u)}
@@ -241,6 +257,21 @@ async function openDiff(u, path, kind) {
 }
 
 actions['hc-retry'] = () => { HC = null; render(); };
+actions['hc-note'] = (t) => { const u = t.dataset.u; if (ABOUT_OPEN.has(u)) ABOUT_OPEN.delete(u); else ABOUT_OPEN.add(u); refocus = `[data-act="hc-note"][data-u="${CSS.escape(u)}"]`; repaint(); };
+actions['hc-about'] = (t) => {
+  const u = t.dataset.u; const r = HC?.data?.rows.find((x) => x.member === u); if (!r) return;
+  const dlg = openDialog(`Tên và mô tả harness của ${nameOf(HC.data, u)}`, h`<label class="f">Tên harness<input data-hc-label maxlength="80" value="${r.label || ''}" placeholder="Ví dụ: hermes-harness bản thêm engtools"></label>
+    <label class="f">Mô tả: harness này có gì, khác bản gốc ở đâu, chạy thế nào<textarea data-hc-note rows="12" maxlength="4000">${r.note || ''}</textarea></label>
+    <p class="small muted">Chữ thường, xuống dòng giữ nguyên. Tối đa 4000 ký tự. Cả đội đọc được.</p>`,
+  h`<span class="small tag-bad" data-msg role="alert"></span><button class="btn primary" data-yes>Lưu</button>`);
+  dlg.querySelector('[data-yes]').onclick = async () => {
+    try {
+      await api('/api/harness-zip', { about: true, for: u, label: dlg.querySelector('[data-hc-label]').value, note: dlg.querySelector('[data-hc-note]').value });
+      dlg.close(); toast('Đã lưu mô tả'); HC = null; render();
+    } catch (e) { dlg.querySelector('[data-msg]').textContent = e.message; }
+  };
+  dlg.querySelector('[data-hc-label]').focus();
+};
 actions['hc-prompt'] = () => copy(HC_PROMPT, 'Đã chép prompt. Dán cho AI agent trên máy bạn, rồi kéo tệp zip nó tạo vào thẻ của bạn.');
 actions['hc-open'] = (t) => {
   const u = t.dataset.u; if (OPEN.has(u)) OPEN.delete(u); else OPEN.add(u);

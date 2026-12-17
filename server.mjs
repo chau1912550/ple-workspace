@@ -15,7 +15,7 @@ import { zipEntries, zipRead } from './lib/zip.mjs';
 import { workViews, workPdf, workAsset, workDocxMedia } from './lib/workview.mjs';
 import { lintWork } from './lib/worklint.mjs';
 import { buildTelemetry } from './lib/telemetry.mjs';
-import { readHarnessZip, canFile, compareHarness, harnessFile, HC_ZIP_MAX } from './lib/harnesscheck.mjs';
+import { readHarnessZip, canFile, compareHarness, harnessFile, HC_ZIP_MAX, cleanAbout } from './lib/harnesscheck.mjs';
 import { normalizeText, textHash, diffHunks, threeWayMerge, resolveBlocks, lessonSnapshot, lessonHash, mergeLessonFields, createWriteQueue } from './lib/merge3.mjs';
 import { fileBackend, redisBackend, redisEnv, storeEnvNames, DIST_ID } from './lib/backend.mjs';
 import { authRoute, sessionUser } from './lib/auth.mjs';
@@ -508,7 +508,7 @@ const TOOL_SECRET = [
   ['token ghi thẳng trong tệp', /\b(?:token|secret|password|passwd|api[_-]?key)\b\s*[:=]\s*["'][A-Za-z0-9_\-+/=.]{28,}["']/i],
   ['mã tài khoản thanh toán', /\b[0-9A-F]{6}-[0-9A-F]{6}-[0-9A-F]{6}\b/],
 ];
-function toolProblems(fileName, ext, data) {
+export function toolProblems(fileName, ext, data) {
   const out = [];
   const scan = (name, buf) => {
     const text = buf.toString('utf8');
@@ -2026,6 +2026,17 @@ export async function handle(req, res) {
       const target = b.for === undefined || b.for === '' ? b.by : String(b.for);
       const why = canFile(b.by, target, USERS);
       if (why) return send(res, why.startsWith('Chỉ') ? 403 : 400, { error: why });
+      // { about: true, label, note, for? }: the name and description on the card, without sending the zip again.
+      if (b.about === true) {
+        const buf0 = await BE.getFile(hcMeta(target)).catch(() => null);
+        if (!buf0) return send(res, 404, { error: `${NAME[target]} chưa gửi harness: gửi tệp .zip trước rồi mới ghi mô tả` });
+        const rec0 = JSON.parse(buf0.toString('utf8'));
+        Object.assign(rec0, cleanAbout(b), { about_by: b.by, about_at: new Date().toISOString() });
+        await BE.putFile(hcMeta(target), Buffer.from(JSON.stringify(rec0), 'utf8'));
+        log(state, b.by, `ghi mô tả harness của ${NAME[target]}${rec0.label ? ` (${rec0.label})` : ''}`, '#/harness');
+        await save(state);
+        return send(res, 200, { member: target, label: rec0.label, note: rec0.note });
+      }
       if (b.remove === true) {
         if (!await BE.getFile(hcMeta(target))) return send(res, 404, { error: `${NAME[target]} chưa gửi harness` });
         await BE.delFile(hcMeta(target));
@@ -2041,7 +2052,12 @@ export async function handle(req, res) {
       const secrets = toolProblems('harness.zip', 'zip', got.value.zip);
       if (secrets.length) return send(res, 422, { error: secrets.slice(0, 3).join('; ') });
       const name = String(b.name || 'harness.zip').replace(/[^\p{L}\p{N}._ -]/gu, '_').slice(0, 120);
-      const rec = { at: new Date().toISOString(), by: b.by, name, bytes: buf.length, ...got.value.record };
+      // A new zip keeps the card's name and description unless the sender gives new ones.
+      const old = await BE.getFile(hcMeta(target)).then((x) => (x ? JSON.parse(x.toString('utf8')) : null)).catch(() => null);
+      const about = b.label !== undefined || b.note !== undefined
+        ? { ...cleanAbout(b), about_by: b.by, about_at: new Date().toISOString() }
+        : old ? { label: old.label || '', note: old.note || '', about_by: old.about_by || '', about_at: old.about_at || '' } : {};
+      const rec = { at: new Date().toISOString(), by: b.by, name, bytes: buf.length, ...got.value.record, ...about };
       await BE.putFile(hcZip(target), got.value.zip);
       await BE.putFile(hcMeta(target), Buffer.from(JSON.stringify(rec), 'utf8'));
       log(state, b.by, `gửi harness${target !== b.by ? ` thay ${NAME[target]}` : ''} (${rec.files_count} tệp)`, '#/harness');
