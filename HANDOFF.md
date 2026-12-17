@@ -1837,3 +1837,15 @@ như dòng bàn giao trên.
   có chi phí; tài khoản đủ 5 người.
 - [KQ] Vercel đã lên bản mới: `/hcrules.mjs` trả 200 `application/javascript`, `ws.js` có menu 4 chặng, `/api/state` trả 401
   (hàm nạp được, cần đăng nhập). Phần sau đăng nhập chưa xem (không đăng nhập thay Châu).
+
+### Harness của Học lên trang Harness (2026-12-16 22:42)
+- Châu: clone https://github.com/kaggle-harness/hermes-bundle, đưa lên trang Harness làm harness của Học, đọc và ghi chi tiết.
+- [KQ] Repo riêng tư (API GitHub trả 404 khi không đăng nhập; clone được nhờ đăng nhập GitHub đã lưu trên máy). 1 commit
+  `d033e29` 16/12. Gốc là gói đội 11/12 23:12, thêm plugin `engtools` (57 mô-đun), `inspect_files`, 4 skill mới. So với
+  `hackathon/hermes-harness` ngày 16/12: 142 tệp giống, 55 khác, 13 chỉ bản này có, 9 chỉ bản Châu có.
+- Thêm vào web: tên và mô tả trên mỗi thẻ harness (`cleanAbout`, `POST /api/harness-zip {about:true}`, nút "Ghi tên và mô
+  tả"); `tools/put-harness.mjs` đưa zip và mô tả lên Redis với cùng luật kiểm như ô thả. Commit `ca9bdc7` (đặt sau commit README
+  `305a0c9` của Henry Nguyen trên GitHub).
+- [KQ] Đã đưa `hermes-harness/` của bản đó vào thẻ Học trên web thật: 156 tệp giữ, 54 bỏ qua (53 `.from-team-notes` và
+  `.gitignore`), tên "hermes-bundle (repo kaggle-harness/hermes-bundle)", mô tả 2.274 ký tự (đọc lại từ Redis: khớp).
+  Thẻ Châu chưa có harness nên web chưa hiện tệp khác.
