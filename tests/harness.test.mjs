@@ -109,8 +109,8 @@ test('the Harness page has two sub-pages, Tải harness and Run Insights; the re
   assert.match(ri, /<a href="\$\{subHref\('harness'\)\}">\$\{t\.next\[1\]\}<\/a>/);
   for (const w of ['Chép prompt cho agent', 'Đóng gói và tải lượt lên Bảng điểm', 'Kiểm cả đội có trùng harness không']) assert.ok(ri.includes(`'${w}'`), w);
   // Two languages: the switch, the English twin of every Vietnamese line, the English prompt.
-  assert.match(ri, /data-act="ri-lang" data-lang="vi"/);
-  assert.match(ri, /data-act="ri-lang" data-lang="en"/);
+  assert.match(ri, /import \{ lang \} from '\.\/i18n\.js';/, 'the web\'s language, from the top bar switch');
+  assert.match(ri, /data-no-i18n/, 'the page writes both languages itself');
   const block = (lang) => ri.slice(ri.indexOf(`  ${lang}: {`), ri.indexOf(lang === 'vi' ? '  en: {' : 'const T = ()'));
   const keys = (b) => [...b.matchAll(/^ {4}(\w+):/gm)].map((m) => m[1]).sort();
   assert.deepEqual(keys(block('en')), keys(block('vi')), 'every VI key has its EN twin');

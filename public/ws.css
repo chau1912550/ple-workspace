@@ -763,8 +763,6 @@ article.kit-card { position: relative; }
 .ri-clone code { flex: 1; min-width: 0; font-size: 12.5px; overflow-wrap: anywhere; }
 .ri-clone .quiet-act { flex: none; min-height: 28px; padding: 2px 8px; }
 .ri .mo-part { align-items: center; }
-.ri-lang { width: auto; min-width: 220px; justify-self: end; align-self: flex-end; margin-bottom: calc(-1 * var(--s2)); }
-@media (max-width: 560px) { .ri-lang { justify-self: stretch; } }
 .ri-cmds { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s3); }
 .ri-cmds li { display: grid; gap: 4px; }
 /* The fast way: the commands the agent runs, as a terminal, beside the prompt sheet. A terminal stays dark in both

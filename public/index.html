@@ -18,6 +18,8 @@
   <link rel="stylesheet" href="/map.css">
   <link rel="stylesheet" href="/dossier.css">
   <script type="module" src="/ws.js"></script>
+  <!-- English for the whole page when the top bar's EN switch is on (i18n.js, dictionary i18n-en.json). -->
+  <script type="module" src="/i18n.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">Bỏ qua điều hướng</a>
@@ -48,6 +50,7 @@
     <button id="bell-btn" class="icon-btn bell-btn" type="button" popovertarget="bell-pop" title="Thông báo" aria-label="Thông báo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/></svg></button>
     <!-- "Chỉnh giao diện" (tweaks.js): local web only; it stays hidden on the hosted web. -->
     <button id="tweak-btn" class="icon-btn" type="button" hidden aria-pressed="false" title="Chỉnh giao diện: đổi tên, ẩn thành phần, màu nhấn, bo góc (chỉ ở bản trên máy)" aria-label="Chỉnh giao diện"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4"/><path d="m13.5 6.5 4 4"/></svg></button>
+    <button id="lang-btn" class="icon-btn txt" type="button" data-no-i18n title="English: switch the page to English" aria-label="English: switch the page to English" lang="en">EN</button>
     <button id="help-btn" class="icon-btn txt" type="button" title="Trợ giúp: bắt đầu từ đâu, từ điển, phím tắt (phím ?)" aria-label="Trợ giúp">?</button>
     <button id="view-btn" class="icon-btn txt" type="button" popovertarget="view-pop" title="Hiển thị: cỡ chữ, bề rộng trang, giải thích thuật ngữ" aria-label="Hiển thị: cỡ chữ, bề rộng trang, giải thích thuật ngữ">Aa</button>
     <button id="theme-btn" class="icon-btn" type="button" title="Đổi nền sáng / tối" aria-label="Đổi nền sáng / tối"></button>

@@ -1897,3 +1897,8 @@ như dòng bàn giao trên.
   chép đúng ngôn ngữ đang xem; dòng mô tả đầu trang (harness.js) đổi theo. Test 158/158 (thêm: mỗi khóa vi có khóa en, prompt EN giữ đủ
   luật, không tên bài); leak-scan sạch; trình duyệt: đổi sang English, toast và prompt tiếng Anh, `lang="en"` trên trang.
 - 2026-12-17 10:06 · Châu: tạo `result/` cho đồng đội đẩy kết quả lượt chạy. [QĐ] Claude nêu kho công khai và luật K-R B.4; Châu: "cứ tạo 1 folder có cấu trúc thế thôi". Tạo `result/{chau,phuong,hoc,tuan,hung}/` mỗi thư mục một README (chia thư mục tùy ý, cách tải lên, kho công khai, không khóa). Commit `ac3d233`, đã push.
+- 2026-12-17 10:21 · [KQ] (phiên Run Insights) **Tiếng Anh cho cả web** (Châu: nút lên thanh đầu trang, "dịch cả web"): nút EN/VI
+  `#lang-btn` trên thanh trên cùng; lớp dịch `public/i18n.js` + từ điển `public/i18n-en.json` (2.239 câu nguyên, 798 mẫu, 954
+  mảnh), trích từ mã bằng `tools/i18n-extract.mjs` (3.893 chữ), 6 agent phụ dịch, `tools/i18n-merge.mjs` ghép và kiểm `{n}`.
+  Đo trong trình duyệt, 11 trang chính: 99% đoạn chữ sang tiếng Anh (26/2.691 còn lại, phần lớn ghi chú do thành viên viết);
+  đổi về VI đúng; khổ 375 không tràn; console 0 lỗi. Test 162/162; leak-scan sạch. Trang Run Insights theo nút chung (bỏ nút riêng).

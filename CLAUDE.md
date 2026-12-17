@@ -538,3 +538,18 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
 - **So sánh phiên bản:** chỉ mốc Hermes; ba ô chọn thành dải nút lọc (mốc cũ, mốc mới, cách lấy điểm), thêm lọc ngành và nút "Bỏ lượt lỗi
   harness"; sáu ô số thành một câu tóm tắt. Bảng công khai của ple-bench giữ nguyên, chỉ bỏ phần đội so với gói Antigravity.
 - Test: `node --test tests/*.mjs` (147 bài; Node 22 không nhận tên thư mục trần). Bài mới: `tests/harness-check.test.mjs`.
+
+## Tiếng Anh cho cả web (2026-12-17, Châu: "dịch cả web", nút trên thanh đầu trang)
+- Nút **EN / VI** (`#lang-btn` trong `public/index.html`, trước nút "?") lưu lựa chọn ở localStorage `ple.lang` rồi tải lại trang.
+- Lớp dịch `public/i18n.js`: khi bật English, sau mỗi lần vẽ (MutationObserver) thay chữ giao diện bằng tiếng Anh theo
+  `public/i18n-en.json` (`exact` câu nguyên, `patterns` câu có `{n}`, `pieces` mảnh của template). Không view nào phải sửa.
+  Câu bị link hay nút thuật ngữ cắt giữa được dịch nguyên câu, link giữ chỗ. Không dịch: code, pre, textarea,
+  `[data-no-i18n]`; chữ người viết (note, bình luận, đề) không có trong từ điển nên giữ nguyên. Khớp mẫu mà phần còn
+  lại là tiếng Việt lạ thì bỏ (không bao giờ ra câu nửa Anh nửa Việt).
+- **Thêm hay sửa chữ trên web thì chạy lại**: `node tools/i18n-extract.mjs` (cần TypeScript, mặc định lấy ở
+  `../run-insights/frontend`), dịch các câu trong `tools/i18n/todo.json` thành `{ "vi": "en" }`, rồi
+  `node tools/i18n-merge.mjs <tệp>`. `tests/i18n.test.mjs` báo lỗi khi hơn 3% chữ trong mã chưa có tiếng Anh.
+- Trang Run Insights tự viết hai thứ tiếng (`TEXT` trong `runinsights.js`, đọc `lang()` của i18n.js), có `data-no-i18n`.
+- Đo ngày 2026-12-17 trên 11 trang ở chế độ English: 99% đoạn chữ đã tiếng Anh (26/2.691 còn tiếng Việt, phần lớn là ghi chú
+  thành viên viết).
+

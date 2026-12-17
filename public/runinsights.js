@@ -8,9 +8,10 @@
 // The pictures (public/kit/ri-*.webp) are Run Insights on a sample data set: task names, checks and the model's words
 // replaced, measurements real (run-insights/tools/make_demo_data.py, then tools/shoot_demo.mjs). This repo is public:
 // never a picture of the real board. Words about a picture stand beside it, never under it (taste rules of the team web).
-// Every text goes through h`` (escaped). Two languages (2026-12-17, Châu): a VI · EN switch on the page, kept in
-// localStorage (ri-lang); every word of the page is in TEXT below, and the prompt has an English twin.
-import { h, actions, copy, render } from './core.js';
+// Every text goes through h`` (escaped). Two languages (2026-12-17, Châu): the web's VI/EN switch in the top bar;
+// every word of the page is in TEXT below, and the prompt has an English twin.
+import { h, actions, copy } from './core.js';
+import { lang } from './i18n.js';
 import { subHref } from './routes.js';
 
 export const RUN_INSIGHTS_REPO = 'https://github.com/chau1912550/runinsights';
@@ -42,8 +43,9 @@ Rules: the web runs only on my machine. Do not read, print or copy any key or to
 
 When done, report one table: tasks, runs, runs with a log, runs with grader output, best score; plus the start and stop commands and anything you could not do.`;
 
-const LANGS = ['vi', 'en'];
-let LANG = (() => { try { return LANGS.includes(localStorage.getItem('ri-lang')) ? localStorage.getItem('ri-lang') : 'vi'; } catch { return 'vi'; } })();
+// The language is the whole web's (the EN switch of the top bar, i18n.js); this page writes both itself, so the web's
+// translation layer leaves it alone (data-no-i18n).
+const LANG = lang();
 export const riLang = () => LANG;
 
 // Every word of the page, VI and EN. A part: [title, text, [[label, value], [label, value]]].
@@ -90,7 +92,6 @@ const TEXT = {
     keep: ['Máy chủ chỉ nghe ở 127.0.0.1, không tải gì từ mạng.', 'Kho GitHub chỉ có mã. Kết quả, phần chấm, nhật ký và đề không bao giờ được đẩy lên đó.', 'Agent không đọc khóa, không gọi API trả tiền, không chạy bài mới.'],
     keepGit: ['Trước mỗi lần đẩy mã, ', ' chỉ được thấy tệp mã của web.'],
     nextH: 'Bước tiếp trên web này', next: ['Đóng gói và tải lượt lên Bảng điểm', 'Kiểm cả đội có trùng harness không'],
-    langLabel: 'Ngôn ngữ của trang',
   },
   en: {
     h: 'See where a run lost points and where the money went',
@@ -134,7 +135,6 @@ const TEXT = {
     keep: ['The server listens on 127.0.0.1 only and loads nothing from the internet.', 'The GitHub repo holds code only. Results, grader output, logs and task statements are never pushed there.', 'The agent reads no keys, calls no paid API and runs no new task.'],
     keepGit: ['Before any push, ', ' must show the web\'s code files only.'],
     nextH: 'Next steps on this web', next: ['Pack runs and upload them to the Scoreboard', 'Check whether the team runs the same harness'],
-    langLabel: 'Page language',
   },
 };
 const T = () => TEXT[LANG];
@@ -200,17 +200,9 @@ function step(n, extra = '') {
   return h`<li class="mo-step"><span class="kit-no">${n}</span><h3>${title}</h3><p>${text}</p>${extra}</li>`;
 }
 
-// VI · EN: two pressed-state buttons, top right of the page.
-function langSwitch(t) {
-  return h`<div class="seg ri-lang" role="group" aria-label="${t.langLabel}">
-    <button type="button" data-act="ri-lang" data-lang="vi" lang="vi" aria-pressed="${LANG === 'vi'}">Tiếng Việt</button>
-    <button type="button" data-act="ri-lang" data-lang="en" lang="en" aria-pressed="${LANG === 'en'}">English</button></div>`;
-}
-
 export function tabRunInsights() {
   const t = T();
-  return h`<div class="mo ri stack" lang="${LANG}">
-    ${langSwitch(t)}
+  return h`<div class="mo ri stack" lang="${LANG}" data-no-i18n>
     <section class="mo-top" aria-labelledby="ri-h">
       <div class="stack" style="gap:var(--s4)">
         <h2 class="mo-h" id="ri-h">${t.h}</h2>
@@ -268,9 +260,3 @@ export function tabRunInsights() {
 const prompt = () => (LANG === 'en' ? RUN_INSIGHTS_PROMPT_EN : RUN_INSIGHTS_PROMPT);
 actions['ri-copy'] = () => copy(prompt(), T().copiedPrompt);
 actions['ri-copy-cmd'] = (t) => copy(t.dataset.text || '', T().copied);
-actions['ri-lang'] = (b) => {
-  if (!LANGS.includes(b.dataset.lang) || b.dataset.lang === LANG) return;
-  LANG = b.dataset.lang;
-  try { localStorage.setItem('ri-lang', LANG); } catch { /* private mode: the choice lasts this visit */ }
-  render();
-};
