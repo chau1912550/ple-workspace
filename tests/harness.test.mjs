@@ -94,7 +94,7 @@ test('the Harness page has two sub-pages, Tải harness and Run Insights; the re
   for (const gone of ['function tabAgent', 'function tabTools', 'function tabMonitor', 'MONITOR_PROMPT', "data-act=\"hz-tool-new\"", 'tabHealth(', "tab === 'suc-khoe'"]) assert.ok(!js.includes(gone), gone);
   // Run Insights (public/runinsights.js since 2026-12-16): the public repo, what the board shows with pictures of the
   // sample set, the fast way (prompt for an agent), by hand, what stays on the machine, the two links to the next steps.
-  assert.match(js, /import \{ tabRunInsights \} from '\.\/runinsights\.js';/);
+  assert.match(js, /import \{ tabRunInsights(, riLang)? \} from '\.\/runinsights\.js';/);
   assert.ok(!js.includes('function tabRunInsights') && !js.includes('RUN_INSIGHTS_PROMPT'), 'nothing of it left in harness.js');
   const ri = await readFile(join(ROOT, 'public', 'runinsights.js'), 'utf8');
   assert.ok(!ri.includes('raw('), 'every text through h``');
@@ -104,11 +104,19 @@ test('the Harness page has two sub-pages, Tải harness and Run Insights; the re
     'Sự cố máy, tách khỏi lỗi kỹ thuật', 'So các lượt của cùng một bài', 'Cách nhanh: agent cài và lắp lượt của bạn', 'PROMPT-AGENT.md',
     'Tự làm, không qua agent', 'Dữ liệu của bạn ở lại máy bạn', 'run-insights/server.py', 'dữ liệu mẫu']) assert.ok(ri.includes(fact), fact);
   assert.equal((ri.match(/class="btn primary"/g) || []).length, 1, 'one main button');
-  assert.match(ri, /<button class="btn primary" data-act="ri-copy">Chép prompt cho agent<\/button>/);
-  assert.match(ri, /<a href="#\/bang-diem">Đóng gói và tải lượt lên Bảng điểm<\/a>/);
-  assert.match(ri, /<a href="\$\{subHref\('harness'\)\}">Kiểm cả đội có trùng harness không<\/a>/);
+  assert.match(ri, /<button class="btn primary" data-act="ri-copy">\$\{t\.main\}<\/button>/);
+  assert.match(ri, /<a href="#\/bang-diem">\$\{t\.next\[0\]\}<\/a>/);
+  assert.match(ri, /<a href="\$\{subHref\('harness'\)\}">\$\{t\.next\[1\]\}<\/a>/);
+  for (const w of ['Chép prompt cho agent', 'Đóng gói và tải lượt lên Bảng điểm', 'Kiểm cả đội có trùng harness không']) assert.ok(ri.includes(`'${w}'`), w);
+  // Two languages: the switch, the English twin of every Vietnamese line, the English prompt.
+  assert.match(ri, /data-act="ri-lang" data-lang="vi"/);
+  assert.match(ri, /data-act="ri-lang" data-lang="en"/);
+  const block = (lang) => ri.slice(ri.indexOf(`  ${lang}: {`), ri.indexOf(lang === 'vi' ? '  en: {' : 'const T = ()'));
+  const keys = (b) => [...b.matchAll(/^ {4}(\w+):/gm)].map((m) => m[1]).sort();
+  assert.deepEqual(keys(block('en')), keys(block('vi')), 'every VI key has its EN twin');
+  assert.ok(ri.includes('export const RUN_INSIGHTS_PROMPT_EN = `'), 'the prompt in English');
   // The pictures: the sample set only, each in the kit folder, none twice, words beside them (no figcaption).
-  const pics = [...ri.matchAll(/\['(ri-[\w-]+)', '/g)].map((m) => m[1]);
+  const pics = [...ri.matchAll(/\['(ri-[\w-]+)', \d/g)].map((m) => m[1]);
   assert.deepEqual(pics, ['ri-tong-quan', 'ri-luot', 'ri-cham', 'ri-su-co', 'ri-so-sanh']);
   for (const p of pics) assert.ok((await readFile(join(ROOT, 'public', 'kit', `${p}.webp`))).length > 4000, p);
   for (const key of ['overview', 'run', 'grade', 'incidents', 'compare']) assert.equal(ri.split(`'${key}'`).length - 1, 1, `picture ${key} shown once`);
@@ -332,6 +340,11 @@ test('the Run Insights prompt keeps the team rules, names no task and holds no k
   assert.ok(tasks.length > 0);
   for (const id of tasks) assert.ok(!PROMPT.includes(id), `the prompt names task ${id}`);
   assert.doesNotMatch(PROMPT, /AIza|sk-[A-Za-z0-9]{8}|ya29\.|ghp_|github_pat_/, 'no key-shaped text');
+  const EN = src.split('export const RUN_INSIGHTS_PROMPT_EN = `')[1].split('`;')[0];
+  assert.ok(EN.length > 300 && EN.length < 1500 && !EN.includes('${'), 'the English prompt: short, plain text');
+  for (const rule of [/git clone https:\/\/github\.com\/chau1912550\/runinsights\.git run-insights/, /PROMPT-AGENT\.md/, /localhost:8795/, /key or token/, /paid API/, /run new tasks/]) assert.match(EN, rule);
+  for (const id of tasks) assert.ok(!EN.includes(id), `the English prompt names task ${id}`);
+  assert.doesNotMatch(EN, /AIza|sk-[A-Za-z0-9]{8}|ya29\.|ghp_|github_pat_/);
 });
 
 // A member's own pack (tools/add_member_pack.py of the project): "by" only for a member of the team, a name and a

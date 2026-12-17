@@ -1891,3 +1891,8 @@ như dòng bàn giao trên.
 - [KQ] `server.mjs`: đường `/kit/` phục vụ thêm `.webp` (MIME theo đuôi tệp). Test: `node --test tests/*.mjs` 158/158; leak-scan sạch;
   kiểm trình duyệt ở 1440 và 390: không tràn ngang, 5 ảnh tải được, 1 nút chính, 2 nút chép chạy, console 0 lỗi. Chưa commit, chưa push
   (Châu chưa bảo); bản trên Vercel chỉ đổi khi push.
+- 2026-12-17 · [KQ] (phiên Run Insights) Đã push trang Run Insights (commit 8b9fbac). Thêm **hai ngôn ngữ** cho trang này (Châu: "thêm
+  tiếng Anh và tiếng Việt"; Châu chọn chỉ trang trên web đội, chưa làm app Run Insights): nút Tiếng Việt · English đầu trang, nhớ ở
+  localStorage `ri-lang`; mọi chữ trong bảng `TEXT` (vi/en) của `public/runinsights.js`; prompt có bản `RUN_INSIGHTS_PROMPT_EN`, nút chép
+  chép đúng ngôn ngữ đang xem; dòng mô tả đầu trang (harness.js) đổi theo. Test 158/158 (thêm: mỗi khóa vi có khóa en, prompt EN giữ đủ
+  luật, không tên bài); leak-scan sạch; trình duyệt: đổi sang English, toast và prompt tiếng Anh, `lang="en"` trên trang.

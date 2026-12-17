@@ -15,7 +15,7 @@ import { S, $, h, raw, api, toast, render, openDialog, copy, who, when, ago, sco
   taskOf, commentsOf, commentsHtml, sendComment, insertMention, pullCmd } from './core.js';
 import { newTicketDialog } from './runs.js';
 import { harnessCheckSection } from './harnesscheck.js';
-import { tabRunInsights } from './runinsights.js';
+import { tabRunInsights, riLang } from './runinsights.js';
 import { workHref, worksHref, taskHref, subHref } from './routes.js';
 import { TAGS, LEVELS, CHECKS, MIN_QUOTE, anchorFromRange, cellKey, findCell, applyHighlightsToRoot, removeHighlight, blindMismatch, MISMATCH } from './annotate.js';
 
@@ -66,7 +66,7 @@ export function viewHarness(query) {
   const latest = mainPack(d);
   const lead = {
     tai: 'Harness Hermes đội đang dùng, đóng gói từ máy Châu. Tải về, kiểm offline miễn phí, rồi chạy bài trên máy của bạn.',
-    'run-insights': 'Web phân tích lượt chạy của đội. Chạy trên máy của bạn, đọc lượt bạn đã chạy.',
+    'run-insights': riLang() === 'en' ? "The team's run-analysis web. It runs on your machine and reads the runs you made." : 'Web phân tích lượt chạy của đội. Chạy trên máy của bạn, đọc lượt bạn đã chạy.',
   }[tab];
   // One primary button: the download on the first sub-page; on Run Insights, "Chép prompt" inside the page.
   const main = tab === 'tai' && latest ? h`<a class="btn primary" href="/api/dist/harness/${latest.id}" download>Tải gói harness (.zip)</a>` : '';
