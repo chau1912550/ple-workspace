@@ -1831,3 +1831,9 @@ như dòng bàn giao trên.
   harness), Bảng điểm, So sánh, 29 bài dev không còn lượt Antigravity, trang Harness 5 thẻ, không lỗi console.
 - Bàn giao: **chưa commit, chưa push**. Push lên GitHub là web trực tuyến đổi theo; sau push chạy
   `node --env-file=.env.vercel tools/sync-vercel.mjs`. Chưa thử trên Vercel và trên điện thoại thật.
+- 21:46 · [QĐ] Châu: "Push lên web". Commit `ec995a5` (tác giả Chau Nguyen như các commit trước; máy chưa đặt
+  user.name nên dùng `git -c`, không đổi cấu hình). Lần push đầu (commit chưa thành) đã đẩy `d99a2f1`, commit cũ còn ở máy; sau đó
+  push `ec995a5`. Quét lộ khóa trước push: sạch (51 commit). `sync-vercel.mjs`: 51 note, 29 đề, 76 điểm, 3 tóm tắt log, 28 lượt
+  có chi phí; tài khoản đủ 5 người.
+- [KQ] Vercel đã lên bản mới: `/hcrules.mjs` trả 200 `application/javascript`, `ws.js` có menu 4 chặng, `/api/state` trả 401
+  (hàm nạp được, cần đăng nhập). Phần sau đăng nhập chưa xem (không đăng nhập thay Châu).
