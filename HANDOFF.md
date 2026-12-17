@@ -1849,3 +1849,9 @@ như dòng bàn giao trên.
 - [KQ] Đã đưa `hermes-harness/` của bản đó vào thẻ Học trên web thật: 156 tệp giữ, 54 bỏ qua (53 `.from-team-notes` và
   `.gitignore`), tên "hermes-bundle (repo kaggle-harness/hermes-bundle)", mô tả 2.274 ký tự (đọc lại từ Redis: khớp).
   Thẻ Châu chưa có harness nên web chưa hiện tệp khác.
+- 2026-12-16 22:46 · Châu: "đưa bản bundle lên web đi" (cả gói, ở thẻ Tải harness). Trang Harness có mục "Harness của thành viên": gói có
+  trường `by` (người làm), `label`, `note`; không bao giờ coi là bản mới nhất của đội (`builds`, chip "bản harness mới nhất",
+  "Đọc hướng dẫn" chỉ lấy gói không có `by`). Commit đẩy lên `main` sau `ca9bdc7`.
+- [KQ] `dist/` của hackathon có `harness-hoc__20261216-2244__b6aad464.zip` (367 tệp, 1.412.591 byte, cả repo trừ .git, kiểm khóa
+  như pack_for_team: không có). `sync-vercel.mjs`: 3 bản harness, gửi 1 zip. Đọc lại từ Redis: SHA-256 khớp, mô tả 2.367 ký tự.
+  Test 153/153, quét lộ khóa sạch.
