@@ -1855,3 +1855,9 @@ như dòng bàn giao trên.
 - [KQ] `dist/` của hackathon có `harness-hoc__20261216-2244__b6aad464.zip` (367 tệp, 1.412.591 byte, cả repo trừ .git, kiểm khóa
   như pack_for_team: không có). `sync-vercel.mjs`: 3 bản harness, gửi 1 zip. Đọc lại từ Redis: SHA-256 khớp, mô tả 2.367 ký tự.
   Test 153/153, quét lộ khóa sạch.
+- 2026-12-16 22:52 · Châu: harness mới trên máy phải tự lên web, tự là bản mới nhất và harness chính. [QĐ] Gắn vào cuối `sync_hermes.sh` của
+  hackathon lệnh `tools/publish_harness.py`: đóng gói (`pack_for_team.py --only harness`), không đổi thì thôi; đổi thì
+  `sync-vercel.mjs` (Bản mới nhất đổi theo) và `put-harness.mjs chau` (thẻ Châu = bản gốc để so). `PUBLISH=0` để bỏ qua.
+- [KQ] Chạy thật trong WSL: gói mới `hermes-harness-doi-ple__20261216-2251__3ce5b703` (380 tệp, commit WSL 8db314d) đứng đầu; thẻ
+  Châu 154 tệp. Mục so harness: "Học lệch 71 tệp" (55 khác, 9 chỉ Học có, 7 chỉ Châu có). Đã sửa số trong mô tả của Học cho khớp
+  (trước ghi 13 và 9, đếm cả tệp ẩn). Thêm dòng "Tự cập nhật" trên thẻ Bản mới nhất. Test 153/153, quét lộ khóa sạch.

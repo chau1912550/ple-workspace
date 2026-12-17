@@ -122,6 +122,7 @@ function tabDownload(dAll) {
     <section class="card stack">
       <div class="row" style="justify-content:space-between;gap:12px"><h2>Bản mới nhất</h2><span class="chip">Đóng gói ${when(v.made)}${v.commit ? ` · commit ${v.commit}` : ''}</span></div>
       <p class="mono hz-id">${v.id}.zip</p>
+      <p class="small muted">Tự cập nhật: mỗi lần Châu cập nhật harness trên máy, gói mới lên đây thành bản mới nhất và thẻ Châu ở mục so harness đổi theo.</p>
       <p class="small muted">${size(v.bytes)} nén · ${size(v.raw_bytes)} sau khi giải nén · ${v.files ?? '—'} tệp</p>
       ${knowledgeHtml(v)}
       <div style="overflow-x:auto"><table class="tbl"><tr><th>Trong gói</th><th class="num">Số tệp</th><th>Để làm gì</th></tr>
