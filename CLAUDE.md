@@ -127,6 +127,12 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   `/api/dist/<loại>/<id>`, `/api/work/<id>`.
 - **Gói harness và bài làm chỉ nằm trong kho của web (sau đăng nhập), không bao giờ commit vào kho GitHub công khai**
   (Rules C.5d, C.6a: không chia sẻ mã riêng ra ngoài đội). Không có output bộ chấm trong gói.
+- **Ngoại lệ Châu chốt 2026-12-16 22:50:** thư mục `harness/<thành viên>/{tool,prompt,skill}/` và `tool/`, `prompt/`, `skill/`
+  (bản chung của đội) nằm trong kho công khai này để mọi người tải lên qua GitHub. Claude đã nêu rủi ro C.5d/C.6a; Châu chọn
+  "Vẫn để repo công khai". Mỗi thư mục có README ghi luật (không khóa, không đề, không phần chấm, không log lượt chạy). Trang
+  Harness đọc cây đó (`GET /api/harness-repo`, `lib/harnessrepo.mjs`, một lần gọi GitHub mỗi 5 phút, `GITHUB_TOKEN` tùy chọn),
+  đếm tệp theo người và theo phần, so với harness của một người (mặc định Châu) theo mã blob của git, và cảnh báo tệp giống
+  khóa, phần chấm hay nhật ký lượt chạy. Tệp do thành viên tải thẳng lên GitHub không qua `leak-scan.mjs`.
 - Tool thành viên đăng: `POST /api/tool` (tệp script hay .zip, tối đa 3 MB; server từ chối tệp có mẫu giống khóa, tệp
   `.env`, thư mục `grader/` hay `artifacts/`), luôn trả về dạng tải xuống. Người chạy: `state.toolRunners`, Châu đổi được
   mọi tool, người đăng đổi được tool của mình (`POST /api/tool-runners`).

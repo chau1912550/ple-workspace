@@ -31,7 +31,7 @@ const SAMPLE = {
 
 test('distIndex keeps known fields only, drops rows with a bad id, and never lets text stand for a number', () => {
   const d = distIndex(SAMPLE);
-  assert.deepEqual(Object.keys(d).sort(), ['agent_tools', 'harness', 'made', 'tools', 'works', 'works_left_out']);
+  assert.deepEqual(Object.keys(d).sort(), ['agent_tools', 'harness', 'made', 'main', 'tools', 'works', 'works_left_out']);
   assert.equal(d.harness.length, 1, 'only the row with a valid id (at least 3 characters, no slash)');
   assert.equal(d.harness[0].grader, undefined);
   assert.equal(d.harness[0].hash, undefined);
@@ -53,7 +53,7 @@ test('distIndex keeps known fields only, drops rows with a bad id, and never let
   assert.deepEqual(distIndex(d), d, 'running it again on its own answer changes nothing: the sync stores the answer and the web reads it back through here');
   assert.deepEqual(distIndex({ works_left_out: [{ why: 'điểm 0', n: 2 }, null, 'x', { why: 'sai', n: 0 }] }).works_left_out, [{ why: 'điểm 0', n: 2 }]);
   for (const bad of [null, undefined, 'x', [], 7, { harness: 'no', tools: {}, works: 3 }]) {
-    assert.deepEqual(distIndex(bad), { made: null, harness: [], tools: [], works: [], works_left_out: [], agent_tools: [] });
+    assert.deepEqual(distIndex(bad), { made: null, harness: [], main: null, tools: [], works: [], works_left_out: [], agent_tools: [] });
   }
 });
 
@@ -113,7 +113,7 @@ test('the file backend reads dist/ of the project and never leaves the dist fold
   const project = await mkdtemp(join(tmpdir(), 'ple-ws-dist-'));
   try {
     const be = fileBackend({ project, data: join(project, 'data') });
-    assert.deepEqual(await be.dist(), { made: null, harness: [], tools: [], works: [], works_left_out: [], agent_tools: [] }, 'no dist/ yet');
+    assert.deepEqual(await be.dist(), { made: null, harness: [], main: null, tools: [], works: [], works_left_out: [], agent_tools: [] }, 'no dist/ yet');
     await mkdir(join(project, 'dist', 'works'), { recursive: true });
     await writeFile(join(project, 'dist', 'index.json'), `\uFEFF${JSON.stringify(SAMPLE)}`);
     await writeFile(join(project, 'dist', 'works', 'wc4d000b16305.zip'), Buffer.from('zip bytes'));
@@ -326,6 +326,13 @@ test('member packs: who, name and description pass through distIndex; the page l
   assert.deepEqual(d.harness.map((r) => [r.by, r.label]), [['', ''], ['hoc', 'bản thử'], ['', '']]);
   assert.equal(d.harness[1].note.length, 4000);
   const js = await readFile(join(ROOT, 'public', 'harness.js'), 'utf8');
-  assert.match(js, /harness: dAll\.harness\.filter\(\(x\) => !x\.by\)/, 'the team pack is the newest row without "by"');
+  const { isCandidate } = { isCandidate: (x) => !x.by || x.source === 'bundle' };
+  assert.match(js, /export const isCandidate = \(x\) => !x\.by \|\| x\.source === 'bundle';/, 'a team pack or a bundle pack can be the main one');
+  assert.ok(!isCandidate(d.harness[1]), "a member's own pack is never the main one");
+  const m = distIndex({ main: 'harness-b__20261217-0419__abcd1234', harness: [row({ source: 'may-chau', changed: '2026-12-16T09:30:00-06:00' }),
+    row({ id: 'harness-b__20261217-0419__abcd1234', by: 'hoc', source: 'bundle', changed: '2026-12-16T21:19:19-07:00' })] });
+  assert.equal(m.main, 'harness-b__20261217-0419__abcd1234');
+  assert.deepEqual(m.harness.map((r) => r.source), ['may-chau', 'bundle']);
+  assert.equal(distIndex({ main: '../x' }).main, null, 'a bad id is no main');
   assert.match(js, /Harness của thành viên/);
 });

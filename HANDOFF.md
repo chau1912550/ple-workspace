@@ -1861,3 +1861,11 @@ như dòng bàn giao trên.
 - [KQ] Chạy thật trong WSL: gói mới `hermes-harness-doi-ple__20261216-2251__3ce5b703` (380 tệp, commit WSL 8db314d) đứng đầu; thẻ
   Châu 154 tệp. Mục so harness: "Học lệch 71 tệp" (55 khác, 9 chỉ Học có, 7 chỉ Châu có). Đã sửa số trong mô tả của Học cho khớp
   (trước ghi 13 và 9, đếm cả tệp ẩn). Thêm dòng "Tự cập nhật" trên thẻ Bản mới nhất. Test 153/153, quét lộ khóa sạch.
+- 2026-12-16 22:58 · Châu (phiên gốc): tạo trên repo này các thư mục harness, tool, prompt, skill; trong harness mỗi người một
+  thư mục có tool, prompt, skill; để trống cho mọi người tải lên, rồi nối với trang Harness. [QĐ] Claude hỏi chỗ đặt vì repo
+  công khai (C.5d, C.6a); Châu chọn "Vẫn để repo công khai". Tạo `harness/{chau,phuong,hoc,tuan,hung}/{tool,prompt,skill}/` và
+  `tool/`, `prompt/`, `skill/`, mỗi thư mục một README (luật và cách tải lên). Thêm `lib/harnessrepo.mjs`, `GET /api/harness-repo`,
+  mục "Harness trên GitHub" ở thẻ Tải harness (bảng người × Tool/Prompt/Skill/Tệp khác, ô bấm mở thư mục trên GitHub, so với một
+  người, cảnh báo tệp nguy hiểm), `tests/harness-repo.test.mjs` (5 bài). Dòng luật trên trang đổi cho khớp ngoại lệ.
+- [KQ] Test 158/158. Bản máy :5182 hiện bảng, đọc được cây thật của GitHub (0715bc4), không lỗi console.
+- [VĐ] Chỉ henrynvn09 và chau1912550 có quyền ghi repo; Phương, Tuấn, Hưng cần Châu mời làm cộng tác viên (hoặc gửi pull request).

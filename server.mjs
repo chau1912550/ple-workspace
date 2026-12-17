@@ -16,6 +16,7 @@ import { workViews, workPdf, workAsset, workDocxMedia } from './lib/workview.mjs
 import { lintWork } from './lib/worklint.mjs';
 import { buildTelemetry } from './lib/telemetry.mjs';
 import { readHarnessZip, canFile, compareHarness, harnessFile, HC_ZIP_MAX, cleanAbout } from './lib/harnesscheck.mjs';
+import { summarizeTree, TREE_URL } from './lib/harnessrepo.mjs';
 import { normalizeText, textHash, diffHunks, threeWayMerge, resolveBlocks, lessonSnapshot, lessonHash, mergeLessonFields, createWriteQueue } from './lib/merge3.mjs';
 import { fileBackend, redisBackend, redisEnv, storeEnvNames, DIST_ID } from './lib/backend.mjs';
 import { authRoute, sessionUser } from './lib/auth.mjs';
@@ -403,6 +404,24 @@ const BLIND_LEVELS = ['cao', 'trung_binh', 'thap'];
 const cut = (v, n) => String(v ?? '').replace(/\r/g, '').slice(0, n);
 // GET /api/telemetry, one answer per discipline kept this long (the run digests change only when a run is added).
 const TELE = new Map(); const TELE_TTL = 120e3;
+// The members' folders of the GitHub repo (harness/<member>/…, lib/harnessrepo.mjs): the raw tree is kept HREPO_TTL so the
+// page asks GitHub at most once in 5 minutes (60 calls an hour without a token). GITHUB_TOKEN, if set, only raises that
+// limit; the repo is public. A failed call keeps showing the last tree, marked stale.
+let HREPO = null; const HREPO_TTL = 300e3;
+async function harnessRepoTree(fresh) {
+  if (HREPO && !fresh && Date.now() - HREPO.at < HREPO_TTL) return { tree: HREPO.tree, at: HREPO.at, cached: true };
+  try {
+    const headers = { accept: 'application/vnd.github+json', 'user-agent': 'ple-workspace' };
+    if (process.env.GITHUB_TOKEN) headers.authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+    const r = await fetch(TREE_URL, { headers, signal: AbortSignal.timeout(10e3) });
+    if (!r.ok) throw new Error(`GitHub trả ${r.status}`);
+    HREPO = { at: Date.now(), tree: await r.json() };
+    return { tree: HREPO.tree, at: HREPO.at, cached: false };
+  } catch (e) {
+    if (HREPO) return { tree: HREPO.tree, at: HREPO.at, cached: true, stale: e.message };
+    throw e;
+  }
+}
 // A claim ("Tôi nhận chạy bài này") tells the others to stay off a task for a few hours: it ends by itself, when the
 // person drops it, or when their run of the task is uploaded.
 const CLAIM_HOURS = 4;
@@ -1155,6 +1174,18 @@ export async function handle(req, res) {
         const got = harnessFile(zip, url.searchParams.get('path'));
         return got.error ? send(res, got.code, { error: got.error }) : send(res, 200, { member: u, ...got.value });
       }
+      // The members' harness folders in the GitHub repo (public/harness.js, repoSection): counts per tool/prompt/skill,
+      // and how far each member's folder is from the base member's. ?base=<member>, ?fresh=1 asks GitHub again.
+      if (path === '/api/harness-repo') {
+        const want = url.searchParams.get('base') || 'chau';
+        try {
+          const got = await harnessRepoTree(url.searchParams.get('fresh') === '1');
+          const sum = summarizeTree(got.tree, { users: USERS, names: NAME, base: USERS.includes(want) ? want : 'chau' });
+          return send(res, 200, { ...sum, at: new Date(got.at).toISOString(), cached: got.cached, ...(got.stale ? { stale: got.stale } : {}) });
+        } catch (e) {
+          return send(res, 502, { error: `Không đọc được kho GitHub: ${e.message}` });
+        }
+      }
       // "Sức khỏe Tool & Skill" (public/telemetry.js): counted from every run digest, the scores and the notes, per
       // discipline. Kept in RAM for TELE_TTL (fresh=1 counts again); only counts, names of notes and tools, and the
       // first word of a command from an allowlist go out (lib/telemetry.mjs), never a path or a task's text.
@@ -1270,8 +1301,10 @@ export async function handle(req, res) {
         // The harness packs with the knowledge version each one carries (newest first), and what the team's API runs
         // have cost so far. Both are extras: a pack index or a metrics file caught half-written must not stop the page.
         const packs = await BE.dist().catch(() => null);
-        // The team's packs only: a member's own pack (a row with "by") is not a version of the team's harness.
-        const builds = (packs?.harness || []).filter((x) => !x.by).map(({ id, made, commit, knowledge_version, knowledge_pulled }) => ({ id, made, commit, knowledge_version, knowledge_pulled }));
+        // The main harness first (index "main", tools/publish_harness.py), then the team's own packs; a member's own pack
+        // (a row with "by" that is not the bundle) is not a version of the team's harness.
+        const cand = (packs?.harness || []).filter((x) => !x.by || x.source === 'bundle');
+        const builds = [...cand.filter((x) => x.id === packs.main), ...cand.filter((x) => x.id !== packs.main)].map(({ id, made, commit, knowledge_version, knowledge_pulled }) => ({ id, made, commit, knowledge_version, knowledge_pulled }));
         // The tasks that have a work to read on the web. A run that scored zero or died is left out of the pack, so a
         // task can have a measured run and still nothing to review (public/progress.js, state "nowork").
         const workTasks = [...new Set((packs?.works || []).filter((w) => isHermesHarness(w.harness)).map((w) => w.task))];

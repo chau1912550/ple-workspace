@@ -50,7 +50,7 @@ export const workOfLog = (r) => packs()?.works.find((w) => w.task === r.task && 
 export function harnessFacts() {
   const d = packs();
   if (!d) return [];
-  const team = d.harness.find((x) => !x.by);
+  const team = mainPack(d);
   return [[team ? when(team.made).slice(0, 5) : '—', 'bản harness mới nhất', '#/harness']];
 }
 
@@ -61,7 +61,7 @@ export function viewHarness(query) {
   const tab = q.get('tab') === 'run-insights' ? 'run-insights' : 'tai';
   packState();
   const d = packs();
-  const latest = d?.harness.find((x) => !x.by);
+  const latest = mainPack(d);
   const lead = {
     tai: 'Harness Hermes đội đang dùng, đóng gói từ máy Châu. Tải về, kiểm offline miễn phí, rồi chạy bài trên máy của bạn.',
     'run-insights': 'Web phân tích lượt chạy của đội. Chạy trên máy của bạn, đọc lượt bạn đã chạy.',
@@ -107,22 +107,31 @@ function memberPack(o) {
       <span class="small muted hz-sha">SHA-256 <span class="mono">${o.sha256.slice(0, 16)}…</span> <button class="quiet-act" data-act="hz-copy" data-text="${o.sha256}">Chép mã đầy đủ</button></span></div>
   </section>`;
 }
+// The main harness: the pack the index names (tools/publish_harness.py: the newer of Châu's machine and the bundle repo),
+// else the newest of the team's own packs. A candidate for it is a team pack or a bundle pack; a member's own pack is not.
+export const isCandidate = (x) => !x.by || x.source === 'bundle';
+export function mainPack(d) {
+  return d?.harness.find((x) => x.id === d.main && isCandidate(x)) || d?.harness.find((x) => !x.by) || null;
+}
+const SOURCE = { 'may-chau': 'máy Châu', bundle: 'repo hermes-bundle' };
 function tabDownload(dAll) {
-  // The team's pack is the newest row without "by"; members' packs are listed on their own, under it.
-  const d = { ...dAll, harness: dAll.harness.filter((x) => !x.by) };
-  const members = dAll.harness.filter((x) => x.by);
-  const v = d.harness[0];
+  // "Bản mới nhất" is the main pack; the other candidates are the earlier ones; members' own packs are listed apart.
+  const v = mainPack(dAll);
+  const d = { ...dAll, harness: v ? [v, ...dAll.harness.filter((x) => isCandidate(x) && x !== v)] : [] };
+  const members = dAll.harness.filter((x) => !isCandidate(x));
   if (!v) {
     return h`<div class="empty stack"><p><b>Chưa có gói harness trên web.</b></p>
       <p>Châu tạo gói trên máy chạy bài: ở dự án hackathon chạy <span class="mono">python tools/pack_for_team.py</span>, rồi ở ple-workspace chạy <span class="mono">node --env-file=.env.vercel tools/sync-vercel.mjs</span>.</p></div>
+      ${repoSection()}
       ${harnessCheckSection()}`;
   }
   const step = (n, title, text) => h`<li class="kit-step"><span class="kit-no">${n}</span><div class="stack" style="gap:6px"><h3>${title}</h3>${text ? h`<p class="small muted">${text}</p>` : ''}</div></li>`;
   return h`<div class="hz">
     <section class="card stack">
-      <div class="row" style="justify-content:space-between;gap:12px"><h2>Bản mới nhất</h2><span class="chip">Đóng gói ${when(v.made)}${v.commit ? ` · commit ${v.commit}` : ''}</span></div>
+      <div class="row" style="justify-content:space-between;gap:12px"><h2>Bản mới nhất${v.source ? h` · <span class="hz-label">${SOURCE[v.source]}</span>` : ''}</h2><span class="chip">${v.changed ? `Đổi lúc ${when(v.changed)}` : `Đóng gói ${when(v.made)}`}${v.commit ? ` · commit ${v.commit}` : ''}</span></div>
       <p class="mono hz-id">${v.id}.zip</p>
-      <p class="small muted">Tự cập nhật: mỗi lần Châu cập nhật harness trên máy, gói mới lên đây thành bản mới nhất và thẻ Châu ở mục so harness đổi theo.</p>
+      <p class="small muted">Tự cập nhật: bên nào thay đổi sau cùng, repo hermes-bundle hay harness trên máy Châu, thì gói của bên đó thành bản mới nhất; thẻ Châu ở mục so harness đổi theo.</p>
+      ${v.note ? h`<p class="hz-note">${v.note}</p>` : ''}
       <p class="small muted">${size(v.bytes)} nén · ${size(v.raw_bytes)} sau khi giải nén · ${v.files ?? '—'} tệp</p>
       ${knowledgeHtml(v)}
       <div style="overflow-x:auto"><table class="tbl"><tr><th>Trong gói</th><th class="num">Số tệp</th><th>Để làm gì</th></tr>
@@ -132,6 +141,7 @@ function tabDownload(dAll) {
         <span class="small muted hz-sha">SHA-256 <span class="mono">${v.sha256.slice(0, 16)}…</span> <button class="quiet-act" data-act="hz-copy" data-text="${v.sha256}">Chép mã đầy đủ</button></span></div>
     </section>
     ${members.length ? h`<h2 class="sec-h">Harness của thành viên · ${members.length}</h2>${members.map(memberPack)}` : ''}
+    ${repoSection()}
     ${harnessCheckSection()}
     <h2 class="sec-h">Dùng thế nào</h2>
     <ol class="kit-steps">
@@ -142,14 +152,70 @@ function tabDownload(dAll) {
       ${step(5, 'Gửi kết quả lên web', h`Vào <a href="#/bang-diem">Bảng điểm</a>, bấm Chép prompt, dán cho AI agent trên máy bạn để nó đóng gói lượt thành một tệp .zip, rồi kéo tệp đó vào trang. Có bản sửa harness thì báo Châu hoặc Phương, và gửi lại tệp .zip harness vào thẻ của bạn ở mục so harness phía trên: đội giữ một bản harness duy nhất.`)}
     </ol>
     <section class="card stack"><h2>Luật khi dùng gói</h2>
-      <ul class="hz-rules"><li>Gói chỉ dùng trong đội Kaggle. Không gửi ra ngoài đội, không đưa lên kho công khai.</li>
+      <ul class="hz-rules"><li>Gói chỉ dùng trong đội Kaggle. Ngoài thư mục <span class="mono">harness/</span>, <span class="mono">tool/</span>, <span class="mono">prompt/</span>, <span class="mono">skill/</span> của kho ple-workspace (Châu cho phép, kho này công khai), không đưa gói lên kho công khai nào khác.</li>
         <li>Harness và skill không đọc grader, đáp án hay <span class="mono">artifacts/</span>; không rẽ nhánh theo tên bài.</li>
         <li>Không dán khóa hay token vào chat, vào tệp trong gói hay lên web. Khóa do mỗi người tự nhập trên máy mình.</li></ul></section>
     ${d.harness.length > 1 ? h`<section class="card stack"><h2>Các bản trước · ${d.harness.length - 1}</h2>
       <div style="overflow-x:auto"><table class="tbl"><tr><th>Bản</th><th>Đóng gói</th><th>Kiến thức từ web</th><th class="num">Dung lượng</th><th></th></tr>
-        ${d.harness.slice(1).map((o) => h`<tr><td class="mono small">${o.id}</td><td>${when(o.made)}${o.commit ? ` · ${o.commit}` : ''}</td><td>${knowledgeOf(o) ? `v${knowledgeOf(o)}` : h`<span class="muted">chưa mang</span>`}</td><td class="num">${size(o.bytes)}</td><td><a href="/api/dist/harness/${o.id}" download>Tải về</a></td></tr>`)}</table></div></section>` : ''}
+        ${d.harness.slice(1).map((o) => h`<tr><td class="mono small">${o.id}${o.source ? h`<div class="small muted">${SOURCE[o.source]}</div>` : ''}</td><td>${when(o.changed || o.made)}${o.commit ? ` · ${o.commit}` : ''}</td><td>${knowledgeOf(o) ? `v${knowledgeOf(o)}` : h`<span class="muted">chưa mang</span>`}</td><td class="num">${size(o.bytes)}</td><td><a href="/api/dist/harness/${o.id}" download>Tải về</a></td></tr>`)}</table></div></section>` : ''}
   </div>`;
 }
+// ---------- Harness trên GitHub: the members' folders of the public repo (lib/harnessrepo.mjs, /api/harness-repo) ----------
+// Each member uploads to harness/<member>/{tool,prompt,skill}/ on GitHub; the team's chosen copies sit in tool/, prompt/,
+// skill/ at the root. The table counts the files (READMEs not counted), links every cell to that folder on GitHub, and
+// says how many files differ from the base member's folder. Loaded once per visit; "Đọc lại" asks GitHub again.
+const REPO_PARTS = [['tool', 'Tool'], ['prompt', 'Prompt'], ['skill', 'Skill']];
+let RP = null; // null → { loading } → { data } or { error }
+function loadRepo(fresh = false, base = RP?.base || 'chau') {
+  RP = { ...RP, loading: !RP?.data, busy: true, base };
+  api(`/api/harness-repo?base=${encodeURIComponent(base)}${fresh ? '&fresh=1' : ''}`)
+    .then((d) => { RP = { data: d, base }; }, (e) => { RP = RP?.data ? { data: RP.data, base, error: e.message } : { error: e.message, base }; })
+    .then(() => { if (here()) render(); });
+}
+const ext = (url, text, label = '') => h`<a href="${url}" target="_blank" rel="noopener noreferrer"${label ? h` aria-label="${label}"` : ''}>${text}</a>`;
+const countCell = (n, url, label) => (n ? ext(url, String(n), label) : h`<a class="muted" href="${url}" target="_blank" rel="noopener noreferrer" aria-label="${label}">0</a>`);
+function diffText(m, baseName) {
+  if (!m.files) return h`<span class="muted">chưa tải lên</span>`;
+  if (!m.diff) return m.id === RP?.data?.base ? h`<span class="chip">bản gốc để so</span>` : h`<span class="muted">${baseName} chưa có tệp để so</span>`;
+  const d = m.diff; const off = d.changed + d.onlyHere + d.onlyBase;
+  if (!off) return h`<span class="tag-ok">giống hệt ${baseName}</span>`;
+  const bits = [d.changed && `${d.changed} tệp sửa`, d.onlyHere && `${d.onlyHere} tệp chỉ ${m.name} có`, d.onlyBase && `${d.onlyBase} tệp chỉ ${baseName} có`].filter(Boolean).join(', ');
+  return h`<details class="hz-diff"><summary>${bits}</summary><ul class="small mono">${d.files.map((f) => h`<li>${f}</li>`)}</ul></details>`;
+}
+export function repoSection() {
+  if (!RP || (!RP.busy && !RP.data && !RP.error)) loadRepo();
+  const head = h`<h2 class="sec-h">Harness trên GitHub</h2>`;
+  if (!RP.data) {
+    return RP.error ? h`${head}<div class="empty stack"><p>${RP.error}</p><div><button class="btn" data-act="hr-reload">Đọc lại</button></div></div>`
+      : h`${head}<p class="empty" role="status">Đang đọc kho GitHub…</p>`;
+  }
+  const d = RP.data;
+  const baseName = d.members.find((m) => m.id === d.base)?.name || d.base;
+  const sharedTotal = REPO_PARTS.reduce((n, [p]) => n + d.shared[p].files, 0);
+  return h`${head}<section class="card stack hz-repo">
+    <p class="small">Mỗi người tải tool, prompt, skill của mình vào ${ext(d.url, h`<span class="mono">harness/&lt;tên&gt;/</span>`)} trên GitHub
+      (<b>Add file → Upload files</b>); bảng dưới tự đọc kho đó. Bấm một con số để mở thư mục ấy trên GitHub.
+      Hướng dẫn và luật: ${ext(`${d.url}/README.md`, 'harness/README.md')}.</p>
+    <div class="row small" style="gap:10px"><label>So với <select data-chg="hr-base" aria-label="So với harness của ai">
+      ${d.members.map((m) => h`<option value="${m.id}"${m.id === d.base ? ' selected' : ''}>${m.name}</option>`)}</select></label>
+      <span class="muted">Đọc lúc ${when(d.at)}${d.commit ? ` · cây ${d.commit}` : ''}${d.stale ? ` · GitHub đang lỗi (${d.stale}), đây là lần đọc trước` : ''}</span>
+      <button class="quiet-act" data-act="hr-reload">Đọc lại</button></div>
+    ${d.risky.length ? h`<div class="hz-kn stack"><p><b>${d.risky.length} tệp không nên có trong kho công khai.</b> Gỡ khỏi GitHub (và đổi khóa nếu là khóa thật):</p>
+      <ul class="small mono">${d.risky.map((r) => h`<li>${r.path} <span class="muted">(${r.why})</span></li>`)}</ul></div>` : ''}
+    ${d.truncated ? h`<p class="small muted">Kho quá lớn, GitHub chỉ trả một phần cây: số đếm có thể thiếu.</p>` : ''}
+    <div style="overflow-x:auto"><table class="tbl"><tr><th>Harness của</th>${REPO_PARTS.map(([, t]) => h`<th class="num">${t}</th>`)}<th class="num">Tệp khác</th><th>So với ${baseName}</th></tr>
+      ${d.members.map((m) => h`<tr><td>${ext(m.url, m.name, `Mở thư mục harness của ${m.name} trên GitHub`)}</td>
+        ${REPO_PARTS.map(([p, t]) => h`<td class="num">${countCell(m.parts[p].files, m.parts[p].url, `${t} của ${m.name} trên GitHub: ${m.parts[p].files} tệp`)}</td>`)}
+        <td class="num">${m.other ? ext(m.url, String(m.other)) : h`<span class="muted">0</span>`}</td><td>${diffText(m, baseName)}</td></tr>`)}
+      <tr><td><b>Chung của đội</b> <span class="small muted">(bản đã chốt)</span></td>
+        ${REPO_PARTS.map(([p, t]) => h`<td class="num">${countCell(d.shared[p].files, d.shared[p].url, `${t} chung của đội trên GitHub: ${d.shared[p].files} tệp`)}</td>`)}
+        <td class="num"><span class="muted">—</span></td><td>${sharedTotal ? '' : h`<span class="muted">chưa có bản chốt</span>`}</td></tr></table></div>
+    <p class="small muted">So theo mã của từng tệp trên git: cùng tên, cùng nội dung là giống. Tệp lưu khác kiểu xuống dòng (Windows và Linux) cũng tính là sửa.</p>
+  </section>`;
+}
+actions['hr-reload'] = () => loadRepo(true);
+changes['hr-base'] = (t) => loadRepo(false, t.value);
+
 // ---------- 2 · Run Insights: where the team's run-analysis web lives and how to get it ----------
 // Run Insights reads the runs on the machine that ran them, so this web cannot show it: the page says what it is, where
 // its code is (a public repo with code only, no run data) and how to start it, then points to the next steps on this
@@ -195,7 +261,7 @@ actions['ri-copy'] = () => copy(RUN_INSIGHTS_PROMPT);
 actions['hz-reload'] = () => { DI = null; render(); };
 actions['hz-copy'] = (t) => copy(t.dataset.text || '', 'Đã chép.');
 actions['hz-howto'] = () => {
-  const v = packs()?.harness.find((x) => !x.by); if (!v) return;
+  const v = mainPack(packs()); if (!v) return;
   openDialog('DOC-TRUOC.md', h`<div class="doc">${raw(md(v.howto || 'Gói này không kèm hướng dẫn.'))}</div>`, h`<a class="btn primary" href="/api/dist/harness/${v.id}" download>Tải gói harness (.zip)</a>`);
 };
 
