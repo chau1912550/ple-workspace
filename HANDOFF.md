@@ -1869,3 +1869,13 @@ như dòng bàn giao trên.
   người, cảnh báo tệp nguy hiểm), `tests/harness-repo.test.mjs` (5 bài). Dòng luật trên trang đổi cho khớp ngoại lệ.
 - [KQ] Test 158/158. Bản máy :5182 hiện bảng, đọc được cây thật của GitHub (0715bc4), không lỗi console.
 - [VĐ] Chỉ henrynvn09 và chau1912550 có quyền ghi repo; Phương, Tuấn, Hưng cần Châu mời làm cộng tác viên (hoặc gửi pull request).
+- 2026-12-16 22:59 · Châu: "bundle là bản mới nhất". [QĐ] Châu chọn "Bản mới hơn thắng": bên thay đổi sau cùng (repo hermes-bundle theo giờ
+  commit, máy Châu theo giờ sửa tệp trong hermes-harness/, skills/, prompts/) là Bản mới nhất và bản gốc để so. Mục lục gói có
+  `main`; gói có `source` (may-chau | bundle) và `changed`. Commit `3fd1f13`.
+- [VĐ] Commit `3fd1f13` lẫn phần chưa commit của phiên gốc (mục "Harness trên GitHub": `harness/<người>/…`, `tool/`, `prompt/`,
+  `skill/`, `lib/harnessrepo.mjs`, `tests/harness-repo.test.mjs`, dòng CLAUDE.md/HANDOFF) do `git add -A` trên cây chung. Đã kiểm
+  trước push: 158/158, leak-scan sạch; phần đó Châu đã duyệt để công khai. Đã nhắn phiên gốc đừng push lại. Bài học: chỉ `git add`
+  đúng tệp của mình khi nhiều phiên dùng chung một thư mục.
+- [KQ] Chạy thật `publish_harness.py` trong WSL: clone repo bundle vào `hackathon/hermes-bundle/` (git.exe, đăng nhập GitHub của
+  Windows), gói `hermes-bundle__20261216-2259__f0ef5b3f` (367 tệp) thành `main`; thẻ Châu ở mục so = hermes-harness/ của bundle.
+  Đọc lại từ Redis: main đúng, SHA-256 khớp; mục so: Học trùng bản gốc. Gói thành viên cũ `harness-hoc__…b6aad464` thay bằng gói bundle.
