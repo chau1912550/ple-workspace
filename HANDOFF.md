@@ -1767,3 +1767,67 @@ như dòng bàn giao trên.
 - Đính chính 16:31: tính cả `CLAUDE.md` và `HANDOFF.md` thì là 15 tệp sửa, 10 tệp mới.
 - 18:08 · Châu bảo commit: 4 giai đoạn vào một commit trên `main` ở máy (25 tệp: 15 sửa, 10 mới). **Chưa push**; trước
   khi push chạy lại `node tools/leak-scan.mjs`.
+
+### Ghi thêm 2026-12-16 13:04 (gọn lại web: Bảng điểm chỉ Hermes, tải gói lượt, kiểm trùng harness, Tài liệu thành nhóm riêng)
+- Mục tiêu: Châu thấy web rối, bảo (bằng giọng nói, 16/12 khoảng 12:40) gỡ trang thừa và thêm ba thứ. Phiên chính (Claude Fable,
+  mở từ dự án hackathon) lập đặc tả, giao ba agent Opus 5.5 code, rồi tự kiểm phần logic.
+- [QĐ] 13:00 · Châu chọn qua bảng hỏi: (1) Harness & Tool chỉ còn hai trang con: Tải harness (có kiểm trùng harness) và Run Insights;
+  gỡ Tool của agent, Tool và người chạy, Sức khỏe Tool & Skill, Bảng theo dõi lượt chạy; gỡ trang Agent thấy gì. (2) Tài liệu thành
+  nhóm riêng trên thanh bên, ngay sau Tổng quan, các ngành hiện sẵn bên dưới. (3) So sánh phiên bản: ba ô chọn thành dải nút lọc,
+  sáu ô số gộp thành một dòng chữ, thêm lọc theo ngành. (4) Bài học và Skill: ẩn khỏi menu, giữ dữ liệu và link cũ.
+- [QĐ] 13:00 · Theo lời Châu: Bảng điểm và So sánh chỉ hiện lượt Hermes harness, bỏ mọi số của gói Antigravity (agy-v3, agy-harness…);
+  thành viên tải lượt lên bằng cách chép prompt → dán cho AI agent trên máy → agent tạo một tệp .zip → kéo vào Bảng điểm; bảng chia
+  theo bài với các cột harness, đường, model, điểm, phút, lời gọi model, lời gọi tool; ai trong đội cũng tải được lượt của bài bất kỳ;
+  Skill nằm thành thư mục `skills/` trong tệp .zip, không còn là trang của web.
+- [QĐ] 13:02 · Phiên chính chọn (Châu chưa duyệt, nêu trong báo cáo): kiểm trùng harness dùng đúng tệp `manifest.json` mà Run Insights
+  đã xuất (`team_harness.py export`: chỉ đường dẫn và mã băm, đã chuẩn hoá xuống dòng), không đặt định dạng mới; gói lượt dùng định
+  dạng chung `ple-run/1` đã có trong `public/runs.js`, thêm vài trường tuỳ chọn.
+- 13:03 · giao ba agent Opus 5.5 chạy song song, mỗi agent một nhóm tệp riêng: (A) thanh bên, gỡ trang, trang Run Insights; (B) Bảng
+  điểm, `/api/run-upload`, So sánh phiên bản; (C) `lib/harnesscheck.mjs`, `public/harnesscheck.js`, hai đường API mới. Chưa commit, chưa push.
+- 13:24 · ba agent Opus 5.5 trả về; phiên chính ghép `harnessCheckSection()` vào `tabDownload` (`public/harness.js`), sửa bước 5 trỏ sang
+  Bảng điểm, sửa `tests/hosted.test.mjs` và bài kiểm trang sức khỏe trong `tests/telemetry.test.mjs`, giao agent A dọn nốt link tới trang đã gỡ
+  (`runs.js`, `desks.js`, `reader.js`, `glossary.js`), tự sửa `proposals.js` (câu trỏ sang trang Skill) và `.cov a.r:hover` trong `ws.css`.
+- [KQ] 13:24 · `node --test tests/*.mjs`: 147/147. `node tools/leak-scan.mjs`: "Đã quét 86 tệp, 50 commit … sạch". Mở `#/bang-diem`,
+  `#/bang-diem?tab=so-sanh`, `#/harness` trên bản ở máy (5182, đã khởi động lại): vẽ đúng, console không lỗi.
+- [KQ] 13:24 · Kiểm logic so harness bằng manifest thật của Châu (148 tệp) cộng một bản sửa thử: mã tổng tính lại trùng mã Run Insights ghi
+  (`bd9412c8…`); bản sửa thử báo "lệch 3 tệp và 1 biến môi trường"; đường dẫn có `..`, ổ đĩa, mã băm sai, biến tên có KEY đều bị chặn.
+- [KQ] 13:24 · Dự án mẹ chạy lại `python tools/export_run_metrics.py`: `run-metrics.json` có 28 lượt, 18 lượt Hermes (trước đó tệp dừng ở 09/12).
+- [QĐ] phiên chính tự chọn, Châu chưa duyệt: gói lượt không phải Hermes bị từ chối ngay khi tải; ai cũng tải được lượt của bài bất kỳ; phần
+  kiểm trùng đặt ngay dưới thẻ tải gói; Agent thấy gì giữ dải tab riêng vì không còn chỗ trong thanh bên.
+- Bàn giao: **chưa commit, chưa push** (26 tệp đổi hay mới). Bản trực tuyến chưa có gì trong số này. Trước khi push: `node tools/leak-scan.mjs`;
+  sau khi push chạy `node --env-file=.env.vercel tools/sync-vercel.mjs` để web có `run-metrics.json` mới. Còn sót, chưa sửa: bước "1 · Agent
+  thấy gì" trong thang thử của một mục (`core.js`), link bình luận tool `#/harness?tab=tool` (về `#/harness`), luật CSS `.mo-*` không còn dùng.
+
+### Sửa web lần 2 theo Châu (2026-12-16 20:46, phiên Claude tách nhánh)
+- Mục tiêu: bớt "bị Châu kiểm soát", cả đội gửi đồ và trao đổi; Bàn của tôi: Gửi dự án lên đầu, Đội đang ở chặng nào thứ hai,
+  Chờ anh duyệt và Bài ngành của tôi nổi hơn; Tài liệu vào 01 Tổng quan; Harness 5 nhóm, kéo thả zip, so khác với bản của Châu;
+  bỏ mọi lượt không phải Hermes khỏi web; tìm vì sao Học gửi nhiều tài liệu.
+- [QĐ] Châu chốt (hỏi 4 câu): mở thêm = khung trao đổi chung (chỉ cái này); menu 4 chặng (01 Tổng quan có Bàn của tôi, Bảng việc,
+  Tài liệu · 02 29 bài dev · 03 Cải tiến · 04 Harness); harness so với bản của Châu; 255 tệp của Học: ẩn khỏi Tài liệu, giữ dữ liệu.
+- [KQ] Đọc dữ liệu trên web trực tuyến (chỉ đọc, `node --env-file=.env.vercel`): 256 tệp, 255 của Học, cùng một zip
+  `hermes-harness-doi-ple__20261216-1840__f8d5d02e.zip` (mã .py, 53 SKILL.md, 17 __init__.py). Gốc lỗi: ô Tài liệu giải nén mọi zip
+  thành từng tài liệu; web chưa có chỗ nhận zip harness.
+- 20:46 · menu 4 chặng (`public/ws.js` NAV, TAB_LABEL, `ws.css` thanh dưới 5 cột); các ngành của Tài liệu chỉ hiện khi mở trang đó
+  (`routes.js` SUB_ALWAYS rỗng).
+- 20:46 · chỉ Hermes: `server.mjs` `isHermesHarness` lọc `scores`, `runs`, `workTasks` của /api/state, `works` của /api/dist, `runs`
+  của /api/metrics; ô 29 bài (`map.js`) bỏ "harness khác". Bảng mốc công khai của ban tổ chức (claude-code, pi, opencode, agy, hermes)
+  vẫn giữ trên Bảng điểm vì không phải lượt của đội.
+- 20:46 · Tài liệu: `lib/docrules.mjs` (tệp đặc trưng harness: SKILL.md, plugin.yaml, submission.yaml, __init__.py, pyproject.toml,
+  requirements.txt); zip có tệp như vậy bị chặn ngay trên trình duyệt, kèm nút sang trang Harness; máy chủ từ chối các tệp đó ở
+  /api/file; /api/state không liệt kê mọi tệp cùng zip với tệp đặc trưng (thử trên dữ liệu thật: ẩn đúng 255, còn 1 tệp của Châu).
+- 20:46 · Bàn của tôi (`desks.js`, `packs.js`, `ws.css` `.card.spot`): thứ tự Gửi dự án → bản đồ dự án → Chờ anh duyệt (Châu) →
+  Bài ngành của tôi (cột Đang ở, Điểm Hermes tốt nhất) → phần còn lại. Gửi dự án thành 3 bước cạnh nhau và ô thả rộng.
+- Đang làm song song (agent Opus): trang Harness 5 nhóm kéo thả zip + diff; khung trao đổi chung (`public/chat.js`, `lib/chat.mjs`).
+- [KQ] `node --test tests/*.mjs` 147/147 sau phần của phiên chính (trước khi hai agent xong).
+- 20:55 · Hai agent Opus xong. Khung trao đổi chung: `public/chat.js`, `lib/chat.mjs`, `/api/chat`, `/api/chat-delete`,
+  `/api/chat-file/<id>`; tin là `state.comments` loại `team`; gắn vào Bàn của tôi sau Bài ngành của tôi. Harness: 5 thẻ, kéo thả zip,
+  so với bản của Châu (đổi được), diff từng dòng (`public/harnesscheck.js`, `lib/harnesscheck.mjs`, `public/hcrules.mjs`,
+  `/api/harness-zip`, `/api/harness-check?base=`, `/api/harness-file`); zip lưu ở `hc-zip-<mã>.zip` ngoài state.
+- [VĐ] Luật zip dùng chung nằm ở `public/hcrules.js` và được `lib/` nạp; không có package.json nên Node trên Vercel có thể không nhận
+  ra ESM. Đổi thành `hcrules.mjs`; máy chủ lúc đó không phục vụ tệp .mjs nên trang đứng "Đang tải…" mà test vẫn qua. Sửa
+  `STATIC` nhận `.mjs`, thêm test "mọi module trang nạp đều được máy chủ phục vụ".
+- Bỏ nốt "Agent thấy gì": bậc 1 trong thang thử của một mục (`core.js`) và nút trong trang đọc lượt (`runs.js`).
+- [KQ] `node --test tests/*.mjs` 152/152; `node tools/leak-scan.mjs` sạch; xem trên trình duyệt: Bàn của tôi, Tài liệu (chặn zip
+  harness), Bảng điểm, So sánh, 29 bài dev không còn lượt Antigravity, trang Harness 5 thẻ, không lỗi console.
+- Bàn giao: **chưa commit, chưa push**. Push lên GitHub là web trực tuyến đổi theo; sau push chạy
+  `node --env-file=.env.vercel tools/sync-vercel.mjs`. Chưa thử trên Vercel và trên điện thoại thật.

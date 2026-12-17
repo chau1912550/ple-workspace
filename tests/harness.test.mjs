@@ -1,4 +1,4 @@
-// Harness & Tool (#/harness): the packs the hackathon project makes for the team (lib/backend.mjs dist(), distZip();
+// Harness (#/harness): the packs the hackathon project makes for the team (lib/backend.mjs dist(), distZip();
 // GET /api/dist, /api/dist/<kind>/<id>, /api/work/<id>) and the tools members post with the people who run them
 // (POST /api/tool, /api/tool-runners, /api/tool-delete; GET /api/tool-file/<id>).
 // The backend tests use a temporary project; the server tests boot server.mjs on a temporary data folder.
@@ -75,20 +75,38 @@ test('distIndex keeps the agent tools of the harness: known kinds, real dates, c
   assert.equal(b.title, '');
 });
 
-test('the Harness page lists the agent tools and gives each tool a page of its own', async () => {
+test('the Harness page has two sub-pages, Tải harness and Run Insights; the removed ones move on', async () => {
+  const { SUBNAV, legacyTarget, subOf } = await import('../public/routes.js');
+  assert.deepEqual(SUBNAV.harness, [['', 'Tải harness'], ['run-insights', 'Run Insights']], 'listed in the sidebar, in this order');
+  assert.equal(subOf('harness', '', 'tab=run-insights'), 'run-insights');
+  assert.equal(subOf('harness', '', 'tab=agent'), '', 'an old tab shows the first sub-page');
+  // Old addresses (2026-12-16): the tool pages and the health page go to the page, the monitor to Run Insights.
+  for (const tab of ['agent', 'tool', 'suc-khoe']) assert.equal(legacyTarget(`#/harness?tab=${tab}`), '#/harness', tab);
+  assert.equal(legacyTarget('#/harness?tab=agent&id=calculator'), '#/harness');
+  assert.equal(legacyTarget('#/harness?tab=tool&t=x'), '#/harness');
+  assert.equal(legacyTarget('#/harness?tab=theo-doi'), '#/harness?tab=run-insights');
+  assert.equal(legacyTarget('#/harness?tab=run-insights'), '', 'the new address stays');
   const js = await readFile(join(ROOT, 'public', 'harness.js'), 'utf8');
-  assert.match(js, /href="#\/harness\?tab=agent" aria-selected="\$\{tab === 'agent'\}">2 · Tool của agent/, 'the second tab');
-  assert.match(js, /`#\/harness\?tab=agent&id=\$\{encodeURIComponent\(id\)\}`/, 'a tool has an address');
-  assert.match(js, /tabAgent\(d, q\.get\('id'\) \|\| ''\)/, 'the address opens the page of that tool');
-  const part = js.slice(js.indexOf('function tabAgent'), js.indexOf('// ---------- 4 ·'));
-  assert.ok(part.length > 1500 && !part.includes('raw('), 'every text of a tool goes through h`` (escaped), never in as HTML');
-  for (const k of ['what', 'when', 'gives', 'limits', 'proof', 'how', 'doc', 'source']) assert.ok(part.includes(`t.${k}`), `the page shows ${k}`);
-  assert.match(part, /← Tất cả tool của agent/, 'a way back to the list');
-  assert.match(part, /không có trong gói hiện tại/, 'an address of a tool that is gone says so');
-  assert.match(js, /Xem từng tool làm gì/, 'the download tab points to the list');
-  const routes = await readFile(join(ROOT, 'public', 'routes.js'), 'utf8');
-  // The fifth sub-page, "Sức khỏe Tool & Skill" (2026-12-14, telemetry.js), comes last; the four before keep their place.
-  assert.match(routes, /harness: \[\['', 'Tải harness'\], \['agent', 'Tool của agent'\], \['tool', 'Tool và người chạy'\], \['theo-doi', 'Bảng theo dõi lượt chạy'\], \['suc-khoe', 'Sức khỏe Tool & Skill'\]\]/, 'listed in the sidebar');
+  const view = js.slice(js.indexOf('export function viewHarness'), js.indexOf('// ---------- 1 · Tải harness'));
+  assert.equal((view.match(/role="tab"/g) || []).length, 2, 'the strip has the two sub-pages');
+  assert.match(view, /<h1 tabindex="-1">Harness<\/h1>/);
+  // The removed sub-pages left no UI behind (the server endpoints stay).
+  for (const gone of ['function tabAgent', 'function tabTools', 'function tabMonitor', 'MONITOR_PROMPT', "data-act=\"hz-tool-new\"", 'tabHealth(', "tab === 'suc-khoe'"]) assert.ok(!js.includes(gone), gone);
+  // Run Insights: the facts, one copy button, the two links to the next steps, no picture.
+  const ri = js.slice(js.indexOf('function tabRunInsights'), js.indexOf("actions['ri-copy']"));
+  assert.ok(ri.length > 500 && !ri.includes('raw('), 'every text through h``');
+  assert.match(js, /RUN_INSIGHTS_REPO = 'https:\/\/github\.com\/chau1912550\/runinsights'/);
+  assert.match(js, /RUN_INSIGHTS_URL = 'http:\/\/localhost:8795'/);
+  for (const fact of ['Từng bước của một lượt chạy', 'Điểm và tiền', 'Lời gọi model và lời gọi tool', 'Đề bài đặt cạnh bài nộp', 'Harness Đội', 'PROMPT-AGENT.md', 'git clone ${RUN_INSIGHTS_REPO}.git run-insights', 'run-insights/server.py']) assert.ok(ri.includes(fact), fact);
+  assert.equal((ri.match(/<button /g) || []).length, 1, 'one button');
+  assert.match(ri, /<button class="btn primary" data-act="ri-copy">Chép prompt<\/button>/);
+  assert.match(ri, /<a href="#\/bang-diem">Đóng gói và tải lượt lên Bảng điểm<\/a>/);
+  assert.match(ri, /<a href="\$\{subHref\('harness'\)\}">Kiểm cả đội có trùng harness không<\/a>/);
+  assert.ok(!/<img|\/kit\/monitor/.test(ri), 'the old monitor pictures are not shown');
+  // The work panel starts no lesson any more.
+  const code = js.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n'); // a comment may say what left
+  assert.ok(!code.includes('#/bai-hoc'), 'no link to Bài học');
+  assert.ok(!code.includes('Viết bài học'), 'no "Viết bài học từ lượt này"');
 });
 
 test('the file backend reads dist/ of the project and never leaves the dist folders', async () => {
@@ -272,10 +290,11 @@ test('a tool with a key, a key file, grader/ or a wrong type is refused, and the
 
 test('the page is wired in: module served, nav entry, view, area colour', async () => {
   const ws = await readFile(join(ROOT, 'public', 'ws.js'), 'utf8');
-  assert.match(ws, /\['harness', 'Harness & Tool'\]/);
+  assert.match(ws, /\['harness', 'Harness'\]/);
   assert.match(ws, /harness: \(\) => viewHarness\(query\)/);
   assert.match(ws, /harness: 'steel'/);
   assert.match(ws, /href: '#\/harness'/);
+  assert.match(ws, /title: 'Run Insights'/, 'the palette offers Run Insights');
   assert.match(await readFile(join(ROOT, 'public', 'base.css'), 'utf8'), /--steel:/);
   assert.match(await readFile(join(ROOT, 'public', 'core.js'), 'utf8'), /\n {2}harness: '<path/);
   const { req, stop } = await boot();
@@ -283,28 +302,18 @@ test('the page is wired in: module served, nav entry, view, area colour', async 
     const js = await req('/harness.js');
     assert.equal(js.status, 200);
     assert.match(js.type, /javascript/);
-    // The run monitor: a sample picture the page shows and offers to download, next to the prompt.
-    for (const name of ['monitor', 'monitor-tong-quan', 'monitor-chi-so', 'monitor-nhip', 'monitor-buoc']) {
-      const shot = await req(`/kit/${name}.png`);
-      assert.equal(shot.status, 200, name);
-      assert.match(shot.type, /image\/png/);
-      assert.equal(shot.buf.readUInt32BE(0), 0x89504e47, 'a PNG');
-      assert.ok(shot.buf.length < 400e3, 'small enough to sit in the repo');
-    }
-    assert.match(js.buf.toString('utf8'), /href="#\/harness\?tab=theo-doi"/, 'the monitor has its own tab');
-    // Every picture the page names is served.
-    for (const m of js.buf.toString('utf8').matchAll(/\['(monitor[\w-]*)', \d+, \d+,/g)) assert.equal((await req(`/kit/${m[1]}.png`)).status, 200, m[1]);
+    assert.match(js.buf.toString('utf8'), /href="\$\{subHref\('harness', 'run-insights'\)\}"/, 'Run Insights has its own tab');
   } finally { await stop(); }
 });
 
-test('the monitor prompt keeps the team rules, names no task, and its picture carries no task text', async () => {
+test('the Run Insights prompt keeps the team rules, names no task and holds no key', async () => {
   // harness.js needs a page to load, so the prompt is read from its source: one template literal with no ${}.
   const src = await readFile(join(ROOT, 'public', 'harness.js'), 'utf8');
-  const MONITOR_PROMPT = src.split('export const MONITOR_PROMPT = `')[1].split('`;')[0];
-  assert.ok(MONITOR_PROMPT.length > 1500 && !MONITOR_PROMPT.includes('${'));
-  for (const rule of [/Chỉ đọc/, /Không đọc grader\/, đáp án, artifacts\/, tests\//, /khóa hay token/, /Không gọi model, không gọi API trả tiền/, /thoát HTML/, /127\.0\.0\.1:8791/]) assert.match(MONITOR_PROMPT, rule);
+  const PROMPT = src.split('export const RUN_INSIGHTS_PROMPT = `')[1].split('`;')[0];
+  assert.ok(PROMPT.length > 300 && PROMPT.length < 1500 && !PROMPT.includes('${'), 'short, and plain text');
+  for (const rule of [/git clone https:\/\/github\.com\/chau1912550\/runinsights\.git run-insights/, /PROMPT-AGENT\.md/, /localhost:8795/, /khóa hay token/, /Không gọi API trả tiền/, /không chạy bài/]) assert.match(PROMPT, rule);
   const tasks = (await (async () => { const { req, stop } = await boot(); try { return (await req('/api/state')).json.tasks; } finally { await stop(); } })()).map((x) => x.id);
   assert.ok(tasks.length > 0);
-  for (const id of tasks) assert.ok(!MONITOR_PROMPT.includes(id), `the prompt names task ${id}`);
-  assert.doesNotMatch(MONITOR_PROMPT, /AIza|sk-[A-Za-z0-9]{8}|ya29\./, 'no key-shaped text');
+  for (const id of tasks) assert.ok(!PROMPT.includes(id), `the prompt names task ${id}`);
+  assert.doesNotMatch(PROMPT, /AIza|sk-[A-Za-z0-9]{8}|ya29\.|ghp_|github_pat_/, 'no key-shaped text');
 });

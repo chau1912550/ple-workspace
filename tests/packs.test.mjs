@@ -171,9 +171,9 @@ test('the pack prompt asks for the shape the server checks, a .zip, and nothing 
   assert.ok(!/fire-test|landscape-sheet|wind-diaphragm|lv-cable/.test(prompt) && typeof tasks === 'object');
   // The page: on the desk, with a button that copies the prompt; texts of a pack are escaped (h``), the summary through md().
   const desk = await readFile(join(ROOT, 'public', 'desks.js'), 'utf8');
-  assert.match(desk, /\$\{projectMap\(\)\}\$\{packBox\(\)\}/, 'the box sits on the desk, under the project map');
+  assert.match(desk, /\$\{packBox\(\)\}\$\{projectMap\(\)\}/, 'the box opens the desk, above the project map (Châu, 2026-12-17)');
   assert.match(js, /data-act="pk-copy">Chép prompt đóng gói/);
   assert.match(js, /id="pk-drop" tabindex="0" role="button"/, 'the drop zone works from the keyboard');
-  assert.equal((js.match(/raw\(/g) || []).length, 1, 'one raw(): the summary page, already escaped by md()');
+  assert.equal((js.match(/raw\(/g) || []).length, 2, 'two raw(): the drop zone icon (our own SVG) and the summary page, already escaped by md()');
   assert.match(js, /raw\(md\(text\)\)/);
 });

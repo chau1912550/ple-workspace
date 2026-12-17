@@ -165,14 +165,11 @@ document.addEventListener('click', (e) => {
 const START = [
   ['Xem việc của mình hôm nay', 'Việc đang mở, mục chờ duyệt và những lần bạn được nhắc tên.', '#/ban', 'Bàn của tôi'],
   ['Chạy một bài trên máy mình', 'Mở hồ sơ một bài rồi làm theo 4 bước: chạy bằng Hermes, đọc log, đóng gói, tải gói lên.', '#/luot', '29 bài dev'],
-  ['Soát bài làm của một lượt', 'Đọc tệp nộp cạnh đề, viết nhận xét, mở phiếu lỗi hay viết bài học từ lượt đó.', '#/luot?tab=bai-lam', 'Bài làm đã chạy'],
-  ['Tải harness và tool của đội', 'Gói harness Hermes và các nhóm tool, mỗi tool ghi ai chạy.', '#/harness', 'Harness & Tool'],
+  ['Soát bài làm của một lượt', 'Đọc tệp nộp cạnh đề, viết nhận xét, mở phiếu lỗi từ lượt đó.', '#/luot?tab=bai-lam', 'Bài làm đã chạy'],
+  ['Tải harness của đội', 'Gói harness Hermes của đội và cách dùng; Run Insights để xem lại lượt chạy trên máy mình.', '#/harness', 'Harness'],
   ['Xem agent đã làm gì trong một lượt', 'Từng bước, note đã mở và cờ lỗi. Bấm một cờ để mở phiếu lỗi.', '#/luot?tab=luot', 'Lượt có log'],
   ['Xem điểm và chi phí', 'Lượt của đội, bảng công khai, cách ban tổ chức chấm, và so sánh hai phiên bản.', '#/bang-diem', 'Bảng điểm & So sánh'],
   ['Báo một lỗi của agent', 'Mở phiếu lỗi, giao đúng người phụ trách, đo lại sau khi sửa.', '#/phieu', 'Phiếu lỗi'],
-  ['Ghi lại một bài học', 'Một quy tắc nhỏ: khi gặp dấu hiệu gì, làm gì, kiểm thế nào.', '#/bai-hoc/moi', 'Viết bài học'],
-  ['Đề xuất sửa một note', 'Chọn note rồi bấm Tạo đơn sửa. Đơn của mỗi người đi riêng, không đè nhau.', '#/skill', 'Skill'],
-  ['Xem agent sẽ thấy gì ở một bài', 'Prompt của agent, danh mục note, và mục của bạn nằm ở đâu.', '#/agent', 'Agent thấy gì'],
   ['Duyệt và xuất bản', 'Xem Trước và Sau, gộp đơn, rồi xuất bản bản kiến thức.', '#/don', 'Đơn & Duyệt'],
 ];
 const FIRST = {

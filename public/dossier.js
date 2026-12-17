@@ -1,21 +1,21 @@
-// Hồ sơ bài (#/bai/<task>?tab=…): everything about one dev task on one page, in five tabs.
+// Hồ sơ bài (#/bai/<task>?tab=…): everything about one dev task on one page, in four tabs.
 //   de       Đề & Chạy bài       the task's facts, its brief, the 4 steps of the run kit, the public bar (runs.js runKit)
 //   bai-lam  Bài làm & Soát      the runs with a delivered work, and the work panel in the page (harness.js mountWork)
 //   nhat-ky  Nhật ký từng bước   the runs with a log (one run opens at #/luot/<trace>) and every scored run of the task
-//   agent    Agent thấy gì       the prompt the harness builds for this task (agent.js oneTask)
-//   phieu    Phiếu & Bài học     the tickets and lessons of this task, and the two buttons that start one
+//   phieu    Phiếu lỗi           the tickets of this task and the button that opens one; lessons written earlier for the
+//                                task stay listed, read only
+// The tab "Agent thấy gì" left on 2026-12-16 (its page has no menu entry any more); an old ?tab=agent shows the first tab.
 // Nothing is written here twice: every part is the function its own page uses. Markup goes into the page only as the
 // result of h`` (escaped), like the work panel of harness.js.
-import { S, h, DISC, OWNER_OF, who, hhmm, when, taskOf, itemOf, lessonTitle, st, actions, toast, render } from './core.js';
+import { S, h, DISC, OWNER_OF, who, hhmm, when, taskOf, lessonTitle, st, actions, toast, render } from './core.js';
 import { taskStage, lessonsByTask, ticketsByTask } from './progress.js';
 import { runKit, kitRuns, scoresTable, ticketTable, newTicketDialog } from './runs.js';
 import { packState, briefOf, briefHtml, workHtml, workActions, mountWork, ROUTE, blindOn, workScore } from './harness.js';
-import { oneTask } from './agent.js';
 import { DOSSIER_TABS, taskHref, workHref, worksHref, runPairHref } from './routes.js';
 import { compareView } from './workdiff.js';
 import { pickDefaultPair } from './rundiff.js';
 
-const TAB_LABEL = { de: 'Đề & Chạy bài', 'bai-lam': 'Bài làm & Soát', 'nhat-ky': 'Nhật ký từng bước', agent: 'Agent thấy gì', phieu: 'Phiếu & Bài học' };
+const TAB_LABEL = { de: 'Đề & Chạy bài', 'bai-lam': 'Bài làm & Soát', 'nhat-ky': 'Nhật ký từng bước', phieu: 'Phiếu lỗi' };
 const TICKET_ORDER = ['mo', 'dang_sua', 'cho_do', 'dong']; // open tickets first
 const worksOf = (d, task) => (d?.works || []).filter((w) => w.task === task)
   .sort((a, b) => String(b.date).localeCompare(String(a.date))); // newest first
@@ -41,7 +41,7 @@ function factsHtml(t) {
   const stage = taskStage(S.d, t.id);
   const owner = OWNER_OF[t.disc];
   const state = stage.k === 'running' ? h`<b>${stage.label}</b>: ${stage.by === S.as ? 'bạn' : who(stage.by)} giữ tới ${hhmm(stage.until)}`
-    : stage.k === 'done' ? h`<b>${stage.label}</b>${stage.lessons ? ` · ${stage.lessons} bài học rút ra` : ' · chưa có bài học nào rút ra'}` : h`<b>${stage.label}</b>`;
+    : stage.k === 'done' ? h`<b>${stage.label}</b>${stage.lessons ? ` · ${stage.lessons} bài học rút ra` : ''}` : h`<b>${stage.label}</b>`;
   // The score the map's cell shows: the best valid Hermes score, or the best on another harness when Hermes has none.
   // "Soát mù" on the tab of the work: the scores stay out of sight there, this line's included.
   const blind = blindOn() && /[?&]tab=bai-lam(&|$)/.test(location.hash);
@@ -70,9 +70,9 @@ export function viewDossier(rawId, query) {
   const tickets = ticketsByTask(S.d)[t.id] || [];
   const lessons = lessonsByTask(S.d)[t.id] || [];
   // The count in a tab's name is plain text; while the index loads the tab says nothing rather than a wrong 0.
-  const count = { 'bai-lam': works ? works.length : null, 'nhat-ky': logs, phieu: tickets.length + lessons.length };
-  const body = tab === 'bai-lam' ? tabWork(t, q, ps, works, stage) : tab === 'nhat-ky' ? tabLog(t) : tab === 'agent' ? tabAgent(t) : tab === 'phieu' ? tabTickets(t, tickets, lessons) : tabTask(t);
-  // The five parts are pages of their own (each has an address), so they are links in a nav with aria-current, not an
+  const count = { 'bai-lam': works ? works.length : null, 'nhat-ky': logs, phieu: tickets.length };
+  const body = tab === 'bai-lam' ? tabWork(t, q, ps, works, stage) : tab === 'nhat-ky' ? tabLog(t) : tab === 'phieu' ? tabTickets(t, tickets, lessons) : tabTask(t);
+  // The four parts are pages of their own (each has an address), so they are links in a nav with aria-current, not an
   // ARIA tablist (modern-web-guidance "tabs": no tab pattern for page navigation).
   return h`<div class="ph"><div><h1 tabindex="-1" class="mono dz-id">${t.id}</h1>
       <p class="dz-facts" id="dz-facts" data-task="${t.id}">${factsHtml(t)}</p></div>
@@ -142,25 +142,19 @@ function tabLog(t) {
   return h`${kitRuns(t)}${scoresTable(S.d.scores.filter((r) => r.task === t.id), 'Lượt có điểm của bài này')}`;
 }
 
-// ---------- 4 · Agent thấy gì ----------
-function tabAgent(t) {
-  const key = S.agentItem || '';
-  const [type, id] = key.split(':');
-  return oneTask(t.id, key, type && id ? itemOf(type, id) : null, true);
-}
-
-// ---------- 5 · Phiếu & Bài học ----------
+// ---------- 4 · Phiếu lỗi ----------
+// Lessons written for the task before 2026-12-16 stay listed, read only: Bài học has no menu entry and nothing here
+// starts a new one or links to its page.
 function tabTickets(t, tickets, lessons) {
   const list = [...tickets].sort((a, b) => TICKET_ORDER.indexOf(a.status) - TICKET_ORDER.indexOf(b.status));
   const open = list.filter((x) => x.status !== 'dong').length;
-  return h`<div class="row dz-acts"><button class="btn primary" data-act="dz-ticket" data-task="${t.id}">Mở phiếu lỗi cho bài này</button>
-      <a class="btn" href="#/bai-hoc/moi?disc=${t.disc}">Viết bài học</a></div>
+  return h`<div class="row dz-acts"><button class="btn primary" data-act="dz-ticket" data-task="${t.id}">Mở phiếu lỗi cho bài này</button></div>
     <section class="stack"><h2>Phiếu lỗi · ${list.length}</h2>
       ${list.length ? h`<p class="small muted">${open} phiếu chưa đóng, xếp trước.</p><div style="overflow-x:auto">${ticketTable(list, true)}</div>`
         : h`<p class="empty">Bài này chưa có phiếu lỗi nào. Phiếu mở từ một cờ lỗi trong lượt chạy, từ bài làm, hoặc bằng nút ở trên.</p>`}</section>
-    <section class="stack"><h2>Bài học · ${lessons.length}</h2>
-      ${lessons.length ? h`<div class="list-rows">${lessons.map((l) => h`<a class="lrow" href="#/bai-hoc/${l.id}"><div>${lessonTitle(l)}<div class="sub">${DISC[l.disc]} · ${who(l.by)}</div></div>${st(l.status)}</a>`)}</div>`
-        : h`<p class="empty">Chưa có bài học nào viết từ bài này. Bài học viết từ bài làm hay từ phiếu của bài sẽ hiện ở đây.</p>`}</section>`;
+    ${lessons.length ? h`<section class="stack"><h2>Bài học đã có · ${lessons.length}</h2>
+      <p class="small muted">Viết từ bài này trước đây, chỉ để đọc.</p>
+      <div class="list-rows">${lessons.map((l) => h`<div class="lrow"><div>${lessonTitle(l)}<div class="sub">${DISC[l.disc]} · ${who(l.by)}</div></div>${st(l.status)}</div>`)}</div></section>` : ''}`;
 }
 actions['dz-ticket'] = (el) => {
   const t = taskOf(el.dataset.task); if (!t) return;

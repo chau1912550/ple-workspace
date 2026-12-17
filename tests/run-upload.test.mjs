@@ -1,6 +1,7 @@
-// Run packages uploaded from a member's machine (Lượt chạy → Bộ chạy bài → bước 5): the server opens the .zip with
-// node:zlib, refuses grader/ and artifacts/, checks the task belongs to the uploader's discipline, keeps it under
-// .data/runs and lists it with the other runs. Each test boots server.mjs on a temporary data folder.
+// Run packages uploaded from a member's machine (the drop zone of Bảng điểm, and step 4 of a task's run kit): the server
+// opens the .zip with node:zlib, refuses grader/, artifacts/, key files and runs of any harness but Hermes (Châu,
+// 2026-12-16), keeps it under .data/runs, lists it with the other runs and counts its score. Any member may upload a run
+// of any dev task. Each test boots server.mjs on a temporary data folder.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -44,7 +45,7 @@ function makeZip(files, method = 8) {
   end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(off, 16);
   return Buffer.concat([...locals, cd, end]).toString('base64');
 }
-const digest = (trace, task) => JSON.stringify({ v: 1, trace, task, started: '2026-12-07 12:00:00', model: 'gemini-4-neon-xhigh', effort: 'high',
+const digest = (trace, task, harness = 'hermes-harness') => JSON.stringify({ v: 1, trace, task, harness, started: '2026-12-07 12:00:00', model: 'gemini-4-neon-xhigh', effort: 'high',
   minutes_limit: 359, minutes_used: 3.5, ended: 'answered', notes_pushed: ['general'], tool_calls: 2,
   usage: { input_tokens: 1000, output_tokens: 200, thinking_tokens: 50, cache_read_tokens: 4000, total_tokens: 1250 },
   rounds: [{ n: 0, why: null, status: 'SUCCESS', secs: 210, tools: { mcp_task_shell: 1, mcp_task_read_file: 1 } }],
@@ -56,7 +57,7 @@ test('a valid package is stored, listed with its score, readable and downloadabl
   const { req, dir, stop } = await boot();
   try {
     const zip = makeZip({ 'goi/20261207-120000-task.json': digest('20261207-120000-task', 'lv-cable-sizing'),
-      'goi/summary.json': JSON.stringify({ task: 'lv-cable-sizing', score: 0.812, status: 'ok', measured: true, harness: 'agy-harness' }),
+      'goi/summary.json': JSON.stringify({ task: 'lv-cable-sizing', score: 0.812, status: 'ok', measured: true, harness: 'hermes-harness' }),
       'goi/trace/meta.json': '{}' });
     const up = await req('/api/run-upload', { name: 'goi.zip', data: zip }, 'chau');
     assert.equal(up.status, 200, JSON.stringify(up.json));
@@ -97,13 +98,13 @@ test('grader/ or artifacts/ in the package is refused, and nothing is stored', a
   } finally { await stop(); }
 });
 
-test('engineers upload only their own discipline; duplicates and broken packages are refused', async () => {
+test('any member uploads a run of any discipline; duplicates and broken packages are refused', async () => {
   const { req, stop } = await boot();
   try {
     const elec = makeZip({ 'd.json': digest('20261207-150000-task', 'lv-cable-sizing') });
-    const no = await req('/api/run-upload', { name: 'a.zip', data: elec }, 'tuan');
-    assert.equal(no.status, 403); assert.match(no.json.error, /không thuộc ngành/);
-    assert.equal((await req('/api/run-upload', { name: 'a.zip', data: elec }, 'hoc')).status, 200, 'Học (infrastructure) may upload any task');
+    // Tuấn keeps Xây dựng and Kết cấu: an electrical task is still his to upload (members upload each other's results).
+    const tuan = await req('/api/run-upload', { name: 'a.zip', data: elec }, 'tuan');
+    assert.equal(tuan.status, 200, JSON.stringify(tuan.json));
     const dup = await req('/api/run-upload', { name: 'a.zip', data: elec }, 'chau');
     assert.equal(dup.status, 409);
     assert.equal((await req('/api/run-upload', { name: 'x.zip', data: Buffer.from('not a zip').toString('base64') }, 'chau')).status, 422);
@@ -168,5 +169,84 @@ test('the common run format (ple-run/1) from any harness is read straight away',
     assert.equal(r.agent, 'Hermes Agent 0.22.2'); assert.equal(r.cost_usd, 12.4);
     const listed = (await req('/api/state')).json.runs.find((x) => x.trace === '20261208-091500-roof-deck-design');
     assert.equal(listed.score, 0.512); assert.equal(listed.rounds, 1);
+  } finally { await stop(); }
+});
+
+test('only Hermes runs are taken: another harness, or none named, is refused and nothing is stored', async () => {
+  const { req, dir, stop } = await boot();
+  try {
+    const cases = [
+      ['plan route in summary.json', { 'd.json': digest('20261207-180000-task', 'lv-cable-sizing'), 'summary.json': JSON.stringify({ task: 'lv-cable-sizing', score: 0.7, harness: 'agy-v3' }) }, /agy-v3/],
+      ['agy in the run file, no summary', { 'd.json': digest('20261207-180100-task', 'lv-cable-sizing', 'agy-harness') }, /agy-harness/],
+      ['no harness anywhere', { 'd.json': digest('20261207-180200-task', 'lv-cable-sizing', '') }, /không ghi harness/],
+      ['summary.json wins over the run file', { 'd.json': digest('20261207-180300-task', 'lv-cable-sizing'), 'summary.json': JSON.stringify({ task: 'lv-cable-sizing', score: 0.7, harness: 'agy-local-x' }) }, /agy-local-x/],
+    ];
+    for (const [what, files, says] of cases) {
+      const up = await req('/api/run-upload', { name: 'a.zip', data: makeZip(files) }, 'chau');
+      assert.equal(up.status, 422, what);
+      assert.match(up.json.error, /chỉ nhận lượt chạy bằng harness Hermes/, what);
+      assert.match(up.json.error, says, what);
+    }
+    assert.deepEqual(await readdir(join(dir, 'runs')).catch(() => []), []);
+    // Key files are refused like a posted tool's.
+    const env = await req('/api/run-upload', { name: 'a.zip', data: makeZip({ 'd.json': digest('20261207-180400-task', 'lv-cable-sizing'), 'local.env': 'X=1' }) }, 'chau');
+    assert.equal(env.status, 422); assert.match(env.json.error, /local\.env/);
+  } finally { await stop(); }
+});
+
+test('the scoreboard fields of the common format survive when they are numbers ≥ 0, and bad values are dropped', async () => {
+  const { req, stop } = await boot();
+  try {
+    const base = { format: 'ple-run/1', task: 'roof-deck-design', harness: 'hermes-lean', model: 'gemini-4-neon', ended: 'answered',
+      timeline: [{ i: 1, t: 1, kind: 'đọc', what: 'a', secs: 1 }, { i: 2, t: 2, kind: 'lệnh', what: 'b', secs: 1 }] };
+    const good = { ...base, trace: '20261209-100000-roof-deck-design', started: '2026-12-09 10:00:00', route: 'api', model_calls: 41, tool_calls: 117, cost_usd: 10.5, minutes_used: 64.5, final_message: 'Xong.' };
+    assert.equal((await req('/api/run-upload', { name: 'g.zip', data: makeZip({ 'g.json': JSON.stringify(good) }) }, 'hung')).status, 200);
+    const g = (await req('/api/run/20261209-100000-roof-deck-design')).json.run;
+    assert.deepEqual([g.route, g.model_calls, g.tool_calls, g.cost_usd, g.minutes_used, g.harness], ['api', 41, 117, 10.5, 64.5, 'hermes-lean']);
+    const bad = { ...base, trace: '20261209-110000-roof-deck-design', started: '2026-12-09 11:00:00', route: 'plan', model_calls: 'many', tool_calls: -3, cost_usd: '12', minutes_used: null, score: 'high' };
+    assert.equal((await req('/api/run-upload', { name: 'b.zip', data: makeZip({ 'b.json': JSON.stringify(bad) }) }, 'hung')).status, 200);
+    const b = (await req('/api/run/20261209-110000-roof-deck-design')).json.run;
+    for (const k of ['route', 'model_calls', 'cost_usd', 'minutes_used', 'score']) assert.equal(Object.hasOwn(b, k), false, `${k} is dropped`);
+    assert.equal(b.tool_calls, 2, 'a bad tool count falls back to the steps of the timeline');
+    // The state line the scoreboard reads carries the same facts, null when the package had none.
+    const runs = (await req('/api/state')).json.runs;
+    const lg = runs.find((x) => x.trace === good.trace); const lb = runs.find((x) => x.trace === bad.trace);
+    assert.deepEqual([lg.harness, lg.uploaded.route, lg.uploaded.model_calls, lg.uploaded.tool_calls, lg.uploaded.cost_usd, lg.uploaded.final_chars, lg.minutes], ['hermes-lean', 'api', 41, 117, 10.5, 5, 64.5]);
+    assert.deepEqual([lb.uploaded.route, lb.uploaded.model_calls, lb.uploaded.cost_usd, lb.uploaded.final_chars], ['', null, null, null]);
+  } finally { await stop(); }
+});
+
+test('an uploaded measured Hermes run is a score of its task under its harness; unmeasured or unscored ones do not count', async () => {
+  const { req, stop } = await boot();
+  try {
+    const pack = (trace, started, sm) => makeZip({ [`${trace}.json`]: JSON.stringify({ format: 'ple-run/1', trace, task: 'roof-deck-design', started, harness: 'hermes-web-test', model: 'gemini-4-neon',
+      timeline: [{ i: 1, t: 1, kind: 'đọc', what: 'a', secs: 1 }] }), 'summary.json': JSON.stringify({ task: 'roof-deck-design', harness: 'hermes-web-test', ...sm }) });
+    assert.equal((await req('/api/run-upload', { name: 'a.zip', data: pack('20261210-080000-roof-deck-design', '2026-12-10 08:00:00', { score: 0.64, measured: true, status: 'ok', date: '2026-12-10 08:00', judge: 'claude-opus-5-5', seconds: 3600 }) }, 'tuan')).status, 200);
+    assert.equal((await req('/api/run-upload', { name: 'b.zip', data: pack('20261210-090000-roof-deck-design', '2026-12-10 09:00:00', { score: 0, measured: false, status: 'quota' }) }, 'tuan')).status, 200);
+    assert.equal((await req('/api/run-upload', { name: 'c.zip', data: pack('20261210-100000-roof-deck-design', '2026-12-10 10:00:00', { status: 'ok' }) }, 'tuan')).status, 200);
+    const st = (await req('/api/state')).json;
+    const mine = st.scores.filter((s) => s.harness === 'hermes-web-test');
+    assert.deepEqual(mine.map((s) => [s.run, s.score, s.valid]), [['20261210-090000-roof-deck-design', 0, false], ['20261210-080000-roof-deck-design', 0.64, true]]);
+    const ok = mine[1];
+    assert.deepEqual([ok.task, ok.date, ok.judge, ok.minutes, ok.uploaded], ['roof-deck-design', '2026-12-10 08:00', 'claude-opus-5-5', 60, 'tuan']);
+    // Deleting the upload takes its score away at once.
+    assert.equal((await req('/api/run-upload-delete', { trace: '20261210-080000-roof-deck-design' }, 'tuan')).status, 200);
+    assert.ok(!(await req('/api/state')).json.scores.some((s) => s.run === '20261210-080000-roof-deck-design'));
+  } finally { await stop(); }
+});
+
+test('an upload of a run results/ already has is not counted twice', async () => {
+  const { req, stop } = await boot();
+  try {
+    const before = (await req('/api/state')).json.scores;
+    const real = before.find((s) => /hermes/i.test(s.harness || '') && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(String(s.date)));
+    if (!real) return; // the parent project has no Hermes summary on this machine: nothing to compare against
+    const stamp = String(real.date).slice(0, 16);
+    const trace = `${stamp.replace(/[-: ]/g, '').replace(/^(\d{8})(\d{4})$/, '$1-$200')}-${real.task}`.slice(0, 80);
+    const run = { format: 'ple-run/1', trace, task: real.task, started: `${stamp}:00`, harness: real.harness, timeline: [{ i: 1, t: 1, kind: 'đọc', what: 'a', secs: 1 }] };
+    const up = await req('/api/run-upload', { name: 'd.zip', data: makeZip({ 'r.json': JSON.stringify(run), 'summary.json': JSON.stringify({ task: real.task, harness: real.harness, score: real.score, measured: true, date: stamp }) }) }, 'chau');
+    assert.equal(up.status, 200, JSON.stringify(up.json));
+    const after = (await req('/api/state')).json.scores;
+    assert.equal(after.length, before.length, 'the same run is one score');
   } finally { await stop(); }
 });

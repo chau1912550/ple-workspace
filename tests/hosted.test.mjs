@@ -161,7 +161,9 @@ test('the web asks for a login, needs the sync first, and the temporary password
     assert.deepEqual(st.json.host, { hosted: true, me: 'chau' });
     assert.equal(st.json.tasks.length, 29);
     assert.equal(st.json.notes.length, NOTES);
-    assert.ok(st.json.runs.length >= 3, 'run digests from the bundle');
+    // Run digests come from the bundle; the page gets those of Hermes runs only (server.mjs, isHermesHarness).
+    assert.ok(st.json.runs.every((r) => /hermes/i.test(r.harness || '')), 'Hermes runs only');
+    assert.ok(st.json.scores.every((r) => /hermes/i.test(r.harness || '')), 'Hermes scores only');
     const t = st.json.tasks.find((x) => x.id === 'roof-deck-design');
     assert.deepEqual(Object.keys(t).sort(), ['disc', 'grading', 'hasApps', 'id', 'inputs', 'outFrom', 'outTypes']);
     // The cookie is HttpOnly and SameSite.
@@ -222,7 +224,7 @@ test('the person is the account, parallel saves all land, files and runs go thro
     assert.equal(down.status, 200); assert.ok(down.buf.equals(big), 'the same bytes come back');
     assert.ok(w.mock.biggest() < 1024 * 1024, `largest request ${w.mock.biggest()} bytes`);
     // A run package: upload, listed with the others, the zip comes back, only the uploader or Châu deletes it.
-    const run = { format: 'ple-run/1', trace: '20261208-120000-roof-deck-design', task: 'roof-deck-design', agent: 'Hermes Agent', score: 0.5,
+    const run = { format: 'ple-run/1', trace: '20261208-120000-roof-deck-design', task: 'roof-deck-design', agent: 'Hermes Agent', harness: 'hermes-harness', score: 0.5,
       timeline: [{ t: '0:01', kind: 'đọc', what: '/filesystem/a.pdf', vi: 'Agent đọc a.pdf' }] };
     const zip = makeZip({ 'goi/ple-run.json': JSON.stringify(run) });
     const ru = await tuan('/api/run-upload', { name: 'goi.zip', data: zip.toString('base64') });

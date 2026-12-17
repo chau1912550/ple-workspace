@@ -15,9 +15,13 @@ import { zipEntries, zipRead } from './lib/zip.mjs';
 import { workViews, workPdf, workAsset, workDocxMedia } from './lib/workview.mjs';
 import { lintWork } from './lib/worklint.mjs';
 import { buildTelemetry } from './lib/telemetry.mjs';
+import { readHarnessZip, canFile, compareHarness, harnessFile, HC_ZIP_MAX } from './lib/harnesscheck.mjs';
 import { normalizeText, textHash, diffHunks, threeWayMerge, resolveBlocks, lessonSnapshot, lessonHash, mergeLessonFields, createWriteQueue } from './lib/merge3.mjs';
 import { fileBackend, redisBackend, redisEnv, storeEnvNames, DIST_ID } from './lib/backend.mjs';
 import { authRoute, sessionUser } from './lib/auth.mjs';
+import { CHAT_TYPE, CHAT_ITEM, cleanText as chatText, cleanLink as chatLink, safeFileName as chatFileName, fileProblem as chatFileProblem,
+  extOf as chatExt, canDelete as chatCanDelete, replyRoot as chatReplyRoot, deletePlan as chatDeletePlan, overflow as chatOverflow, logLine as chatLogLine } from './lib/chat.mjs';
+import { isHarnessMarker, harnessZipFiles } from './lib/docrules.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CONFIG = JSON.parse(await readFile(join(HERE, 'config.json'), 'utf8').catch(() => readFile(join(HERE, 'config.example.json'), 'utf8')).catch(() => '{}'));
@@ -51,8 +55,8 @@ const PUB = join(HERE, 'public');
 // Every html, css, js and json file directly in public/ (no subfolders, no other types). The only json there is public
 // data the page reads as it is: leaderboard.json, the public leaderboard copied by tools/pull-leaderboard.mjs.
 const STATIC = { '/': ['index.html', PUB] };
-for (const f of await readdir(PUB).catch(() => [])) if (/^[\w-]+\.(?:html|css|js|json)$/.test(f)) STATIC[`/${f}`] = [f, PUB];
-const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+for (const f of await readdir(PUB).catch(() => [])) if (/^[\w-]+\.(?:html|css|m?js|json)$/.test(f)) STATIC[`/${f}`] = [f, PUB];
+const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
   '.gif': 'image/gif', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8',
   '.csv': 'text/plain; charset=utf-8', '.json': 'text/plain; charset=utf-8', '.py': 'text/plain; charset=utf-8' };
@@ -460,9 +464,18 @@ async function scores() {
         judge: s.judge || '', minutes: Math.round((s.seconds || 0) / 6) / 10, valid: typeof s.measured === 'boolean' ? s.measured : String(s.status) === 'ok' });
     }
   }
+  // Hermes runs members uploaded with a numeric score are scores of their task too, under their harness label, so the
+  // comparison and the team's progress use them. The same run already in results/ (same task, started within six
+  // minutes: matchScore) is not counted twice. A package that says measured: false is listed but never valid.
+  for (const d of await uploadedDigests()) {
+    const x = uploadedScore(d);
+    if (x && !matchScore(out, x.task, x.date)) out.push(x);
+  }
   return out.sort((a, b) => String(b.date).localeCompare(String(a.date)));
 }
 const readDigest = (f) => BE.digest(f);
+// The team's main harness, by its label (hermes-harness, hermes-harness-v2, hermes-toolnote…).
+export const isHermesHarness = (name) => /hermes/i.test(String(name || ''));
 function openedNotes(d) {
   const opened = new Set();
   for (const it of d.timeline || []) {
@@ -619,9 +632,17 @@ export function cleanTweaks(t) {
   return { value: { items: out, tokens } };
 }
 
-function normalizeRun(d) {
+// The optional numbers of the format the scoreboard shows (model and tool calls, cost, minutes): kept only as finite
+// numbers ≥ 0, so a package never puts text or a negative count in a column. The route is said only when it is "api".
+const RUN_NUMBERS = ['model_calls', 'tool_calls', 'cost_usd', 'minutes_used'];
+export function normalizeRun(d) {
   const str = (v, n) => String(v ?? '').slice(0, n);
-  d.timeline = d.timeline.slice(0, 5000).map((x, k) => ({
+  for (const k of RUN_NUMBERS) if (Object.hasOwn(d, k) && !(typeof d[k] === 'number' && Number.isFinite(d[k]) && d[k] >= 0)) delete d[k];
+  if (Object.hasOwn(d, 'route') && d.route !== 'api') delete d.route;
+  if (Object.hasOwn(d, 'score') && !(typeof d.score === 'number' && Number.isFinite(d.score))) delete d.score;
+  if (Object.hasOwn(d, 'harness')) d.harness = str(d.harness, 60);
+  if (Object.hasOwn(d, 'agent')) d.agent = str(d.agent, 80);
+  d.timeline =d.timeline.slice(0, 5000).map((x, k) => ({
     i: Number.isFinite(x?.i) ? x.i : k + 1, round: Number.isFinite(x?.round) ? x.round : 0, t: Number(x?.t) || 0,
     kind: str(x?.kind || 'khác', 24), what: str(x?.what, 400), secs: Number(x?.secs) || 0,
     state: x?.state === 'ERROR' || (x?.exit != null && Number(x.exit) !== 0) ? 'ERROR' : 'DONE', flags: Array.isArray(x?.flags) ? x.flags.map((f) => str(f, 12)) : [],
@@ -643,18 +664,51 @@ function normalizeRun(d) {
   if (d.final_message) d.final_message = str(d.final_message, 40000);
   return d;
 }
-async function uploadedDigests() {
-  const out = [];
-  for (const d of await BE.runs()) {
-    if (d?.trace && d.upload && Array.isArray(d.timeline)) out.push(d);
+// The uploaded digests are read by scores() and runsNotes() in the same request (and each one can be large on the web
+// store): one read is shared for a few seconds, and an upload or a delete on this server drops it at once.
+let UPLOADED = null;
+const UPLOADED_TTL = 3000;
+function uploadedDigests() {
+  if (!UPLOADED || Date.now() - UPLOADED.at > UPLOADED_TTL) {
+    const p = (async () => {
+      const out = [];
+      for (const d of await BE.runs()) {
+        if (d?.trace && d.upload && Array.isArray(d.timeline)) out.push(d);
+      }
+      return out;
+    })();
+    UPLOADED = { at: Date.now(), p };
+    p.catch(() => { if (UPLOADED?.p === p) UPLOADED = null; });
   }
-  return out;
+  return UPLOADED.p;
 }
+const forgetUploaded = () => { UPLOADED = null; };
+// The harness of an uploaded run: its summary.json first, else the run file of the common format.
+const uploadHarness = (d) => String(d.upload?.summary?.harness || d.harness || '').slice(0, 60);
 // An uploaded run is scored from the summary.json it carried (results/<task>/run-*/summary.json), never from grader/.
 const uploadScore = (d) => {
   const sm = d.upload?.summary;
-  return sm && typeof sm.score === 'number' ? { score: sm.score, status: sm.status || '', harness: sm.harness || '', valid: typeof sm.measured === 'boolean' ? sm.measured : String(sm.status || 'ok') === 'ok' } : null;
+  return sm && typeof sm.score === 'number' ? { score: sm.score, status: sm.status || '', harness: uploadHarness(d), valid: typeof sm.measured === 'boolean' ? sm.measured : String(sm.status || 'ok') === 'ok' } : null;
 };
+// The same, as a line of scores(): only a Hermes run with a finite numeric score.
+function uploadedScore(d) {
+  const sm = d.upload?.summary || {};
+  const harness = uploadHarness(d);
+  if (!/hermes/i.test(harness) || typeof sm.score !== 'number' || !Number.isFinite(sm.score)) return null;
+  const secs = typeof sm.seconds === 'number' && Number.isFinite(sm.seconds) ? sm.seconds : (Number(d.minutes_used) || 0) * 60;
+  return { task: d.task, run: d.trace, date: String(sm.date || d.started || '').slice(0, 30), score: sm.score, status: String(sm.status || '').slice(0, 60), harness,
+    model: String(sm.model || d.model || '').slice(0, 80), judge: String(sm.judge || '').slice(0, 60), minutes: Math.round(secs / 6) / 10,
+    valid: typeof sm.measured === 'boolean' ? sm.measured : String(sm.status || 'ok') === 'ok', uploaded: String(d.upload.by || '') };
+}
+// What the scoreboard shows of an uploaded run beyond the score: the numbers the package carried (null when it did not).
+function uploadFacts(d) {
+  const num = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null);
+  const sm = d.upload?.summary || {};
+  return { harness: uploadHarness(d), route: d.route === 'api' ? 'api' : '', model_calls: num(d.model_calls), tool_calls: num(d.tool_calls), cost_usd: num(d.cost_usd),
+    measured: typeof sm.measured === 'boolean' ? sm.measured : null,
+    // The final message is kept up to 40 000 characters: a longer one has no exact length here.
+    final_chars: typeof d.final_message === 'string' && d.final_message.length < 40000 ? d.final_message.length : null };
+}
 // One line per digest (the run_digest.py output, and the ones members uploaded): enough for lists, desks and the
 // engineer queue.
 async function runsNotes(all) {
@@ -670,8 +724,9 @@ async function runsNotes(all) {
         excerpt: String(fl.excerpt || '').slice(0, 400), source: fl.source || '' })) };
     r.tokens = d.usage?.total_tokens ?? null; r.steps = d.tool_calls ?? (d.timeline || []).length;
     if (d.upload) {
-      r.uploaded = { by: d.upload.by, at: d.upload.at, name: d.upload.name, bytes: d.upload.bytes };
+      r.uploaded = { by: d.upload.by, at: d.upload.at, name: d.upload.name, bytes: d.upload.bytes, ...uploadFacts(d) };
       const sc = uploadScore(d); if (sc) Object.assign(r, sc);
+      r.harness ||= r.uploaded.harness;
     } else {
       const m = matchScore(all, d.task, d.started);
       if (m) Object.assign(r, { score: m.score, status: m.status, harness: m.harness, valid: m.valid });
@@ -859,6 +914,20 @@ async function simulateRoutes(state, body) {
 const fold = (s) => String(s).normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
 const USERS = ['chau', 'phuong', 'hoc', 'tuan', 'hung'];
 const NAME = { chau: 'Châu', phuong: 'Phương', hoc: 'Học', tuan: 'Tuấn', hung: 'Hưng' };
+// Harness zips (lib/harnesscheck.mjs): per member, through the backend's file store and never in the state, the
+// cleaned zip (hc-zip-<id>.zip, read for the line diff) and the small record of its hashes (hc-meta-<id>.json, read for
+// the comparison): .data/files/ on the machine, plews:file:<name> in Redis.
+const hcZip = (u) => `hc-zip-${u}.zip`;
+const hcMeta = (u) => `hc-meta-${u}.json`;
+async function hcRead() {
+  const out = {};
+  await Promise.all(USERS.map(async (u) => {
+    const buf = await BE.getFile(hcMeta(u)).catch(() => null);
+    if (!buf) return;
+    try { out[u] = JSON.parse(buf.toString('utf8')); } catch { /* a broken record counts as not filed */ }
+  }));
+  return out;
+}
 const mentionsIn = (text, by) => [...new Set([...String(text).matchAll(/@([\p{L}]+)/gu)].map((m) => fold(m[1])).filter((u) => USERS.includes(u) && u !== by))];
 // What a comment may hang on: null when there is no such thing, else { ref }. ref is the name to show for a target
 // the team's data does not hold: the work of a run ("Nhận xét kỹ sư" in the work panel) and a tool of the project's
@@ -1068,7 +1137,24 @@ export async function handle(req, res) {
     if (req.method === 'GET') {
       // The team's own runs with cost metrics (Bảng điểm): read-only project data, no state needed. Shape and limits are
       // set in lib/backend.mjs (runMetrics); no run-metrics.json yet answers an empty list.
-      if (path === '/api/metrics') return send(res, 200, await BE.metrics());
+      if (path === '/api/metrics') { const m = await BE.metrics(); return send(res, 200, { ...m, runs: (m.runs || []).filter((r) => isHermesHarness(r.harness)) }); }
+      // Is every member's harness the same as the base (Châu's unless ?base=<member>)? (public/harnesscheck.js,
+      // lib/harnesscheck.mjs). The records are kept one per member outside the state (hcMeta), so /api/state never
+      // carries them.
+      if (path === '/api/harness-check') {
+        const want = url.searchParams.get('base') || 'chau';
+        return send(res, 200, compareHarness(await hcRead(), { users: USERS, names: NAME, base: USERS.includes(want) ? want : 'chau' }));
+      }
+      // One file of the harness a member sent, for the line diff: ?member=<id>&path=<path in the harness>. Text up to
+      // 256 KB comes back as text; a binary or bigger file comes back with its hash only.
+      if (path === '/api/harness-file') {
+        const u = url.searchParams.get('member') || '';
+        if (!USERS.includes(u)) return send(res, 400, { error: 'Không có thành viên này' });
+        const zip = await BE.getFile(hcZip(u));
+        if (!zip) return send(res, 404, { error: `${NAME[u]} chưa gửi harness` });
+        const got = harnessFile(zip, url.searchParams.get('path'));
+        return got.error ? send(res, got.code, { error: got.error }) : send(res, 200, { member: u, ...got.value });
+      }
       // "Sức khỏe Tool & Skill" (public/telemetry.js): counted from every run digest, the scores and the notes, per
       // discipline. Kept in RAM for TELE_TTL (fresh=1 counts again); only counts, names of notes and tools, and the
       // first word of a command from an allowlist go out (lib/telemetry.mjs), never a path or a task's text.
@@ -1087,7 +1173,8 @@ export async function handle(req, res) {
       }
       // What the hackathon project packed for the team (Harness & Tool page): harness versions, tool groups, the work
       // of each run. Read-only project data; shape and limits are set in lib/backend.mjs (distIndex).
-      if (path === '/api/dist') return send(res, 200, await BE.dist());
+      // Works of Hermes runs only, like /api/state (isHermesHarness).
+      if (path === '/api/dist') { const d = await BE.dist(); return send(res, 200, { ...d, works: (d.works || []).filter((w) => isHermesHarness(w.harness)) }); }
       const dz = path.match(/^\/api\/dist\/(harness|tools|works)\/([\w.-]{3,120})$/);
       if (dz) {
         const row = (await BE.dist())[dz[1]].find((r) => r.id === dz[2]);
@@ -1151,6 +1238,14 @@ export async function handle(req, res) {
         if (!buf) return send(res, 404, { error: 'Không có tool này' });
         return sendDownload(res, buf, old ? old.fileName : t.fileName);
       }
+      // The file sent with a message of the team's chat (lib/chat.mjs), always as a download.
+      const cf = path.match(/^\/api\/chat-file\/([\w-]{1,40})$/);
+      if (cf) {
+        const m = state.comments.find((c) => c.type === CHAT_TYPE && c.item === CHAT_ITEM && c.id === cf[1]);
+        const buf = m?.file?.key ? await BE.getFile(m.file.key) : null;
+        if (!buf) return send(res, 404, { error: 'Không còn tệp này' });
+        return sendDownload(res, buf, m.file.name);
+      }
       // A project pack: the zip as it was sent (?v=<n> an earlier version while its bytes are kept), or its summary page.
       const pf = path.match(/^\/api\/pack-(file|doc)\/([\w-]{3,40})$/);
       if (pf) {
@@ -1167,7 +1262,9 @@ export async function handle(req, res) {
       }
       if (path === '/api/state') {
         const notes = await listNotes(state);
-        const all = await scores();
+        // The web shows the team's main harness only (Châu, 2026-12-16/17): runs of any other harness (the Antigravity
+        // plan, the old harnesses) stay in results/ for the team's own analysis but never reach a page.
+        const all = (await scores()).filter((r) => isHermesHarness(r.harness));
         const proposalMeta = await proposalMetaAll(state);
         const proposals = (state.proposals || []).map(({ baseText, afterText, appliedText, ...rest }) => rest);
         // The harness packs with the knowledge version each one carries (newest first), and what the team's API runs
@@ -1176,11 +1273,14 @@ export async function handle(req, res) {
         const builds = (packs?.harness || []).map(({ id, made, commit, knowledge_version, knowledge_pulled }) => ({ id, made, commit, knowledge_version, knowledge_pulled }));
         // The tasks that have a work to read on the web. A run that scored zero or died is left out of the pack, so a
         // task can have a measured run and still nothing to review (public/progress.js, state "nowork").
-        const workTasks = [...new Set((packs?.works || []).map((w) => w.task))];
+        const workTasks = [...new Set((packs?.works || []).filter((w) => isHermesHarness(w.harness)).map((w) => w.task))];
         const paid = ((await BE.metrics().catch(() => null))?.runs || []).filter((r) => typeof r.usd === 'number' && !r.usd_is_estimate);
         const spend = { usd: Math.round(paid.reduce((s, r) => s + r.usd, 0) * 100) / 100, runs: paid.length, credit: CREDIT_USD };
-        return send(res, 200, { host: { hosted: HOSTED, me }, tag, state: { ...state, drafts: undefined, proposals, claims: liveClaims(state) }, proposalMeta, notes, coverage: await coverage(state, notes),
-          tasks: (await briefs()).tasks, runs: await runsNotes(all), scores: all, flagCatalog: await flagCatalog(), builds, workTasks, spend,
+        // A harness zip dropped on Tài liệu (lib/docrules.mjs) is kept in the data but not listed: it is code, not a document.
+        const offFiles = harnessZipFiles(state.files);
+        const files = offFiles.size ? state.files.filter((f) => !offFiles.has(f.id)) : state.files;
+        return send(res, 200, { host: { hosted: HOSTED, me }, tag, state: { ...state, files, drafts: undefined, proposals, claims: liveClaims(state) }, proposalMeta, notes, coverage: await coverage(state, notes),
+          tasks: (await briefs()).tasks, runs: (await runsNotes(all)).filter((r) => isHermesHarness(r.harness)), scores: all, flagCatalog: await flagCatalog(), builds, workTasks, spend,
           limits: { lesson: LESSON_BUDGET, resFile: RES_MAX_FILE, resTotal: RES_MAX_TOTAL, resCount: RES_MAX_COUNT, upload: MAX_UPLOAD, testsPerDay: 2, claimHours: CLAIM_HOURS } });
       }
       const pm = path.match(/^\/api\/proposal\/([\w-]+)$/);
@@ -1401,6 +1501,7 @@ export async function handle(req, res) {
       const name = String(b.name || '').replace(/\\/g, '/').split('/').filter((p) => p && p !== '..').join('/').slice(0, 200);
       const ext = (name.split('.').pop() || '').toLowerCase();
       if (['html', 'htm', 'svg', 'js', 'exe', 'bat', 'cmd', 'ps1', 'sh', 'zip'].includes(ext)) return send(res, 400, { error: `Không nhận tệp .${ext}` });
+      if (isHarnessMarker(name)) return send(res, 400, { error: `${name.split('/').pop()} là tệp của một harness: gửi cả thư mục harness ở trang Harness, không ở Tài liệu` });
       const id = `f${Date.now().toString(36)}${randomBytes(2).toString('hex')}`;
       await BE.putFile(id, data);
       const m = b.meta || {};
@@ -1848,14 +1949,17 @@ export async function handle(req, res) {
       try { entries = zipEntries(buf); } catch (e) { return send(res, 422, { error: `Không đọc được tệp zip: ${e.message}` }); }
       const banned = entries.find((e) => /(^|\/)(grader|artifacts)(\/|$)/i.test(e.name));
       if (banned) return send(res, 422, { error: `Gói có ${banned.name}: không đưa thư mục grader/ hay artifacts/ lên. Bỏ ra rồi nén lại.` });
+      // Key files and text that looks like a key or token are refused the same way as a posted tool (toolProblems).
+      const secrets = toolProblems(name, 'zip', buf);
+      if (secrets.length) return send(res, 422, { error: secrets.slice(0, 3).join('; ') });
       let digest = null; let summary = null;
       for (const e of entries) {
         if (e.name.endsWith('/')) continue;
         const base = e.name.split('/').pop();
         try {
-          if (base === 'summary.json') { summary ??= JSON.parse(zipRead(buf, e).toString('utf8')); continue; }
+          if (base === 'summary.json') { summary ??= JSON.parse(zipRead(buf, e).toString('utf8').replace(/^\uFEFF/, '')); continue; }
           if (!digest && base.endsWith('.json')) {
-            const j = JSON.parse(zipRead(buf, e).toString('utf8'));
+            const j = JSON.parse(zipRead(buf, e).toString('utf8').replace(/^\uFEFF/, ''));
             if (j && j.trace && j.task && Array.isArray(j.timeline) && (Array.isArray(j.rounds) || j.format === 'ple-run/1')) digest = normalizeRun(j);
           }
         } catch { /* not JSON or unreadable: skip this entry */ }
@@ -1865,21 +1969,29 @@ export async function handle(req, res) {
       if (!/^[\w-]{3,80}$/.test(trace)) return send(res, 422, { error: 'Mã lượt (trace) trong bản tóm tắt không hợp lệ' });
       const task = (await briefs()).tasks.find((t) => t.id === digest.task);
       if (!task) return send(res, 422, { error: `Bài ${digest.task} không nằm trong ${(await briefs()).tasks.length} bài dev` });
-      if (!SEES_ALL.has(b.by) && !(USER_DISCS[b.by] || []).includes(task.disc)) return send(res, 403, { error: `Bài ${task.id} không thuộc ngành của bạn` });
+      // Any member may upload a run of any dev task, their own or a teammate's (Châu, 2026-12-16).
       if (summary && summary.task && summary.task !== digest.task) return send(res, 422, { error: `summary.json là của bài ${summary.task}, không phải ${digest.task}` });
+      // The site lists only runs of the team's Hermes harness (Châu, 2026-12-16): the harness named by summary.json, else
+      // by the run file. A run of another harness (the Antigravity plan: agy…), or one that names none, is refused.
+      const harness = String(summary?.harness || digest.harness || '').trim();
+      if (!/hermes/i.test(harness)) {
+        return send(res, 422, { error: `Web chỉ nhận lượt chạy bằng harness Hermes của đội. Gói này ${harness ? `ghi harness "${harness.slice(0, 60)}"` : 'không ghi harness'} (trường "harness" của summary.json hay của tệp ple-run/1): chỉ gói lượt chạy bằng Hermes.` });
+      }
+      digest.harness ||= harness.slice(0, 60);
       // The common format may carry the score itself when the package has no summary.json.
-      if (!summary && typeof digest.score === 'number') summary = { task: digest.task, score: digest.score, status: 'ok', harness: digest.harness || '' };
+      if (!summary && typeof digest.score === 'number') summary = { task: digest.task, score: digest.score, status: 'ok', harness: digest.harness };
       const taken = (await BE.digestNames()).includes(`${trace}.json`) || (await BE.runNames()).includes(trace);
       if (taken) return send(res, 409, { error: `Lượt ${trace} đã có trên web` });
       const keep = summary ? Object.fromEntries(['score', 'status', 'measured', 'date', 'model', 'harness', 'judge', 'seconds'].filter((k) => summary[k] !== undefined).map((k) => [k, summary[k]])) : null;
       digest.upload = { by: b.by, at: new Date().toISOString(), name, bytes: buf.length, files: entries.length, summary: keep };
       await BE.putRun(trace, buf, JSON.stringify(digest));
+      forgetUploaded();
       // The run is in: the uploader's claim on this task has done its job.
       state.claims = liveClaims(state).filter((c) => !(c.task === digest.task && c.by === b.by));
       log(state, b.by, `tải lên lượt chạy ${trace} (${digest.task})`, `#/luot/${trace}`);
       // A save that loses a race runs the step again: drop this attempt's copy so the trace is free for it.
-      try { await save(state); } catch (e) { await BE.delRun(trace).catch(() => {}); throw e; }
-      return send(res, 200, { trace, task: digest.task, steps: digest.timeline.length, flags: (digest.flags || []).length, score: typeof keep?.score === 'number' ? keep.score : null });
+      try { await save(state); } catch (e) { await BE.delRun(trace).catch(() => {}); forgetUploaded(); throw e; }
+      return send(res, 200, { trace, task: digest.task, harness: digest.harness, steps: digest.timeline.length, flags: (digest.flags || []).length, score: typeof keep?.score === 'number' ? keep.score : null });
     }
     if (path === '/api/run-upload-delete') {
       const t = String(b.trace || '');
@@ -1890,6 +2002,7 @@ export async function handle(req, res) {
       log(state, b.by, `xóa lượt tải lên ${t} (${d.task})`, '#/luot');
       await save(state);
       await BE.delRun(t);
+      forgetUploaded();
       return send(res, 200, { deleted: true });
     }
     if (path === '/api/kanban-delete') {
@@ -1902,6 +2015,38 @@ export async function handle(req, res) {
       log(state, b.by, `xóa thẻ việc ${row.id}: ${row.title}`, '#/kanban');
       await save(state);
       return send(res, 200, { deleted: true });
+    }
+    // A member sends the .zip of their harness folder ({ name, data: base64, for? }) or takes it back ({ remove: true,
+    // for? }). Always from the page (x-requested-with, here on the machine too); the person is b.by (the login on the
+    // web). Châu may send or remove for another member ({ for }). The zip is checked again here with the page's rules
+    // (public/hcrules.mjs), then its text is searched for keys like a posted tool (toolProblems); what is stored is the
+    // cleaned zip (kept files only) and the record of its hashes.
+    if (path === '/api/harness-zip') {
+      if (req.headers['x-requested-with'] !== 'ple') return send(res, 403, { error: 'Yêu cầu không đến từ trang của web' });
+      const target = b.for === undefined || b.for === '' ? b.by : String(b.for);
+      const why = canFile(b.by, target, USERS);
+      if (why) return send(res, why.startsWith('Chỉ') ? 403 : 400, { error: why });
+      if (b.remove === true) {
+        if (!await BE.getFile(hcMeta(target))) return send(res, 404, { error: `${NAME[target]} chưa gửi harness` });
+        await BE.delFile(hcMeta(target));
+        await BE.delFile(hcZip(target));
+        log(state, b.by, `gỡ harness của ${NAME[target]} khỏi bảng so harness`, '#/harness');
+        await save(state);
+        return send(res, 200, { removed: target });
+      }
+      const buf = Buffer.from(String(b.data || ''), 'base64');
+      if (buf.length > HC_ZIP_MAX) return send(res, 413, { error: `Gói quá ${HC_ZIP_MAX / 1048576} MB. Bỏ .git, runs, artifacts và tệp lớn rồi nén lại.` });
+      const got = readHarnessZip(buf);
+      if (got.error) return send(res, 422, { error: got.error });
+      const secrets = toolProblems('harness.zip', 'zip', got.value.zip);
+      if (secrets.length) return send(res, 422, { error: secrets.slice(0, 3).join('; ') });
+      const name = String(b.name || 'harness.zip').replace(/[^\p{L}\p{N}._ -]/gu, '_').slice(0, 120);
+      const rec = { at: new Date().toISOString(), by: b.by, name, bytes: buf.length, ...got.value.record };
+      await BE.putFile(hcZip(target), got.value.zip);
+      await BE.putFile(hcMeta(target), Buffer.from(JSON.stringify(rec), 'utf8'));
+      log(state, b.by, `gửi harness${target !== b.by ? ` thay ${NAME[target]}` : ''} (${rec.files_count} tệp)`, '#/harness');
+      await save(state);
+      return send(res, 200, { member: target, overall: rec.overall, files_count: rec.files_count, skipped: rec.skipped, root: rec.root });
     }
     if (path === '/api/ticket') {
       const t = b.ticket || {};
@@ -1981,6 +2126,63 @@ export async function handle(req, res) {
       }
       await save(state);
       return send(res, 200, { engCheck: state.engChecks[b.trace] });
+    }
+    // The team's chat (public/chat.js, rules in lib/chat.mjs): a message is a comment of type 'team', so @Tên reaches
+    // the bell and the desk, and POST /api/comment-read marks it read, as for any comment. From the page only, here too.
+    if (path === '/api/chat' || path === '/api/chat-delete') {
+      if (req.headers['x-requested-with'] !== 'ple') return send(res, 403, { error: 'Yêu cầu không đến từ trang của web' });
+      if (!USERS.includes(b.by)) return send(res, 400, { error: 'Chọn người ở ô "Xem như" trước' });
+    }
+    if (path === '/api/chat') {
+      const text = chatText(b.text);
+      const { link, error: linkError } = chatLink(b.link);
+      if (linkError) return send(res, 400, { error: linkError });
+      const hasFile = b.data !== undefined && b.data !== null && b.data !== '';
+      if (!text && !link && !hasFile) return send(res, 400, { error: 'Viết nội dung, dán link hay kèm tệp trước' });
+      let root = null;
+      if (b.reply) {
+        root = chatReplyRoot(state.comments, String(b.reply));
+        if (!root) return send(res, 404, { error: 'Tin bạn trả lời đã bị xóa' });
+      }
+      let file = null;
+      if (hasFile) {
+        const data = Buffer.from(String(b.data), 'base64');
+        const name = chatFileName(b.fileName);
+        const why = chatFileProblem(b.fileName, data.length);
+        if (why) return send(res, data.length > MAX_UPLOAD ? 413 : 400, { error: why });
+        const ext = chatExt(name);
+        // Key files inside a zip, and text that looks like a key or token, are refused as for a posted tool.
+        const found = toolProblems(name, ext === 'zip' ? 'zip' : ext, data);
+        if (found.length) return send(res, 422, { error: found.slice(0, 3).join(' · '), problems: found.slice(0, 20) });
+        file = { key: `m${Date.now().toString(36)}${randomBytes(3).toString('hex')}`, name, size: data.length, ext };
+        await BE.putFile(file.key, data);
+      }
+      const row = { id: nextId(state, 'C'), type: CHAT_TYPE, item: CHAT_ITEM, by: b.by, text, at: new Date().toISOString(), mentions: mentionsIn(text, b.by), read: {},
+        ...(link ? { link } : {}), ...(file ? { file } : {}), ...(root ? { reply: root.id } : {}) };
+      state.comments.push(row);
+      const old = chatOverflow(state.comments);
+      if (old.ids.size) state.comments = state.comments.filter((c) => !(c.type === CHAT_TYPE && c.item === CHAT_ITEM && old.ids.has(c.id)));
+      log(state, b.by, `${chatLogLine(text, file?.name, !!root)}${row.mentions.length ? `, nhắc ${row.mentions.map((u) => NAME[u]).join(', ')}` : ''}`, '#/ban');
+      // A save that loses a race runs the step again with a new key: drop the bytes this attempt stored.
+      try { await save(state); } catch (e) { if (file) await BE.delFile(file.key).catch(() => {}); throw e; }
+      for (const k of old.files) await BE.delFile(k).catch(() => {});
+      return send(res, 200, { message: row, dropped: [...old.ids] });
+    }
+    if (path === '/api/chat-delete') {
+      const plan = chatDeletePlan(state.comments, String(b.id || ''));
+      if (!plan || plan.msg.deleted) return send(res, 404, { error: 'Không có tin này' });
+      if (!chatCanDelete(b.by, plan.msg)) return send(res, 403, { error: 'Chỉ người viết hay Châu xóa được tin này' });
+      const m = plan.msg;
+      if (plan.remove) state.comments = state.comments.filter((c) => c !== m);
+      else { Object.assign(m, { text: '', mentions: [], deleted: true, deletedBy: b.by, deletedAt: new Date().toISOString() }); delete m.link; delete m.file; }
+      // The last answer of a taken-back first message leaves with it: nothing of the thread is left to read.
+      if (m.reply && !state.comments.some((c) => c.type === CHAT_TYPE && c.item === CHAT_ITEM && c.reply === m.reply)) {
+        state.comments = state.comments.filter((c) => !(c.type === CHAT_TYPE && c.item === CHAT_ITEM && c.id === m.reply && c.deleted));
+      }
+      log(state, b.by, `xóa một tin ${m.by === b.by ? 'của mình' : `của ${NAME[m.by] || m.by}`} ở Trao đổi chung`, '#/ban');
+      await save(state);
+      for (const k of plan.files) await BE.delFile(k).catch(() => {});
+      return send(res, 200, { deleted: m.id, kept: !plan.remove });
     }
     if (path === '/api/comment') {
       const text = String(b.text || '').trim().slice(0, 2000);

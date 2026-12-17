@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileBackend, redisBackend, runMetrics } from '../lib/backend.mjs';
 import { newAccount } from '../lib/auth.mjs';
+import { isHermes, sameRun, mergeRuns, groupRuns, discCounts, milestones, defaultPair, pickScore, compareSentence } from '../public/teamruns.js';
 
 const ROOT = join(import.meta.dirname, '..');
 const RUN_KEYS = ['task', 'run', 'harness', 'route', 'model', 'effort', 'started', 'status', 'minutes', 'model_min', 'model_calls', 'tool_calls',
@@ -146,7 +147,8 @@ test('the web: metrics come from the source bundle, an older bundle has none, an
     const cookie = login.headers.get('set-cookie').split(';')[0];
     const r = await fetch('http://localhost:5401/api/metrics', { headers: { cookie } });
     assert.equal(r.status, 200);
-    assert.deepEqual(await r.json(), metrics);
+    // The page gets Hermes runs only (server.mjs, isHermesHarness): runs of another harness never leave the server.
+    assert.deepEqual(await r.json(), { ...metrics, runs: metrics.runs.filter((x) => /hermes/i.test(x.harness)) });
   } finally { await stop(); mock.close(); }
 });
 
@@ -210,4 +212,92 @@ test('public/leaderboard.json: parses, has the three sets, and every table has t
       }
     }
   }
+});
+
+// ---------- the team's runs: Hermes only, two sources merged, one block per task (public/teamruns.js, no DOM) ----------
+const M = (o) => ({ task: 'task-a', run: 'run-01__x', harness: 'hermes-harness', route: 'api', model: 'gemini-4-neon', effort: 'xhigh', started: '2026-12-09 12:09', status: 'done',
+  minutes: 60, model_min: null, model_calls: 40, tool_calls: 100, prompt_mtok: 10, cache_share: 0.8, out_ktok: 1, think_ktok: 1, usd: 10, final_chars: 100, score: 0.5, usd_is_estimate: false, ...o });
+const U = (o, up = {}) => ({ trace: '20261210-080000-task-a', task: 'task-a', started: '2026-12-10 08:00:00', model: 'gemini-4-neon', effort: 'high', minutes: 30, steps: 12, score: 0.7, valid: true,
+  harness: 'hermes-lean', ...o, uploaded: { by: 'tuan', at: '2026-12-16T09:00:00Z', harness: 'hermes-lean', route: 'api', model_calls: 9, tool_calls: 12, cost_usd: 1.5, measured: true, final_chars: 50, ...up } });
+const TASKS = [{ id: 'task-a', disc: 'E' }, { id: 'task-b', disc: 'M' }, { id: 'task-c', disc: 'E' }];
+
+test('the site keeps Hermes runs only: one rule on the harness name', () => {
+  for (const x of ['hermes-harness', 'hermes-lean', 'Hermes-opus', 'hermes-web-test']) assert.ok(isHermes(x), x);
+  for (const x of ['agy-v3', 'agy-harness', 'agy-local-neon', 'agy', '', null, undefined]) assert.ok(!isHermes(x), String(x));
+  const rows = mergeRuns([M({ harness: 'agy-v3', route: 'plan' }), M({ run: 'run-02', started: '2026-12-08 10:00' })], [U({}, {}), U({ trace: 't-agy', harness: '', started: '2026-12-11 08:00:00' }, { harness: 'agy-harness' })]);
+  assert.deepEqual(rows.map((r) => [r.run, r.src]), [['20261210-080000-task-a', 'upload'], ['run-02', 'metrics']]);
+  assert.ok(rows.every((r) => isHermes(r.harness)));
+});
+
+test('a run in both sources is listed once, keeps the metrics numbers, gains what only the package had and its uploader', () => {
+  // Same task, started two minutes apart: the same run.
+  const both = mergeRuns([M({ model_calls: null, final_chars: null })], [U({ started: '2026-12-09 12:11:30', trace: 'tr-1' }, { model_calls: 41 })]);
+  assert.equal(both.length, 1);
+  const [r] = both;
+  assert.deepEqual([r.src, r.usd, r.minutes, r.model_calls, r.final_chars, r.upload.by, r.trace], ['both', 10, 60, 41, 50, 'tuan', 'tr-1']);
+  // The same trace named by both is the same run whatever the times say.
+  assert.equal(mergeRuns([M({ run: 'tr-2', started: '' })], [U({ trace: 'tr-2', started: '2026-12-01 01:00:00' })]).length, 1);
+  // Another task, or ten minutes apart: two runs.
+  assert.equal(mergeRuns([M()], [U({ task: 'task-b', started: '2026-12-09 12:09:00' })]).length, 2);
+  assert.equal(mergeRuns([M()], [U({ started: '2026-12-09 12:19:00' })]).length, 2);
+  assert.ok(!sameRun({ task: 'task-a', started: 'chưa rõ' }, { task: 'task-a', started: 'chưa rõ' }), 'no time and no trace is not a match');
+  // An uploaded run has the metrics shape, a missing number is null (the page shows a dash that says so).
+  const [u] = mergeRuns([], [U({}, { model_calls: undefined, cost_usd: null })]);
+  assert.deepEqual([u.route, u.model_calls, u.tool_calls, u.usd, u.prompt_mtok, u.cache_share, u.score, u.upload.trace], ['api', null, 12, null, null, null, 0.7, '20261210-080000-task-a']);
+});
+
+test('runs are grouped by task, newest first, filtered by discipline and task name', () => {
+  const rows = mergeRuns([M({ run: 'a1', started: '2026-12-09 12:09', score: 0.5 }), M({ run: 'b1', task: 'task-b', started: '2026-12-12 09:00', score: 0.2 }),
+    M({ run: 'c1', task: 'task-c', started: '2026-12-01 09:00', score: null })],
+  [U({ started: '2026-12-10 08:00:00', score: 0.9 }, { measured: false }), U({ trace: 'a3', started: '2026-12-11 08:00:00', score: 0.6 })]);
+  const g = groupRuns(rows, TASKS);
+  assert.deepEqual(g.map((x) => [x.task, x.disc, x.n]), [['task-b', 'M', 1], ['task-a', 'E', 3], ['task-c', 'E', 1]]);
+  assert.deepEqual(g[1].runs.map((r) => r.run), ['a3', '20261210-080000-task-a', 'a1'], 'newest first in a block');
+  assert.equal(g[1].best, 0.6, 'a score the package marks unmeasured is not the best');
+  assert.equal(g[2].best, null);
+  assert.deepEqual(groupRuns(rows, TASKS, { disc: 'E' }).map((x) => x.task), ['task-a', 'task-c']);
+  assert.deepEqual(groupRuns(rows, TASKS, { q: ' TASK-C ' }).map((x) => x.task), ['task-c']);
+  assert.deepEqual(groupRuns(rows, TASKS, { disc: 'M', q: 'zz' }).map((x) => x.task), []);
+  assert.deepEqual(groupRuns(rows, TASKS, { disc: 'M', q: 'B' }).map((x) => x.task), ['task-b']);
+  assert.deepEqual(discCounts(rows, TASKS), { all: 3, E: 2, M: 1, C: 0, S: 0 });
+});
+
+test('So sánh phiên bản offers Hermes milestones only and says the result in one sentence', () => {
+  const sc = [
+    { task: 'task-a', harness: 'hermes-harness', date: '2026-12-09 10:00', score: 0.5, valid: true, judge: 'j' },
+    { task: 'task-b', harness: 'hermes-harness', date: '2026-12-09 11:00', score: 0.4, valid: true, judge: 'j' },
+    { task: 'task-a', harness: 'hermes-lean', date: '2026-12-14 10:00', score: 0.7, valid: true, judge: 'j' },
+    { task: 'task-b', harness: 'hermes-lean', date: '2026-12-14 11:00', score: 0.3, status: 'harness: crash', valid: true, judge: 'j' },
+    { task: 'task-a', harness: 'agy-v3', date: '2026-12-15 10:00', score: 0.9, valid: true, judge: 'j' },
+    { task: 'task-c', harness: 'hermes-new', date: '2026-12-16 10:00', score: 0.9, valid: false, judge: 'j' },
+  ].sort((a, b) => b.date.localeCompare(a.date));
+  const ms = milestones(sc);
+  assert.deepEqual(ms.map((m) => m.key), ['hermes-lean', 'hermes-harness'], 'no plan-route label, no label without a measured run');
+  assert.deepEqual(defaultPair(ms), { left: 'hermes-harness', right: 'hermes-lean' });
+  const rows = TASKS.map((t) => ({ disc: t.disc, L: pickScore(sc, t.id, 'hermes-harness', 'latest', false), R: pickScore(sc, t.id, 'hermes-lean', 'latest', false) }));
+  assert.equal(compareSentence(rows, { E: 'Điện', M: 'Cơ khí' }), 'Trung bình 2 bài có cả hai mốc: 0,450 → 0,500 (+0,050) · tăng 1 · tụt 1 · giữ 0 · Điện 1 bài +0,200 · Cơ khí 1 bài −0,100');
+  assert.equal(compareSentence(rows.filter((r) => r.disc === 'E'), { E: 'Điện' }, false), 'Trung bình 1 bài có cả hai mốc: 0,500 → 0,700 (+0,200) · tăng 1 · tụt 0 · giữ 0');
+  assert.equal(pickScore(sc, 'task-b', 'hermes-lean', 'latest', true), null, 'a harness crash can be left out');
+  assert.match(compareSentence([{ disc: 'E', L: null, R: { score: 1 } }]), /Chưa có bài nào/);
+});
+
+test('the upload prompt asks for one Hermes run in the common format, keeps the rules, names no task and holds no key', async () => {
+  // scoreboard.js needs a page to load, so the prompt is read from the source and the shared schema put in its place.
+  const board = await readFile(join(ROOT, 'public', 'scoreboard.js'), 'utf8');
+  const runs = await readFile(join(ROOT, 'public', 'runs.js'), 'utf8');
+  const schema = runs.split('export const RUN_SCHEMA = `')[1].split('`;')[0];
+  const body = board.split('export const RUN_PACK_PROMPT = `')[1].split('`;')[0];
+  assert.equal(body.split('${').length - 1, 1, 'the only placeholder is the shared schema');
+  assert.ok(body.includes('${RUN_SCHEMA}'));
+  assert.match(board, /import \{ RUN_SCHEMA \} from '\.\/runs\.js'/, 'the schema is imported, not copied');
+  const prompt = body.replace('${RUN_SCHEMA}', schema).replace(/\\\\/g, '\\');
+  for (const field of ['"format": "ple-run/1"', '"route": "api"', '"model_calls"', '"tool_calls"', '"minutes_used"', '"cost_usd"']) assert.ok(prompt.includes(field), field);
+  for (const rule of [/harness Hermes/, /agy/, /Không chạy bài mới, không gọi model, không gọi API trả tiền/, /grader\/, artifacts\//, /\.env/, /khóa hay token/, /3 MB/,
+    /summary\.json/, /task, score, status, measured, date, model, harness, judge, seconds/, /skills\//, /<trace>\.json/, /MỘT lượt/]) assert.match(prompt, rule);
+  const stop = await startServer(5403, {});
+  let tasks;
+  try { tasks = (await (await fetch('http://localhost:5403/api/state')).json()).tasks.map((x) => x.id); } finally { await stop(); }
+  assert.ok(tasks.length >= 29);
+  for (const id of tasks) assert.ok(!prompt.includes(id), `the prompt names task ${id}`);
+  assert.doesNotMatch(prompt, /AIza|sk-[A-Za-z0-9]{8}|ya29\.|gh[pousr]_[A-Za-z0-9]{10}/, 'no key-shaped text');
 });

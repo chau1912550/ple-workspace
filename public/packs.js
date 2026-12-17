@@ -4,7 +4,7 @@
 // drops the zip here. The server checks it (POST /api/pack: key files, text that looks like a key, the shape) and the
 // whole team can read the summary and download the zip (GET /api/pack-doc/<id>, /api/pack-file/<id>).
 // Every text that comes from a pack goes through h`` (escaped); the summary page goes through md(), which escapes too.
-import { S, h, raw, api, toast, refresh, render, copy, openDialog, md, who, when, ago, avatar, actions } from './core.js';
+import { S, h, raw, api, toast, refresh, render, copy, openDialog, md, who, when, ago, avatar, actions, icon } from './core.js';
 
 export const PACK_PROMPT = `Bạn là kỹ sư phần mềm làm việc ngay trong thư mục dự án của tôi. Tôi là thành viên đội PLE (cuộc thi Kaggle về agent làm bài kỹ thuật). Trưởng nhóm cần nắm dự án của tôi qua một gói theo cấu trúc chung của đội. Hãy tạo gói đó. Chỉ đọc và chép: không sửa, không xóa, không chạy lại gì trong dự án.
 
@@ -85,22 +85,19 @@ function packRow(p) {
 export function packBox() {
   const list = packsOf();
   const all = S.pkAll || list.length <= 4;
-  return h`<section class="card pk" aria-labelledby="pk-h">
-    <div class="pk-top">
-      <div class="stack">
-        <div><h2 id="pk-h">Gửi dự án của bạn cho đội</h2>
-          <p class="small muted">Một prompt để AI của bạn xếp tool, skill, tài liệu và kết quả theo cùng một cấu trúc rồi nén thành zip. Cả đội xem và tải được.</p></div>
-        <ol class="pk-steps">
-          <li><b>Chép prompt</b>, dán vào AI đang mở trong thư mục dự án của bạn.
-            <span class="row pk-copy"><button class="btn sm" data-act="pk-copy">Chép prompt đóng gói</button><button class="quiet-act" data-act="pk-read">Xem prompt</button></span></li>
-          <li>AI tạo thư mục <span class="mono">ple-pack/</span> và một tệp <span class="mono">.zip</span> dưới 3 MB, không có khóa hay đề bài.</li>
-          <li><b>Thả tệp .zip</b> vào ô bên cạnh. Gửi lại cùng dự án thì thành bản mới của gói đó.</li>
-        </ol>
-      </div>
-      <div class="drop" id="pk-drop" tabindex="0" role="button" aria-label="Chọn hoặc kéo thả gói .zip của dự án">
-        <p><b>Thả gói .zip vào đây</b></p><p class="small">hoặc bấm để chọn tệp · tối đa 3 MB</p>
-        <input type="file" id="pk-pick" accept=".zip,application/zip" hidden></div>
-    </div>
+  // Section 1 of the desk (Châu, 2026-12-17): three steps side by side, one action each, then one wide drop zone.
+  return h`<section class="card pk spot" aria-labelledby="pk-h">
+    <div class="spot-h"><h2 id="pk-h">Gửi dự án của bạn cho đội</h2>
+      <p>Ba bước, vài phút. AI của bạn xếp tool, skill, tài liệu và kết quả theo cùng một cấu trúc; cả đội xem và tải được.</p></div>
+    <ol class="pk-steps3">
+      <li><span class="pk-n" aria-hidden="true">1</span><b>Chép prompt</b><span class="small muted">Prompt chung của đội, chỉ đọc và chép, không sửa gì trong dự án.</span>
+        <span class="row pk-copy"><button class="btn" data-act="pk-copy">Chép prompt đóng gói</button><button class="quiet-act" data-act="pk-read">Xem prompt</button></span></li>
+      <li><span class="pk-n" aria-hidden="true">2</span><b>Dán vào AI của bạn</b><span class="small muted">Mở AI ngay trong thư mục dự án (Claude Code, Antigravity…) rồi dán. AI tạo <span class="mono">ple-pack/</span> và một tệp <span class="mono">.zip</span> dưới 3 MB, không có khóa hay đề bài.</span></li>
+      <li><span class="pk-n" aria-hidden="true">3</span><b>Thả tệp .zip vào ô dưới</b><span class="small muted">Gửi lại cùng dự án thì thành bản mới của gói đó; bản cũ vẫn tải được.</span></li>
+    </ol>
+    <div class="drop pk-drop" id="pk-drop" tabindex="0" role="button" aria-label="Chọn hoặc kéo thả gói .zip của dự án">
+      ${raw(icon('tai-lieu'))}<p><b>Thả gói .zip vào đây</b></p><p class="small">hoặc bấm để chọn tệp · tối đa 3 MB</p>
+      <input type="file" id="pk-pick" accept=".zip,application/zip" hidden></div>
     ${message()}
     <div class="stack" style="gap:8px"><h3>Gói của đội · ${list.length}</h3>
       ${list.length ? h`<ul class="pk-list">${(all ? list : list.slice(0, 4)).map(packRow)}</ul>

@@ -15,7 +15,7 @@ import { enhancePage, openHelp, helpEntries } from "./reader.js";
 import { paintBell, startBell } from "./bell.js";
 import { viewDossier, workTarget } from "./dossier.js";
 import { startTweaks } from "./tweaks.js";
-import { legacyTarget, taskHref, workHref, worksHref, COMPARE_HREF, SUBNAV, subHref, subOf } from "./routes.js";
+import { legacyTarget, taskHref, workHref, worksHref, COMPARE_HREF, SUBNAV, SUB_ALWAYS, subHref, subOf } from "./routes.js";
 
 // ---------- zip, read in the browser without a library ----------
 async function readZip(file) {
@@ -62,11 +62,20 @@ async function toB64(blob) {
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
   return btoa(s);
 }
+// Names only a harness or an agent plugin has (the same list as lib/docrules.mjs on the server). A zip holding one is a
+// harness folder: it goes to the Harness page, not into Tài liệu as one document per file.
+const HARNESS_MARKER = /(^|\/)(SKILL\.md|plugin\.ya?ml|submission\.ya?ml|__init__\.py|pyproject\.toml|requirements\.txt)$/i;
 async function stage(files) {
+  S.harnessZip = '';
   for (const f of files) {
     if (/\.zip$/i.test(f.name)) {
-      try { const e = await readZip(f); S.staged.push(...e); toast(`Đã mở ${f.name}: ${e.filter((x) => x.keep).length}/${e.length} tệp dùng được`); } catch (err) { toast(err.message, 'bad'); }
-    } else S.staged.push({ name: f.name, size: f.size, keep: true, reason: '', get: async () => f });
+      try {
+        const e = await readZip(f);
+        if (e.some((x) => HARNESS_MARKER.test(x.name))) { S.harnessZip = f.name; continue; }
+        S.staged.push(...e); toast(`Đã mở ${f.name}: ${e.filter((x) => x.keep).length}/${e.length} tệp dùng được`);
+      } catch (err) { toast(err.message, 'bad'); }
+    } else if (HARNESS_MARKER.test(f.name)) S.harnessZip = f.name;
+    else S.staged.push({ name: f.name, size: f.size, keep: true, reason: '', get: async () => f });
   }
   for (const s of S.staged) if (s.keep && s.size > S.d.limits.upload) { s.keep = false; s.reason = 'quá 3 MB: dùng link ngoài'; }
   render();
@@ -74,8 +83,12 @@ async function stage(files) {
 
 // ---------- page 2: documents ----------
 function opt(map, cur) { return Object.entries(map).map(([k, l]) => h`<option value="${k}" ${k === cur ? 'selected' : ''}>${l}</option>`); }
+// The discipline shown comes from the address (#/tai-lieu?nganh=<key>, the sidebar's sub-items): the page's own filter
+// shows the same value and changing it changes the address, so the two never disagree.
 function viewFiles(query) {
   const d = S.d; const m = S.meta;
+  const ng = new URLSearchParams(query).get('nganh') || '';
+  S.filter.disc = DISC[ng] ? ng : '';
   const keep = S.staged.filter((s) => s.keep);
   const harness = d.state.files.filter((f) => f.target === 'harness' && f.status !== 'tra_lai');
   const rows = fileRows();
@@ -83,10 +96,12 @@ function viewFiles(query) {
   if (open && S.fileHash !== location.hash) { S.fileHash = location.hash; setTimeout(() => fileDialog(open), 0); }
   if (!open) S.fileHash = null;
   const needUse = m.target === 'harness' && keep.some((s) => !String(s.use || '').trim());
-  return h`<div class="ph"><div><h1 tabindex="-1">Tài liệu</h1><p>Nguồn để viết bài học, và tài nguyên (bảng tra, script, mẫu) đi vào harness. Kéo cả một tệp .zip vào cũng được.</p></div></div>
+  return h`<div class="ph"><div><h1 tabindex="-1">Tài liệu</h1><p>Nguồn tham khảo theo ngành, và tài nguyên (bảng tra, script, mẫu) đi vào harness. Kéo cả một tệp .zip vào cũng được.</p></div></div>
   <section class="card stack">
     <div class="drop" id="drop" tabindex="0" role="button" aria-label="Chọn hoặc kéo thả tệp">${raw(icon('tai-lieu'))}<p><b>Kéo thả tệp hoặc một tệp .zip vào đây</b></p>
       <p class="small">hoặc <label class="link">chọn từ máy<input type="file" id="pick" multiple hidden></label> · mỗi tệp tối đa 3 MB · .zip được giải nén ngay trên máy bạn, chưa gửi gì đi</p></div>
+    ${S.harnessZip ? h`<div class="note-warn" role="alert"><p><b>${S.harnessZip} là thư mục harness, không phải tài liệu.</b> Trang này chỉ nhận tài liệu ngành (tiêu chuẩn, bảng tra, ghi chú). Harness gửi ở trang Harness: web so harness của bạn với bản của Châu và chỉ ra tệp khác.</p>
+      <div class="row"><a class="btn primary" href="#/harness">Mở trang Harness</a><button class="btn" data-act="harness-zip-ok">Đã hiểu</button></div></div>` : ''}
     ${S.staged.length ? h`<div class="stack">
       <div class="steps2"><span class="${S.staged.length ? 'done' : ''}">1 · Chọn tệp</span><span class="now">2 · Điền thông tin chung</span><span>3 · Tải lên</span></div>
       <div class="form" style="padding:0"><div class="row2">
@@ -165,7 +180,7 @@ async function fileDialog(id) {
         ${f.target === 'harness' ? h`<label>Use when<input data-fm="use" value="${f.use}" placeholder="When a task needs …"></label>` : ''}
         <button class="btn" data-fsave>Lưu thông tin</button></div>
       ${f.target === 'harness' ? h`<div class="card stack"><b>Kiểm tệp vào harness</b>${issuesHtml(chk.issues)}</div><div class="card">${nextStep(x, bad)}</div>`
-        : h`<p class="small muted">Nguồn tham khảo: không vào harness. Dùng để viết bài học.</p><a class="btn primary" href="#/bai-hoc/moi?file=${f.id}">Viết bài học từ tệp này</a>
+        : h`<p class="small muted">Nguồn tham khảo: không vào harness.</p>
           ${f.by === S.as || S.as === 'chau' ? h`<div class="row"><button class="btn sm" data-flow="del:file:${f.id}">Xóa tệp</button></div>` : ''}`}
     </div></div>`);
   dlg.onclick = async (e) => {
@@ -594,17 +609,22 @@ function deleteDialog(type, id) {
 }
 
 // ---------- shell ----------
-// Four stages, in the order the team works: 01 the overview; 02 the 29 dev tasks (run, read, score, compare); 03 make the
-// knowledge better (a ticket becomes a lesson, a note, a document, then an approved version); 04 the harness and tools.
+// Four stages (Châu, 2026-12-17): 01 the overview (my desk, the team board, the documents by discipline); 02 the 29
+// dev tasks (run, read, score, compare); 03 make things better (a ticket, then a proposal Châu approves); 04 the harness
+// (one group per member, compared with Châu's) and Run Insights.
 // Each page has an area colour (skill frontend-vip-chuyen-nghiep): nav tile, current item and hero share it.
-const NAV = [['01', 'Tổng quan', [['ban', 'Bàn của tôi'], ['kanban', 'Bảng việc']]],
+const NAV = [['01', 'Tổng quan', [['ban', 'Bàn của tôi'], ['kanban', 'Bảng việc'], ['tai-lieu', 'Tài liệu']]],
   ['02', '29 bài dev', [['luot', '29 bài dev'], ['bang-diem', 'Bảng điểm & So sánh']]],
-  ['03', 'Cải tiến kiến thức', [['phieu', 'Phiếu lỗi'], ['bai-hoc', 'Bài học'], ['skill', 'Skill'], ['tai-lieu', 'Tài liệu'], ['don', 'Đơn & Duyệt']]],
-  ['04', 'Harness & Tool', [['harness', 'Harness & Tool'], ['agent', 'Agent thấy gì']]]];
+  ['03', 'Cải tiến', [['phieu', 'Phiếu lỗi'], ['don', 'Đơn & Duyệt']]],
+  ['04', 'Harness', [['harness', 'Harness']]]];
+// Pages with no menu entry and no palette entry since 2026-12-16. Their addresses still open (old links, old data), in
+// the stage they used to sit in; nothing on the menu points to them.
+const OFF_MENU = [['03', 'Cải tiến', [['bai-hoc', 'Bài học'], ['skill', 'Skill']]], ['04', 'Harness', [['agent', 'Agent thấy gì']]]];
 const AREA = { ban: 'yellow', kanban: 'mint', harness: 'steel', luot: 'blue', 'bang-diem': 'lilac', phieu: 'coral', agent: 'cyan', 'tai-lieu': 'orange', 'bai-hoc': 'acid', skill: 'tan', don: 'rose' };
-const PAGES = NAV.flatMap(([no, grp, list]) => list.map(([k, label]) => ({ k, label, grp, no })));
+const PAGES = [...NAV, ...OFF_MENU].flatMap(([no, grp, list]) => list.map(([k, label]) => ({ k, label, grp, no })));
+const inMenu = (k) => NAV.some(([, , list]) => list.some(([x]) => x === k));
 // Short names of the four stages for the bottom tab bar of a phone (the full name is the tab's aria-label).
-const TAB_LABEL = ['Tổng quan', '29 bài', 'Kiến thức', 'Harness'];
+const TAB_LABEL = ['Tổng quan', '29 bài', 'Cải tiến', 'Harness'];
 const MORE_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>';
 // "02 · 29 bài dev": the stage a page sits in, said once (a page named like its stage does not repeat the name).
 const stageOf = (pg) => (pg.label === pg.grp ? `${pg.no} · ${pg.grp}` : `${pg.no} · ${pg.grp} · ${pg.label}`);
@@ -660,9 +680,13 @@ function paintNav() {
   const c = counts();
   // An engineer's first sub-page of "29 bài dev" lists their own tasks.
   const partLabel = (k, key, label) => (k === 'luot' && key === '' && PEOPLE[S.as]?.role === 'eng' ? 'Bài của tôi' : label);
-  // The sub-pages of the page that is open, right under it: seen at once, no tab strip to find, no menu to open.
-  const subNav = (k, label) => (active === k && SUBNAV[k] ? h`<div class="nav-sub" role="group" aria-label="Các phần của ${label}">${SUBNAV[k].map(([key, l]) => h`<a class="nav-sub-item" href="${subHref(k, key)}" ${part === key ? raw('aria-current="page"') : ''}>${partLabel(k, key, l)}</a>`)}</div>` : '');
+  // The sub-pages of the page that is open, right under it: seen at once, no tab strip to find, no menu to open. "Tài
+  // liệu" lists its disciplines while it is open (SUB_ALWAYS is empty since it moved into 01 Tổng quan).
+  const subNav = (k, label) => ((active === k || SUB_ALWAYS.includes(k)) && SUBNAV[k] ? h`<div class="nav-sub" role="group" aria-label="Các phần của ${label}">${SUBNAV[k].map(([key, l]) => h`<a class="nav-sub-item" href="${subHref(k, key)}" ${active === k && part === key ? raw('aria-current="page"') : ''}>${partLabel(k, key, l)}</a>`)}</div>` : '');
   document.body.style.setProperty('--area', `var(--${AREA[active]})`);
+  // A page with no menu entry (OFF_MENU) has nowhere in the sidebar to list its parts: its own tab strip shows them on
+  // every screen (ws.css, body[data-off-menu]).
+  document.body.toggleAttribute('data-off-menu', !inMenu(active));
   $('#nav').innerHTML = NAV.map(([no, grp, list]) => h`<p class="grp"><span class="no">${no}</span> · ${grp}</p>${list.map(([k, label]) => {
     const b = c.badge[k]; const n = c.total[k];
     // With a sub-page marked as the page, its parent is the current section, not a second current page.
@@ -793,6 +817,7 @@ document.addEventListener('click', async (e) => {
     if (t.dataset.flow) return await flow(t.dataset.flow);
     if (t.dataset.file) return fileDialog(t.dataset.file);
     if (a === 'clear-stage') { S.staged = []; return render(); }
+    if (a === 'harness-zip-ok') { S.harnessZip = ''; return render(); }
     if (a === 'upload') return upload();
     if (a === 'l-prompt') {
       readLessonForm(); const l = S.lesson;
@@ -847,6 +872,8 @@ document.addEventListener('change', async (e) => {
   if (el.dataset.chg && changes[el.dataset.chg]) { try { return await changes[el.dataset.chg](el, e); } catch (err) { return toast(err.message, 'bad'); } }
   if (el.matches('[data-keep]')) { S.staged[Number(el.dataset.keep)].keep = el.checked; return render(); }
   if (el.matches('[data-meta]')) { S.meta[el.dataset.meta] = el.value; return render(); }
+  // The discipline of Tài liệu lives in the address (sidebar sub-items): the filter moves the address, the page follows.
+  if (el.matches('[data-filter="disc"]')) { location.hash = subHref('tai-lieu', DISC[el.value] ? el.value : ''); return; }
   if (el.matches('[data-filter]')) { S.filter[el.dataset.filter] = el.value; return render(); }
   if (el.matches('[data-act="n-mine"]')) { S.noteMine = el.checked; const ul = $('#note-list'); if (ul) ul.innerHTML = noteList().s; return; }
   if (el.matches('[data-l="tpl"], [data-l="disc"]')) { readLessonForm(); render(); return; }
@@ -884,8 +911,7 @@ function cmdEntries() {
   const d = S.d;
   const out = [
     { grp: 'Thao tác nhanh', title: '+ Thêm thẻ việc Kanban', sub: 'Tạo việc giao cho thành viên trên bảng', run: () => newKanbanDialog() },
-    { grp: 'Thao tác nhanh', title: '+ Tạo đơn sửa mới', sub: 'Đề xuất sửa Note / Bài học không đè nhau', run: () => newProposalDialog() },
-    { grp: 'Thao tác nhanh', title: '+ Viết bài học mới', sub: 'Ghi quy tắc rút ra từ lỗi agent', href: '#/bai-hoc/moi' },
+    { grp: 'Thao tác nhanh', title: '+ Tạo đơn sửa mới', sub: 'Đề xuất sửa kiến thức của harness, không đè bài nhau', run: () => newProposalDialog() },
     { grp: 'Thao tác nhanh', title: '+ Mở phiếu lỗi mới', sub: 'Ghi lỗi và giao đúng người phụ trách', run: () => newTicketDialog({ owner: S.as }) },
     { grp: 'Thao tác nhanh', title: 'Đổi nền sáng / tối', sub: 'Bấm lần nữa để trở về theo máy', run: () => cycleTheme() },
     { grp: 'Thao tác nhanh', title: 'Trợ giúp: bắt đầu từ đâu', sub: 'Việc đầu tiên của bạn, từ điển, phím tắt (phím ?)', run: () => openHelp() },
@@ -896,24 +922,23 @@ function cmdEntries() {
     { grp: 'Trang', title: 'Bài làm đã chạy', sub: 'Lời đáp cuối và tệp nộp của các lượt dùng được', href: worksHref() },
     { grp: 'Trang', title: 'Bảng điểm & So sánh', sub: 'Cách chấm, bảng công khai ple-bench, chi phí từng lượt của đội', href: '#/bang-diem' },
     { grp: 'Trang', title: 'So sánh phiên bản', sub: 'Đối chiếu điểm giữa 2 mốc harness', href: COMPARE_HREF },
-    { grp: 'Trang', title: 'Harness & Tool', sub: 'Tải harness của đội, tool và người chạy', href: '#/harness' },
+    { grp: 'Trang', title: 'Harness', sub: 'Tải gói harness của đội', href: '#/harness' },
+    { grp: 'Trang', title: 'Run Insights', sub: 'Web phân tích lượt chạy, chạy trên máy bạn', href: subHref('harness', 'run-insights') },
     { grp: 'Trang', title: 'Phiếu lỗi', sub: 'Danh sách lỗi và trạng thái đo lại', href: '#/phieu' },
-    { grp: 'Trang', title: 'Agent thấy gì', sub: 'Prompt ghép & ma trận định tuyến 29 bài', href: '#/agent' },
     { grp: 'Trang', title: 'Tài liệu', sub: 'Kho PDF, bảng tra, script & file .zip', href: '#/tai-lieu' },
-    { grp: 'Trang', title: 'Bài học', sub: 'Quy tắc ngắn vào harness theo ngành', href: '#/bai-hoc' },
-    { grp: 'Trang', title: 'Skill', sub: 'Thư viện note tiếng Anh', href: '#/skill' },
+    ...SUBNAV['tai-lieu'].filter(([k]) => k).map(([k, l]) => ({ grp: 'Trang', title: `Tài liệu · ${l}`, sub: `Tài liệu ngành ${l}`, href: subHref('tai-lieu', k) })),
     { grp: 'Trang', title: 'Đơn & Duyệt', sub: 'Đơn sửa, chờ duyệt, chạy thử, xuất bản', href: '#/don' },
   ];
   if (!d) return out;
   for (const k of (d.state.kanban || [])) out.push({ grp: 'Bảng việc', title: `${k.id} · ${k.title}`, sub: `${who(k.owner)} · ${DISC[k.disc] || 'Chung'}`, href: `#/kanban?k=${k.id}` });
   for (const p of (d.state.proposals || [])) out.push({ grp: 'Đơn sửa', title: `${p.id} · ${p.title}`, sub: `${p.targetId} · ${who(p.by)} · ${STATUS[p.status] || p.status}`, href: `#/don/${p.id}` });
   for (const t of (d.state.tickets || [])) out.push({ grp: 'Phiếu lỗi', title: `${t.id} · ${t.title}`, sub: `${who(t.owner)} · ${t.task || 'chung'}`, href: `#/phieu?p=${t.id}` });
-  for (const l of (d.state.lessons || [])) out.push({ grp: 'Bài học', title: `${l.id} · ${lessonTitle(l)}`, sub: `${DISC[l.disc]} · ${who(l.by)}`, href: `#/bai-hoc/${l.id}` });
-  for (const n of (d.notes || [])) out.push({ grp: 'Skill note', title: `${n.name}.md`, sub: `${DISC[n.disc]} · ${n.words}/${n.limit} chữ`, href: `#/skill/${n.name}` });
   for (const tk of (d.tasks || [])) out.push({ grp: 'Bài dev', title: tk.id, sub: `Hồ sơ bài · ${DISC[tk.disc] || tk.disc} · ${tk.grading}`, href: taskHref(tk.id) });
   out.push(...helpEntries());
-  return out;
+  // Pages off the menu (Bài học, Skill, Agent thấy gì) are not offered here either, whoever built the entry.
+  return out.filter((e) => !OFF_MENU_HREF.test(e.href || ''));
 }
+const OFF_MENU_HREF = /^#\/(bai-hoc|skill|agent)(\/|\?|$)/;
 // Search ignores Vietnamese marks and case: "bai hoc" finds "Bài học", "dong" finds "đóng".
 const fold = (t) => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
 function openCmdPalette() {
@@ -922,7 +947,7 @@ function openCmdPalette() {
   let sel = 0; let shown = [];
   dlg.innerHTML = h`<div class="cmd-head">
       <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-      <input class="cmd-in" id="cmd-in" type="search" placeholder="Tìm nhanh trang, thẻ Kanban, phiếu lỗi, đơn sửa, note skill…" autocomplete="off" aria-label="Tìm nhanh">
+      <input class="cmd-in" id="cmd-in" type="search" placeholder="Tìm nhanh trang, thẻ Kanban, phiếu lỗi, đơn sửa, bài dev…" autocomplete="off" aria-label="Tìm nhanh">
       <button type="button" class="btn sm" data-cmd-close>Esc</button>
     </div>
     <div class="cmd-list" id="cmd-list" role="listbox"></div>

@@ -57,13 +57,11 @@ function today() {
 const SHORT = { none: 'chưa chạy', running: 'đang chạy', nowork: 'chưa có bài làm', wait: 'chờ soát', done: 'đã soát' };
 function cell(t, s) {
   const st = s.k === 'running' ? `${who(s.by)} đang chạy` : SHORT[s.k];
-  // One score per cell, named by where it comes from: the best valid Hermes score (the one that counts for the team),
-  // or, for a task with no valid Hermes run, the best on another harness. It says why a task that ran has nothing to
-  // review (a zero).
-  const score = s.bestHermes != null ? `Hermes ${dec(s.bestHermes)}` : s.best != null ? `harness khác ${dec(s.best)}` : s.hermes ? 'Hermes' : '';
-  const said = s.bestHermes != null ? `điểm Hermes hợp lệ tốt nhất ${dec(s.bestHermes)}`
-    : `chưa có lượt Hermes hợp lệ${s.best != null ? `, điểm hợp lệ tốt nhất trên harness khác ${dec(s.best)}` : ''}`;
-  const aria = [t.id, st + (s.k === 'running' && s.until ? `, giữ tới ${hhmm(s.until)}` : ''), said, s.lessons ? `${s.lessons} bài học` : 'chưa có bài học'].join(', ');
+  // One score per cell: the best valid Hermes score, the one that counts for the team. The web lists Hermes runs only
+  // (server.mjs, /api/state), so a task run on another harness reads like a task not run yet.
+  const score = s.bestHermes != null ? dec(s.bestHermes) : '';
+  const said = s.bestHermes != null ? `điểm Hermes hợp lệ tốt nhất ${dec(s.bestHermes)}` : 'chưa có lượt Hermes hợp lệ';
+  const aria = [t.id, st + (s.k === 'running' && s.until ? `, giữ tới ${hhmm(s.until)}` : ''), said, s.lessons ? `${s.lessons} bài học` : ''].filter(Boolean).join(', ');
   const tags = [score, s.lessons ? `${s.lessons} bài học` : ''].filter(Boolean).join(' · ');
   return h`<li><a class="pm-cell s-${s.k}" href="${taskHref(t.id)}" aria-label="${aria}">
     <span class="pm-id">${t.id}</span><span class="pm-cst">${st}</span>${tags ? h`<span class="pm-tag">${tags}</span>` : ''}</a></li>`;
@@ -76,5 +74,5 @@ function heat() {
       return h`<div class="pm-disc"><h3 class="pm-dh">${DISC[dc]} · ${who(OWNER_OF[dc])} · ${list.length} bài</h3>
         <ul class="pm-grid" role="list">${list.map((t) => cell(t, stages[t.id]))}</ul></div>`; })}
     <ul class="pm-legend" role="list" aria-label="Chú giải trạng thái">${Object.keys(SHORT).map((k) => h`<li><span class="pm-key s-${k}">${SHORT[k]}</span> ${count(k)} bài</li>`)}
-      <li class="muted">Số trong ô: điểm hợp lệ tốt nhất của bài trên Hermes; bài chưa có lượt Hermes hợp lệ thì ghi điểm trên harness khác</li></ul></section>`;
+      <li class="muted">Số trong ô: điểm hợp lệ tốt nhất của bài trên Hermes</li></ul></section>`;
 }

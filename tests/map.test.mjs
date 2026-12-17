@@ -208,12 +208,14 @@ test('checklist: engineer, with work and without', () => {
   const s = checklist(d, me, NOW);
   shape(s);
   assert.equal(s[0].n, 1); assert.equal(s[0].task, 'task-c'); assert.equal(s[0].tab, 'bai-lam'); assert.equal(s[0].done, false);
-  assert.equal(s[1].n, 2, 'one open ticket of mine + one lesson sent back');
+  assert.equal(s[1].n, 1, 'one open ticket of mine; lessons no longer count (Bài học left the menu, 2026-12-16)');
   assert.equal(s[1].href, '#/phieu');
   assert.equal(s[2].n, 1); assert.equal(s[2].task, 'task-d'); assert.equal(s[2].tab, 'de');
-  // A lesson to finish but no ticket: the button writes a lesson.
-  const d2 = data(); d2.state.lessons.push({ id: 'l3', by: 'hung', status: 'nhap' });
-  assert.equal(checklist(d2, me, NOW)[1].href, '#/bai-hoc/moi');
+  // No open ticket: the button opens the tickets of the task waiting for review, never a lesson.
+  const d2 = data(); d2.scores.push(hermes('task-c', 0.4)); d2.state.lessons.push({ id: 'l3', by: 'hung', status: 'nhap' });
+  const s2 = checklist(d2, me, NOW);
+  assert.equal(s2[1].done, true); assert.equal(s2[1].task, 'task-c'); assert.equal(s2[1].tab, 'phieu');
+  assert.equal(checklist(data(), me, NOW)[1].href, '#/phieu', 'nothing to review: the list of tickets');
   // Nothing left: every step done, says why, still links somewhere.
   const d3 = data();
   for (const t of d3.tasks) { d3.scores.push(hermes(t.id, 0.6)); d3.state.comments.push(remark(t.id)); }
@@ -233,8 +235,12 @@ test('checklist: harness', () => {
   const s = checklist(d, { id: 'phuong', role: 'harness', discs: [] }, NOW);
   shape(s);
   assert.equal(s[0].n, 1); assert.equal(s[0].href, '#/phieu');
-  assert.equal(s[1].n, null, 'routing check is routine, no count');
-  assert.equal(s[1].href, '#/agent?tab=ma-tran');
+  // The routing-matrix step (Agent thấy gì) became "my proposals" on Đơn & Duyệt (2026-12-16).
+  assert.equal(s[1].href, '#/don');
+  assert.equal(s[1].n, 0); assert.equal(s[1].done, true);
+  d.state.proposals = [{ id: 'D1', by: 'phuong', status: 'nhap' }, { id: 'D2', by: 'phuong', status: 'tra_lai' }, { id: 'D3', by: 'phuong', status: 'cho_duyet' }, { id: 'D4', by: 'tuan', status: 'nhap' }];
+  const sp = checklist(d, { id: 'phuong', role: 'harness', discs: [] }, NOW);
+  assert.equal(sp[1].n, 2, 'drafts and sent-back proposals of mine; waiting ones are Châu\'s'); assert.equal(sp[1].done, false);
   assert.equal(s[2].done, false, 'v2 published, newest pack carries v1');
   assert.match(s[2].text, /v2/);
   const e = checklist(data(), { id: 'phuong', role: 'harness', discs: [] }, NOW);
@@ -327,4 +333,19 @@ test('task stages: a note on the work or a blind judgement makes the task "done"
   // A note on a task that is not one of the dev tasks counts for nothing.
   d.state.annotations.push({ id: 'an2', work: 'w9', task: 'no-such-task', tag: 'tot', by: 'chau' });
   assert.equal(Object.values(taskStages(d, NOW)).filter((x) => x.k === 'done').length, 2);
+});
+
+// 2026-12-16: Bài học, Skill and Agent thấy gì left the menu. No step of any role, and no stage of the road, sends a
+// member there; every role still gets exactly three steps.
+test('no step of the map points to Bài học, Skill or Agent thấy gì', () => {
+  const d = data();
+  d.scores.push(hermes('task-c', 0.4));
+  d.state.lessons.push({ id: 'l1', by: 'hung', status: 'nhap' });
+  const off = /^#\/(bai-hoc|skill|agent)(\/|\?|$)/;
+  for (const me of [{ id: 'hung', role: 'eng', discs: ['M'] }, { id: 'phuong', role: 'harness', discs: [] }, { id: 'hoc', role: 'infra', discs: [] }, { id: 'chau', role: 'review', discs: ['E'] }]) {
+    const steps = checklist(d, me, NOW, {});
+    assert.equal(steps.length, 3, `${me.role}: three steps`);
+    for (const s of steps) assert.ok(!off.test(s.href || ''), `${me.role}: ${s.title} → ${s.href}`);
+  }
+  for (const s of roadmap(d, NOW)) assert.ok(!off.test(s.href || ''), s.title);
 });

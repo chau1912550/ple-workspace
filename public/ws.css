@@ -33,6 +33,11 @@ textarea.code { font-family: var(--mono); font-size: 13px; min-height: 58vh; lin
 /* A strip whose pages the sidebar lists (routes.js, SUBNAV) is not shown twice: it appears where the sidebar is a row of
    icons and cannot list them. */
 @media (min-width: 861px) { .page-tabs.in-nav { display: none; } }
+/* A page with no menu entry (Agent thấy gì, since 2026-12-16; ws.js OFF_MENU) has no sidebar list of its parts: its own
+   strip stays on every screen. */
+@media (min-width: 861px) { body[data-off-menu] .page-tabs.in-nav { display: flex; } }
+/* Phone: four stages and "Thêm" in the bottom bar (base.css lays out five): five columns, about 75 px each at 375 px. */
+@media (max-width: 860px) { .tabbar { grid-template-columns: repeat(5, minmax(0, 104px)); } }
 div.drop { display: grid; justify-items: center; gap: 4px; border: 2px dashed var(--line); border-radius: var(--r-md); padding: var(--s5); text-align: center; color: var(--muted);
   transition: border-color 150ms var(--ease), background-color 150ms var(--ease); }
 div.drop .ico { width: 28px; height: 28px; margin-bottom: 4px; }
@@ -84,7 +89,7 @@ tr.off td { opacity: .55; }
 .cov { display: grid; gap: 4px; }
 .cov .r { display: grid; grid-template-columns: 150px minmax(0, 1fr) 60px; gap: var(--s3); align-items: center; font-size: 14px; color: inherit; text-decoration: none;
   padding: 8px; border-radius: var(--r-sm); transition: background-color 120ms var(--ease); }
-.cov .r:hover { background: var(--surface-2); }
+.cov a.r:hover { background: var(--surface-2); }
 .cov .bar { height: 12px; background: var(--surface-2); border-radius: 6px; overflow: hidden; }
 .cov .bar > span { display: block; height: 100%; background: var(--accent); }
 .cov .bar.low > span { background: var(--warn); }
@@ -179,6 +184,19 @@ table.tbl tr.click:focus-visible { outline: 2px solid var(--accent); outline-off
 .place { padding: 10px 12px; border-radius: var(--r-sm); background: var(--surface-2); }
 .place.ok { background: var(--ok-soft); }
 .place.warn { background: var(--warn-soft); }
+/* Bàn của tôi: the blocks a member opens the desk for (Gửi dự án, Chờ anh duyệt, Bài ngành của tôi) stand out by a tint of
+   the page's area colour and a larger heading; no side stripe, no glow. */
+.card.spot { background: color-mix(in oklab, var(--area, var(--accent)) 16%, var(--surface)); border-color: color-mix(in oklab, var(--area, var(--accent)) 40%, var(--edge)); display: grid; gap: var(--s4); padding: var(--s5); }
+.spot-h { display: grid; gap: 4px; }
+.spot-h h2 { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; margin: 0; }
+.spot-h p { margin: 0; color: var(--muted); }
+.spot-h .row { justify-content: space-between; align-items: baseline; }
+.spot-n { font-variant-numeric: tabular-nums; }
+.spot .tbl { background: var(--surface); border-radius: var(--r-sm); }
+.et-tbl .et-score { font-size: 16px; font-weight: 750; }
+/* Tài liệu: a harness zip was dropped (ws.js stage): one plain warning block, the way to the Harness page in it. */
+.note-warn { display: grid; gap: var(--s3); padding: var(--s4); border-radius: var(--r-md); background: var(--warn-soft); }
+.note-warn p { margin: 0; }
 details summary { cursor: pointer; color: var(--accent); }
 @media (max-width: 1280px) { .how-s.how6 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 860px) {
@@ -667,6 +685,30 @@ article.kit-card { position: relative; }
 .bd-legend b { color: var(--ink); font-weight: 800; }
 .bd-legend .bd-nat { margin-left: 0; }
 .bd-sw { display: inline-block; width: 14px; height: 10px; border-radius: 3px; background: color-mix(in oklab, var(--area) 32%, var(--surface)); box-shadow: inset 0 0 0 1px var(--edge); }
+/* The team's runs: the upload strip (four numbered steps beside the drop zone), the task-name box of the filter bar,
+   and the table in blocks, one tbody per task. A block's header names the task once; its text stays in view while the
+   table scrolls sideways (sticky inside the header cell). */
+.bd-up { display: grid; gap: var(--s4); align-items: start; }
+@media (min-width: 900px) { .bd-up { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); } }
+.bd-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.bd-steps li { display: flex; align-items: center; gap: 10px; font-size: 13.5px; color: var(--ink-2); }
+.bd-no { flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--surface-2); color: var(--ink); font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.bd-drop { cursor: pointer; }
+.bd-drop:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bd-msg { margin: 0; min-height: 1.4em; overflow-wrap: anywhere; }
+.bd-ctl .g:has(.bd-q) { flex: 1 1 220px; }
+.bd-q { width: 100%; max-width: 360px; }
+.tbl.bd-tbl tr.bd-gh > th { padding: 8px 10px; background: var(--surface-2); border-bottom: 1px solid var(--edge); text-align: left; }
+.bd-runs tbody.bd-g + tbody.bd-g tr.bd-gh > th { border-top: 1px solid var(--edge-strong); }
+.bd-gt { position: sticky; left: 10px; display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+.bd-gm { font-size: 12.5px; font-weight: 500; color: var(--ink-3); }
+.bd-gm b { color: var(--ink); font-weight: 800; }
+.bd-runs tbody tr:not(.bd-gh) > th.m { font-weight: 500; color: var(--ink-2); }
+.bd-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 4px; font-size: 12.5px; font-weight: 500; color: var(--ink-2); white-space: normal; max-width: 320px; }
+.tbl.bd-tbl tr.bd-new > * { background: var(--accent-soft); }
+/* So sánh phiên bản: the pill bar (.bd-ctl), one summary sentence, then the notes and the table. */
+.cmp-sum { margin: var(--s4) 0; font-size: 14px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.cmp-sum ~ .note-bad, .cmp-sum ~ .note-info { margin: 0 0 var(--s3); }
 /* A phone: the fixed column of the leaderboard is narrow and its names wrap (the rows are two lines tall anyway), so
    two harness columns show beside it; the run table's long task names scroll with the rest. */
 @media (max-width: 560px) {
@@ -703,7 +745,13 @@ article.kit-card { position: relative; }
 .hz-id { font-size: 15px; font-weight: 650; overflow-wrap: anywhere; }
 .hz-sha { margin-left: auto; }
 .hz-rules { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
-/* ---------- Tab "Bảng theo dõi lượt chạy" (harness.js, tabMonitor) ---------- */
+/* ---------- Sub-page "Run Insights" (#/harness?tab=run-insights, harness.js tabRunInsights): a signpost ---------- */
+.ri h2, .ri h3 { text-wrap: balance; }
+.ri p { text-wrap: pretty; max-width: 72ch; }
+.ri-list, .ri-steps, .ri-next { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.ri-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: var(--s4); }
+.ri-steps .mono { overflow-wrap: anywhere; }
+/* ---------- Tab "Bảng theo dõi lượt chạy" (old; harness.js no longer shows it since 2026-12-16) ---------- */
 /* A picture of the board sits in a frame with the board's address on top. Words about a picture stand beside it, never
    under it. The picture is a link to its full size and grows a little inside its frame under the pointer. */
 .mo { gap: var(--s5); }
@@ -1011,10 +1059,13 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
 
 /* The desk's project-pack box (packs.js): the pack prompt, the drop zone, the packs of the team */
 .pk { display: grid; gap: var(--s4); margin-top: var(--s4); }
-.pk-top { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(240px, 1fr); gap: var(--s5); align-items: stretch; }
-.pk-steps { margin: 0; padding-left: 20px; display: grid; gap: 8px; font-size: 14px; }
-.pk-copy { display: inline-flex; gap: var(--s3); margin-left: 4px; vertical-align: middle; }
-.pk #pk-drop { cursor: pointer; align-content: center; min-height: 150px; }
+.pk-steps3 { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); }
+.pk-steps3 li { display: grid; align-content: start; gap: 6px; padding: var(--s4); background: var(--surface); border: 1px solid var(--edge); border-radius: var(--r-sm); }
+.pk-steps3 li b { font-size: 15px; }
+.pk-n { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--ink); color: var(--paper); font-weight: 800; font-size: 14px; }
+.pk-copy { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; margin-top: 4px; }
+.pk #pk-drop { cursor: pointer; align-content: center; min-height: 132px; background: var(--surface); }
+.pk #pk-drop:hover { border-color: var(--edge-strong); }
 .pk-msg ul { margin: 4px 0 0; padding-left: 20px; display: grid; gap: 2px; overflow-wrap: anywhere; }
 .pk-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s3); }
 .pk-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--s3); align-items: start; padding: var(--s3); border: 1px solid var(--edge); border-radius: var(--r-sm); }
@@ -1023,7 +1074,7 @@ h1[tabindex="-1"]:focus, h2[tabindex="-1"]:focus { outline: none; }
 .pk-prompt { border: 1px solid var(--edge); border-radius: var(--r-sm); }
 .tbl.pk-tbl td { vertical-align: top; overflow-wrap: anywhere; }
 .pk-old { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
-@media (max-width: 860px) { .pk-top { grid-template-columns: 1fr; } .pk-row { grid-template-columns: auto minmax(0, 1fr); } .pk-acts { grid-column: 1 / -1; justify-content: flex-start; } }
+@media (max-width: 860px) { .pk-steps3 { grid-template-columns: 1fr; } .pk-row { grid-template-columns: auto minmax(0, 1fr); } .pk-acts { grid-column: 1 / -1; justify-content: flex-start; } }
 
 /* ---------- touch screens (skill giao-dien-dien-thoai): 44 px targets, 16 px fields ---------- */
 /* A field under 16 px makes iPhone zoom the page when it is tapped; controls under 44 px are hard to hit with a finger
@@ -1205,3 +1256,101 @@ th[aria-sort="ascending"] .tm-sort, th[aria-sort="descending"] .tm-sort { color:
 .chip.tm-team { background: color-mix(in oklab, var(--accent) 16%, var(--surface)); border-color: transparent; }
 .chip.tm-small { background: color-mix(in oklab, var(--warn) 18%, var(--surface)); border-color: transparent; font-size: 11px; }
 @media (pointer: coarse) { .tm-sort { min-height: 44px; } }
+/* ---------- "Harness của cả đội có giống nhau không" (harnesscheck.js, on #/harness · Tải harness) ---------- */
+.hc { display: grid; gap: var(--s2); }
+.hc.card { padding-block: var(--s3); }
+.hc-h { margin: 0; font-size: 15px; }
+.hc-top { display: flex; flex-wrap: wrap; gap: 6px var(--s4); align-items: center; justify-content: space-between; }
+.hc-tools { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+.hc-base { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+.hc-verdict { margin: 0; font-weight: 650; display: flex; gap: 8px; align-items: baseline; }
+.hc-verdict .dot, .hc-status .dot { flex: none; transform: translateY(-1px); }
+.hc > p.small { margin: 0; max-width: 90ch; }
+.hc-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: var(--s3); margin-top: var(--s1); }
+.hc-card { display: grid; gap: var(--s2); align-content: start; min-width: 0; padding: var(--s3) var(--s4); }
+.hc-card-head { display: flex; gap: var(--s2); align-items: center; }
+.hc-card-head h3 { margin: 0; font-size: 15px; }
+.hc-card-head .quiet-act { margin-left: auto; }
+.hc-tag { display: inline-block; padding: 0 6px; border: 1px solid var(--edge-strong); border-radius: 999px; font-size: 11px; font-weight: 600; color: var(--ink-2); }
+.hc-status { margin: 0; display: flex; gap: 8px; align-items: baseline; font-weight: 600; font-size: 13.5px; }
+.hc-meta { margin: 0; }
+.hc-toggle { display: inline-flex; flex-wrap: wrap; gap: 0 4px; align-items: baseline; min-height: 28px; padding: 2px 6px; margin-left: -6px; border: 0; border-radius: var(--r-xs); background: none;
+  color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 3px; }
+.hc-toggle:hover { background: var(--hover); }
+.hc-toggle[aria-expanded="true"] { font-weight: 650; text-decoration-style: solid; }
+.hc-toggle:focus-visible, .hc-file:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.hc-files { margin: 4px 0 0; padding: 0; list-style: none; display: grid; gap: 2px; max-height: 320px; overflow-y: auto; }
+.hc-files li { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; min-width: 0; }
+.hc-file { padding: 2px 4px; margin-left: -4px; border: 0; border-radius: var(--r-xs); background: none; color: var(--accent); font-size: 12px; text-align: left;
+  cursor: pointer; overflow-wrap: anywhere; text-decoration: underline; text-underline-offset: 2px; min-width: 0; }
+.hc-file:hover { background: var(--hover); }
+div.drop.hc-drop { display: flex; gap: 8px; align-items: center; justify-content: center; min-height: 64px; padding: var(--s2) var(--s3); border-width: 1px; cursor: pointer; }
+div.drop.hc-drop:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hc-msg { margin: 0; }
+.hc-msg:empty { display: none; }
+.hc-scroll { max-width: 100%; overflow-x: auto; }
+.hc-hash { width: auto; font-size: 12.5px; }
+.hc-hash .mono { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+.dlg:has(.hc-diff) { width: min(1200px, calc(100vw - 24px)); }
+.hc-diff { display: grid; gap: var(--s2); }
+.hc-diff p { margin: 0; }
+.hc-diff-head { justify-content: space-between; gap: var(--s2); }
+.hc-so { max-height: 65vh; overflow: auto; }
+@media (max-width: 640px) { .hc-cards { grid-template-columns: minmax(0, 1fr); } }
+@media (pointer: coarse) { .hc-toggle, .hc-file { min-height: 44px; } div.drop.hc-drop { min-height: 72px; } }
+/* ---------- "Trao đổi chung": the team's shared chat (chat.js, on Bàn của tôi) ---------- */
+.chat { display: grid; gap: var(--s3); padding-block: var(--s3) var(--s4); }
+.chat-head { display: flex; flex-wrap: wrap; gap: 4px var(--s3); align-items: baseline; justify-content: space-between; }
+.chat-head h2 { margin: 0; font-size: 15px; }
+.chat-compose { display: grid; gap: var(--s2); padding: var(--s3); border: 1px solid var(--edge); border-radius: var(--r-sm); background: var(--surface-2); }
+.chat-compose.over { border-color: var(--accent); background: var(--accent-soft); }
+.chat-compose textarea { min-height: 64px; background: var(--surface); }
+.chat-replying { display: flex; flex-wrap: wrap; gap: 4px var(--s3); align-items: baseline; justify-content: space-between; margin: 0; color: var(--ink-2); }
+.chat-replying > span { min-width: 0; overflow-wrap: anywhere; }
+.chat-extra { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: stretch; }
+.chat-extra input[type=url] { flex: 1 1 240px; min-width: 0; width: auto; min-height: 40px; background: var(--surface); }
+div.drop.chat-drop { display: flex; align-items: center; justify-content: center; flex: 1 1 240px; min-height: 40px; padding: 6px var(--s3); border-width: 1px; cursor: pointer; text-align: center; }
+div.drop.chat-drop:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.chat-staged { display: flex; flex: 1 1 240px; gap: 6px var(--s3); align-items: center; flex-wrap: wrap; margin: 0; min-height: 40px; padding: 4px var(--s3);
+  border: 1px solid var(--edge-strong); border-radius: var(--r-sm); background: var(--surface); }
+.chat-staged-n { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.chat-foot { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s3); align-items: center; }
+.chat-at { flex: 1 1 auto; min-width: 0; }
+.chat-foot .btn.primary { margin-left: auto; min-width: 96px; }
+#chat-msg { margin: 0; }
+#chat-msg:empty { display: none; }
+.chat-scroll { max-height: min(640px, 70vh); overflow-y: auto; overscroll-behavior: contain; margin-inline: calc(var(--s2) * -1); padding-inline: var(--s2); }
+.chat-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm); }
+.chat-list, .chat-replies { list-style: none; margin: 0; padding: 0; display: grid; }
+.chat-list { gap: 2px; }
+.chat-th { padding-block: var(--s2); border-bottom: 1px solid var(--edge); }
+.chat-th:last-child { border-bottom: 0; }
+.chat-replies { gap: 2px; margin: 4px 0 0 30px; }
+.chat-replies .chat-msg { background: var(--surface-2); }
+.chat-replies .chat-msg.me { background: var(--accent-soft); }
+.chat-msg { display: grid; gap: 4px; padding: 6px var(--s2); border-radius: var(--r-sm); min-width: 0; }
+.chat-msg.me { background: var(--accent-soft); }
+.chat-meta { display: flex; flex-wrap: wrap; gap: 4px var(--s2); align-items: center; }
+.chat-new { color: var(--accent); font-weight: 600; }
+.chat-text { margin: 0 0 0 30px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.chat-att { display: flex; flex-wrap: wrap; gap: 4px var(--s2); align-items: baseline; margin: 0 0 0 30px; }
+.chat-link, .chat-file { font-weight: 600; overflow-wrap: anywhere; text-underline-offset: 2px; }
+.chat-acts { display: flex; gap: var(--s3); margin-left: 30px; }
+.chat-none { margin: 0; padding: var(--s3) 0; }
+.chat-more { display: flex; justify-content: center; padding-top: var(--s3); }
+@media (max-width: 640px) {
+  .chat { padding-inline: var(--s3); }
+  .chat-compose { padding: var(--s2); }
+  .chat-compose textarea, .chat-extra input[type=url] { font-size: 16px; }
+  .chat-scroll { max-height: 75dvh; }
+  .chat-replies { margin-left: 16px; }
+  .chat-text, .chat-att, .chat-acts { margin-left: 0; }
+  .chat-foot .btn.primary { flex: 1 1 100%; min-height: 44px; }
+  .chat-acts .quiet-act, .chat-at .at-link, .chat-replying .quiet-act, .chat-staged .quiet-act { min-height: 44px; padding-inline: 6px; }
+  div.drop.chat-drop, .chat-staged { min-height: 48px; }
+}
+@media (pointer: coarse) {
+  .chat-acts .quiet-act, .chat-at .at-link, .chat-replying .quiet-act, .chat-staged .quiet-act { min-height: 44px; padding-inline: 6px; }
+  .chat-foot .btn.primary { min-height: 44px; }
+  div.drop.chat-drop { min-height: 48px; }
+}

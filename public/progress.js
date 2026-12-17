@@ -174,10 +174,11 @@ export function roadmap(d, now = Date.now()) {
 // A step is { title, n, text, cta, task+tab | href | act, done, idle? }; `n` is null for a step with no count. A done
 // step reads "Xong"; `idle` replaces that word when nothing was done because there is nothing to do yet.
 const OPEN_TICKET = ['mo', 'dang_sua'];
+const MY_OPEN_PROPOSAL = ['nhap', 'dang_thu', 'tra_lai']; // a proposal its author still has to move on
 const near = (a, b) => Math.abs(Date.parse(String(a).replace(' ', 'T')) - Date.parse(String(b).replace(' ', 'T'))) < 6 * 60e3;
 function packStep(d, title) {
   const k = knowledgeState(d);
-  return { title, n: null, href: '#/harness', cta: 'Mở Harness & Tool', done: !k.needPack, ...(k.pub ? {} : { idle: 'Chưa cần' }),
+  return { title, n: null, href: '#/harness', cta: 'Mở trang Harness', done: !k.needPack, ...(k.pub ? {} : { idle: 'Chưa cần' }),
     text: k.needPack ? `Đã xuất bản kiến thức v${k.pub}, gói mới nhất ${k.newestKv ? `mới mang v${k.newestKv}` : 'chưa mang bản nào'}: đóng gói lại rồi đồng bộ web`
       : k.pub ? `Gói mới nhất đã mang kiến thức v${k.newestKv}` : 'Chưa có phiên bản kiến thức nào để đóng gói' };
 }
@@ -193,16 +194,15 @@ export function checklist(d, me, now = Date.now(), extra = {}) {
     const first = firstToRead(wait, stages);
     // A task that never ran comes before one that ran and left nothing to read.
     const torun = [...none, ...nowork];
-    const drafts = (st.lessons || []).filter((l) => l.by === me.id && ['nhap', 'tra_lai'].includes(l.status));
-    const fix = myOpen.length + drafts.length;
     return [
       { title: 'Soát bài ngành mình vừa có kết quả', n: wait.length, done: !wait.length, ...(!wait.length && nowork.length ? { idle: 'Chưa có gì để soát' } : {}),
         ...(first ? { task: first.id, tab: readTab(stages[first.id]), cta: `Soát ${first.id}` } : { href: '#/luot', cta: 'Xem các bài' }),
         text: wait.length ? `${wait.length} bài ngành bạn có bài làm hoặc nhật ký để đọc, chưa ai soát`
           : nowork.length ? `${nowork.length} bài ngành bạn đã chạy nhưng chưa có bài làm để soát: xem bước 3` : 'Không còn bài nào chờ soát' },
-      { title: 'Mở phiếu lỗi hoặc viết bài học cho lỗi vừa thấy', n: fix, done: !fix,
-        ...(myOpen.length ? { href: '#/phieu', cta: 'Mở phiếu của tôi' } : { href: '#/bai-hoc/moi', cta: 'Viết bài học' }),
-        text: fix ? `${myOpen.length} phiếu đang mở, ${drafts.length} bài học nháp hay bị trả lại` : 'Không có phiếu hay bài học nào đang dở' },
+      // Since 2026-12-16 an error found while reviewing goes into a ticket (Bài học has no menu entry any more).
+      { title: 'Mở phiếu lỗi cho lỗi vừa thấy', n: myOpen.length, done: !myOpen.length,
+        ...(myOpen.length ? { href: '#/phieu', cta: 'Mở phiếu của tôi' } : first ? { task: first.id, tab: 'phieu', cta: `Phiếu lỗi của ${first.id}` } : { href: '#/phieu', cta: 'Xem phiếu lỗi' }),
+        text: myOpen.length ? `${myOpen.length} phiếu giao cho bạn đang mở` : 'Không có phiếu nào giao cho bạn đang mở' },
       { title: 'Nhận chạy một bài chưa có bài làm', n: torun.length, done: !torun.length,
         ...(torun.length ? { task: torun[0].id, tab: 'de', cta: `Mở ${torun[0].id}` } : { href: '#/luot', cta: 'Xem các bài' }),
         text: torun.length ? [none.length ? `${none.length} bài ngành bạn chưa chạy` : '', nowork.length ? `${nowork.length} bài đã chạy nhưng chưa có bài làm` : ''].filter(Boolean).join(', ')
@@ -212,9 +212,12 @@ export function checklist(d, me, now = Date.now(), extra = {}) {
   const ticketStep = (title) => ({ title, n: myOpen.length, done: !myOpen.length, href: '#/phieu', cta: 'Mở phiếu của tôi',
     text: myOpen.length ? `${myOpen.length} phiếu giao cho bạn đang mở` : 'Không có phiếu nào giao cho bạn đang mở' });
   if (me.role === 'harness') {
+    // The step that opened "Agent thấy gì" (routing matrix) left on 2026-12-16 with that page's menu entry: the fix of a
+    // ticket goes on as a proposal, which waits on Đơn & Duyệt until it is sent for review.
+    const props = (st.proposals || []).filter((p) => p.by === me.id && MY_OPEN_PROPOSAL.includes(p.status));
     return [ticketStep('Xử lý phiếu lỗi công cụ và harness'),
-      { title: 'Kiểm định tuyến note lệch ngành', n: null, done: false, href: '#/agent?tab=ma-tran', cta: 'Mở ma trận định tuyến',
-        text: 'Việc thường kỳ: xem bài nào harness chọn note lệch ngành' },
+      { title: 'Đưa đơn sửa của bạn tới duyệt', n: props.length, done: !props.length, href: '#/don', cta: 'Mở Đơn & Duyệt',
+        text: props.length ? `${props.length} đơn sửa của bạn chưa gửi duyệt hay bị trả lại` : 'Không có đơn sửa nào của bạn đang dở' },
       packStep(d, 'Đóng gói bản harness mới')];
   }
   if (me.role === 'infra') {

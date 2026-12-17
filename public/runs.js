@@ -5,6 +5,7 @@ import { S, $, h, raw, api, toast, refresh, render, openDialog, copy, avatar, DI
   flagMeta, clsName, clsChip, verdictOf, ticketOfFlag, actions, changes, md, itemOf, st, later, commentsHtml, sendComment, insertMention, allItems, taskHref, taskLink, workHref } from './core.js';
 import { claimOf as claimIn, progressFacts, DEADLINE_TEXT } from './progress.js';
 import { packState, tabWorks, workOfLog } from './harness.js';
+import { subHref } from './routes.js';
 
 const CLS_ORDER = ['ky_su', 'ha_tang', 'cong_cu', 'nhip', 'ket_thuc', 'code_agent'];
 const CLASS_OWNER = { ha_tang: 'hoc', cong_cu: 'phuong', nhip: 'phuong', ket_thuc: 'phuong', code_agent: 'phuong' };
@@ -222,7 +223,9 @@ Kết thúc: báo tôi thời gian chạy, số bước, token, chi phí, điể
 }
 // The common run format ("mẫu chung") the web reads straight from an uploaded package: the run_digest.py digest fields,
 // plus a Vietnamese translation of each step (vi), the stated intent when the log has it (think), agent, harness, cost.
-const RUN_SCHEMA = `{
+// The scoreboard's upload prompt (scoreboard.js) uses the same text; route, model_calls and tool_calls are its columns
+// (server.mjs normalizeRun keeps them only as numbers ≥ 0, route only as "api").
+export const RUN_SCHEMA = `{
   "format": "ple-run/1",
   "trace": "<YYYYMMDD-HHMMSS>-<bài>",
   "task": "<bài>", "date": "YYYY-MM-DD", "started": "YYYY-MM-DD HH:MM:SS",
@@ -231,6 +234,7 @@ const RUN_SCHEMA = `{
   "minutes_limit": 360, "minutes_used": <số phút>, "ended": "answered | quota | no_answer | stalled",
   "usage": { "input_tokens": 0, "output_tokens": 0, "thinking_tokens": 0, "cache_read_tokens": 0, "total_tokens": 0 },
   "cost_usd": <số hay null>, "score": <điểm trong summary.json hay null>,
+  "route": "api", "model_calls": <số lần harness gửi yêu cầu tới model, hay null>, "tool_calls": <số lần agent gọi công cụ, hay null>,
   "rounds": [ { "n": 0, "why": null, "status": "SUCCESS | ERROR", "secs": 0, "tools": { "<tên công cụ>": <số lần gọi> } } ],
   "notes_pushed": [], "images": [ { "path": "img/<tên>.png", "bytes": 0 } ],
   "timeline": [ { "i": 1, "round": 0, "t": <giây từ lúc bắt đầu>, "kind": "lệnh | đọc | ghi | sửa | xem ảnh | chụp màn hình | tìm | việc con | khác",
@@ -308,7 +312,7 @@ export function runKit(t, brief = '') {
     <h2 class="sec-h">Bộ chạy bài · 4 bước</h2>
     <ol class="kit-steps">
       ${step(1, 'Lấy đề và chạy bài bằng Hermes', 'Nhận chạy bài trước để người khác không chạy trùng (mỗi lượt khoảng 13 USD). Agent trên máy bạn kéo bộ đề về thành thư mục 29 bài chia theo ngành, cài bộ kit và Hermes, báo chi phí, rồi chạy bài bằng Gemini 4 Neon khi bạn đồng ý. Muốn xem agent đang làm gì trong lúc lượt chạy: dựng bảng theo dõi ở Harness & Tool.',
-        h`<button class="btn primary" data-act="kit-prompt" data-k="run" data-task="${t.id}">Chép prompt chạy bài</button><a class="btn" href="#/harness?tab=theo-doi">Bảng theo dõi lượt chạy</a>${mine ? h`<span class="row kit-claim">${claimHtml(t)}</span>` : notMine}`)}
+        h`<button class="btn primary" data-act="kit-prompt" data-k="run" data-task="${t.id}">Chép prompt chạy bài</button><a class="btn" href="${subHref('harness', 'run-insights')}">Run Insights</a>${mine ? h`<span class="row kit-claim">${claimHtml(t)}</span>` : notMine}`)}
       ${step(2, 'Đọc log và biên dịch', 'Agent đọc log, làm báo cáo: bảng thông tin (ngày, agent, model, bài), bảng log đặt cạnh bảng biên dịch, giai đoạn, hồ sơ, đầu ra, hành vi đáng chú ý. Agent cũng tạo tệp ple-run.json theo mẫu chung để web đọc thẳng.',
         h`<button class="btn" data-act="kit-prompt" data-k="log" data-task="${t.id}">Chép prompt đọc log</button>`)}
       ${step(3, 'Đóng gói', 'Gói ple-run.json, báo cáo, summary.json (điểm) và log thành một tệp .zip, tối đa 3 MB, không có grader/, artifacts/ hay tests/.',
@@ -401,7 +405,7 @@ function runDetail(trace, query) {
       <span>Điểm ${scoreHtml(c.score?.score, c.score?.valid !== false)}</span>
       ${r.agent || r.harness ? h`<span>Agent <b>${r.agent || r.harness}</b></span>` : ''}${typeof r.cost_usd === 'number' ? h`<span>Chi phí <b>${dec(r.cost_usd, 2)} USD</b></span>` : ''}
       ${r.upload ? h`<span>Tải lên bởi <b>${who(r.upload.by)}</b> · ${when(r.upload.at)} · <a href="/api/run-zip/${r.trace}" download>Tải gói (.zip)</a></span>` : ''}</div></div>
-    <div class="row">${work ? h`<button class="btn" data-act="hz-work" data-id="${work.id}">Xem bài làm của lượt này</button>` : ''}<a class="btn" href="${taskHref(r.task, 'agent')}">Agent thấy gì ở bài này</a></div></div>
+    <div class="row">${work ? h`<button class="btn" data-act="hz-work" data-id="${work.id}">Xem bài làm của lượt này</button>` : ''}</div></div>
   <div class="panes ${wide ? 'wide-mid' : ''}">
     <aside class="pane sticky"><div class="pane-h"><h3>Cờ lỗi · ${r.flags.length}</h3></div>
       ${r.flags.length ? h`<ul class="flist">${CLS_ORDER.filter((cl) => r.flags.some((x) => x.class === cl)).map((cl) => h`<li class="fgroup"><span class="cls ${cl}"></span>${clsName(cl)} → ${who(ownerFor(cl, r.task))}</li>
@@ -437,8 +441,7 @@ function flagPanel(r, x) {
       <div class="seg seg3">${Object.entries(JUDGE).map(([k, l]) => h`<button data-act="flag-judge" data-key="${x.key}" data-v="${k}" aria-pressed="${vd?.v === k}">${l}</button>`)}</div>
       ${vd ? h`<span class="small muted">${who(vd.by)} chấm ${JUDGE[vd.v].toLowerCase()} · ${ago(vd.at)}</span>` : ''}</div>` : ''}
     <div class="row">${tk ? h`<a class="btn" href="#/phieu?p=${tk.id}">Phiếu ${tk.id} · ${TSTATUS[tk.status]}</a>`
-      : h`<button class="btn primary" data-act="flag-ticket" data-key="${x.key}">Tạo phiếu lỗi</button>`}
-      ${x.class === 'ky_su' || x.class === 'cong_cu' ? h`<button class="btn" data-act="flag-lesson" data-key="${x.key}">Viết bài học từ cờ này</button>` : ''}</div></div>`;
+      : h`<button class="btn primary" data-act="flag-ticket" data-key="${x.key}">Tạo phiếu lỗi</button>`}</div></div>`;
 }
 function timeline(r, flag) {
   const v = S.runView;
@@ -910,16 +913,10 @@ actions['flag-judge'] = async (t) => {
   const v = cur === t.dataset.v ? '' : t.dataset.v;
   await api('/api/verdict', { trace: r.trace, key: x.key, v, task: r.task });
   await refresh();
-  if (v === 'sai' && !ticketOfFlag(r.trace, x.key)) newTicketDialog(flagTicket(r, x, { note: 'Kỹ sư chấm sai: ' }), 'Agent làm sai chỗ này. Mở phiếu để có bài học hay note sửa.');
+  if (v === 'sai' && !ticketOfFlag(r.trace, x.key)) newTicketDialog(flagTicket(r, x, { note: 'Kỹ sư chấm sai: ' }), 'Agent làm sai chỗ này. Mở phiếu để có người sửa.');
   else toast(v ? `Đã chấm: ${JUDGE[v].toLowerCase()}` : 'Đã bỏ chấm');
 };
-actions['flag-lesson'] = async (t) => {
-  const r = curRun(); const x = r.flags.find((f) => f.key === t.dataset.key);
-  let tk = ticketOfFlag(r.trace, x.key);
-  if (!tk) tk = (await api('/api/ticket', { ticket: flagTicket(r, x, { owner: S.as }) })).ticket;
-  await refresh();
-  location.hash = `#/bai-hoc/moi?ticket=${tk.id}`;
-};
+// "Viết bài học từ cờ này" left on 2026-12-16 (Bài học has no menu entry): a flag becomes a ticket, then a proposal.
 
 // ---------- tickets ----------
 // onSaved(ticket): told the new ticket once it is saved (a note on a work links itself to the ticket it started).
@@ -1003,8 +1000,8 @@ export function ticketDialog(id) {
     ${tk.note ? h`<p class="small"><b>Ghi chú:</b> ${tk.note}</p>` : ''}
     <div class="stack" style="gap:6px"><span class="small"><b>Gắn với · ${links.length}</b></span>
       ${links.length ? h`<div class="list-rows">${links.map(({ k, x }) => h`<a class="lrow" href="${x?.href || '#'}"><div>${x?.title || k.id}<div class="sub">${x?.kind || k.type}</div></div>${x ? st(x.status) : ''}</a>`)}</div>`
-        : h`<p class="small muted">Chưa gắn mục nào. Viết bài học hay tạo đơn sửa từ phiếu, hoặc gắn mục đang sửa bên dưới.</p>`}
-      ${tk.status !== 'dong' ? h`<div class="row small" style="gap:14px"><a href="#/bai-hoc/moi?ticket=${tk.id}" data-close>+ Viết bài học từ phiếu</a><a href="#/don?moi=1&ticket=${tk.id}" data-close>+ Tạo đơn sửa từ phiếu</a></div>` : ''}
+        : h`<p class="small muted">Chưa gắn mục nào. Tạo đơn sửa từ phiếu, hoặc gắn mục đang sửa bên dưới.</p>`}
+      ${tk.status !== 'dong' ? h`<div class="row small" style="gap:14px"><a href="#/don?moi=1&ticket=${tk.id}" data-close>+ Tạo đơn sửa từ phiếu</a></div>` : ''}
       ${tk.status !== 'dong' && cands.length ? h`<div class="row"><select data-link aria-label="Mục để gắn vào phiếu">${cands.map((x) => h`<option value="${x.type}:${x.id}">${x.kind} · ${x.title} (${STATUS_LABEL[x.status] || x.status})</option>`)}</select><button class="btn sm" data-linkgo>Gắn vào phiếu</button></div>` : ''}</div>
     ${tk.resolution ? h`<p class="small"><b>Kết quả:</b> ${tk.resolution}</p>` : ''}
     <label class="f">${tk.status === 'cho_do' || tk.status === 'dang_sua' ? 'Ghi kết quả hay cách đã sửa' : 'Ghi chú thêm'}<textarea rows="2" data-res placeholder="${tk.status === 'cho_do' ? 'Bắt buộc khi đóng: điểm có lên không, lỗi còn không' : 'Không bắt buộc'}">${tk.resolution || ''}</textarea></label>

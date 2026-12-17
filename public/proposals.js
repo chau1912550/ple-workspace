@@ -144,7 +144,7 @@ export function viewProposals(id, query) {
 }
 
 function propTable(list, pm) {
-  if (!list.length) return h`<div class="empty"><p>Chưa có đơn sửa nào ở mục này. Bấm <b>Tạo đơn sửa</b> hoặc mở một Note ở trang <a href="#/skill">Skill</a>.</p></div>`;
+  if (!list.length) return h`<div class="empty"><p>Chưa có đơn sửa nào ở mục này. Bấm <b>Tạo đơn sửa</b> để bắt đầu.</p></div>`;
   return h`<section class="card" style="overflow-x:auto"><table class="tbl">
     <tr><th>Mã</th><th>Đơn sửa &amp; File</th><th>Người gửi</th><th class="num">Thay đổi</th><th>Trạng thái</th><th>Cập nhật</th></tr>
     ${list.map((p) => {

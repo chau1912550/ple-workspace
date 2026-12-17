@@ -230,6 +230,10 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
   còn lại chỉ đổi menu và chuông. Không thêm kênh đẩy, không thêm phòng chat.
 - **Chốt mới nhất của đội:** Châu ghim tối đa 3 dòng, 400 ký tự (`POST /api/pin`), hiện đầu Bàn của tôi của mọi người.
 - **Không làm:** phòng chat dài; nút chạy API trả tiền từ trình duyệt (dễ vượt trần tiền). Châu chốt 2026-12-10.
+- **Trao đổi chung (Châu đổi ý 2026-12-16):** một khung trên Bàn của tôi để cả đội gửi tin, link, một tệp ≤ 3 MB, `@Tên` nhắc
+  người, trả lời một tầng (`public/chat.js`, luật `lib/chat.mjs`, `POST /api/chat`, `/api/chat-delete`, `GET /api/chat-file/<id>`).
+  Tin là dòng `state.comments` loại `team`, nên chuông và dấu đã đọc dùng chung; tệp kèm ở `BE.putFile`, chặn tệp khóa như ô tải tool.
+  Vẫn không có kênh đẩy: tin mới đến qua lần kiểm 2,5 phút. Test: `tests/chat.test.mjs`.
 - Test: `tests/team-flow.test.mjs`.
 
 ## Kéo kiến thức về harness (thêm 2026-12-10)
@@ -488,3 +492,34 @@ Trả lời chủ dự án (Châu) bằng **tiếng Việt**.
    `hackathon/tools/test_pull_knowledge_web.py`): kéo bản đã xuất bản về `skills/` và `resources/`, chạy bộ kiểm, ghi dấu
    phiên bản. Chưa kéo lần nào thật (web chưa xuất bản phiên bản nào). Còn mở ở phía harness (mục 3): `routing.py` chưa
    đẩy `lessons-<ngành>`, harness chưa chép `resources/` vào máy agent.
+
+## Gọn lại web (2026-12-16, Châu yêu cầu): mục này thay các chỗ cũ ở trên nói khác
+- **Thanh bên 5 chặng** (`NAV` trong `ws.js`): `01 · Tổng quan` (Bàn của tôi, Bảng việc) · `02 · Tài liệu` (các ngành luôn hiện bên dưới,
+  địa chỉ `#/tai-lieu?nganh=<khóa>`, ô lọc ngành trên trang đi theo địa chỉ) · `03 · 29 bài dev` (29 bài dev, Bảng điểm & So sánh) ·
+  `04 · Cải tiến` (Phiếu lỗi, Đơn & Duyệt) · `05 · Harness` (Tải harness, Run Insights).
+- **Đã rời menu, dữ liệu và địa chỉ cũ vẫn mở được:** Bài học, Skill, Agent thấy gì. Không trang nào còn nút dẫn tới ba trang này, trừ dòng của
+  một mục đã có (bài học đang chờ duyệt, note là đích của một đơn sửa). Hồ sơ bài còn 4 tab (bỏ "Agent thấy gì"; "Phiếu & Bài học" thành "Phiếu lỗi").
+- **Trang Harness còn hai trang con.** "Tool của agent", "Tool và người chạy", "Sức khỏe Tool & Skill" đã gỡ khỏi trang (địa chỉ cũ về `#/harness`);
+  "Bảng theo dõi lượt chạy" thành **Run Insights** (`#/harness?tab=run-insights`): trang chỉ đường tới web phân tích lượt chạy ở máy từng người
+  (kho mã công khai `chau1912550/runinsights`, chỉ có mã), một nút Chép prompt. Đường API của các trang đã gỡ vẫn còn.
+- **Kiểm cả đội có trùng harness không** (trên trang Tải harness; `public/harnesscheck.js`, luật zip dùng chung trình duyệt và máy chủ
+  `public/hcrules.mjs` (đuôi .mjs để Node trên Vercel chắc chắn nạp dạng ESM), lõi không DOM `lib/harnesscheck.mjs`; đổi 2026-12-16 theo yêu cầu của Châu, bỏ manifest của Run Insights và chế độ "đa số"):
+  - 5 thẻ, mỗi người một thẻ: tên, lúc gửi, số tệp, trạng thái so với bản gốc (Trùng / Lệch N tệp / Chưa gửi), danh sách tệp khác. Bản gốc là
+    bản của Châu; ô "So với" đổi sang người khác. Nút "Chép prompt" cho AI agent trên máy nén thư mục harness thành `harness-<tên>.zip`.
+  - Mỗi người kéo thả `.zip` thư mục harness vào thẻ của mình (Châu thả được cho mọi người). Trình duyệt đọc mục lục zip và từ chối ngay; máy
+    chủ kiểm lại cùng luật: bỏ qua `.git/`, `__pycache__/`, `*.pyc`, `runs/`, `artifacts/`, `node_modules/`, tệp ẩn; từ chối cả gói nếu có
+    `.env*`, `*.env`, `config.json`, `*.pem`, `*.key`, tên chứa secret/token/credential (nêu tên tệp), đường dẫn `..`; rồi dò khóa trong nội dung
+    như tool đăng (`toolProblems`). Tối đa 3 MB zip, 2000 tệp, 40 MB giải nén, 8 MB một tệp. Thư mục gốc chung (`harness-x/`) được bỏ khỏi đường dẫn.
+  - `POST /api/harness-zip` (`{ name, data: base64, for? }` hay `{ remove: true, for? }`; luôn cần `x-requested-with: ple`). Lưu ngoài `state`
+    qua `BE.putFile`: `hc-zip-<mã>.zip` (zip đã lọc, chỉ tệp giữ lại) và `hc-meta-<mã>.json` (sha256 từng tệp; chữ đổi CRLF thành LF trước khi băm).
+  - `GET /api/harness-check?base=<mã>` (mặc định `chau`) trả 5 dòng và câu kết luận. `GET /api/harness-file?member=<mã>&path=<đường dẫn>` trả
+    một tệp trong zip đã lưu (chữ ≤ 256 KB; tệp nhị phân hay lớn hơn chỉ có mã băm); bấm tên tệp khác mở diff từng dòng (`diffLines`/`foldSame`
+    của `public/rundiff.js`). Test: `tests/harness-check.test.mjs` (cổng 5721–5730).
+- **Bảng điểm chỉ có lượt Hermes** (`/hermes/i` trên tên harness; luật thuần ở `public/teamruns.js`): gộp `GET /api/metrics` với lượt thành viên tải
+  lên, chia theo bài, lọc theo ngành và tên bài. Thành viên thêm lượt ngay trên trang: Chép prompt → dán cho AI agent trên máy → agent tạo một
+  tệp `.zip` (`<trace>.json` dạng `ple-run/1`, `summary.json`, tuỳ chọn thư mục `skills/`) → kéo vào ô thả. `/api/run-upload` từ chối gói
+  không phải Hermes (422) và gói có tệp khóa; **ai trong đội cũng tải được lượt của bài bất kỳ** (bỏ luật chặn theo ngành). Lượt tải lên có
+  điểm đo được thành một dòng của `scores()` dưới tên harness của nó, trừ khi `results/` đã có lượt đó (cùng bài, lệch dưới 6 phút).
+- **So sánh phiên bản:** chỉ mốc Hermes; ba ô chọn thành dải nút lọc (mốc cũ, mốc mới, cách lấy điểm), thêm lọc ngành và nút "Bỏ lượt lỗi
+  harness"; sáu ô số thành một câu tóm tắt. Bảng công khai của ple-bench giữ nguyên, chỉ bỏ phần đội so với gói Antigravity.
+- Test: `node --test tests/*.mjs` (147 bài; Node 22 không nhận tên thư mục trần). Bài mới: `tests/harness-check.test.mjs`.

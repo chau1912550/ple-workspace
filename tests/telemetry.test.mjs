@@ -94,12 +94,12 @@ test('buildTelemetry: notes used and never used, tools with errors and the worst
   assert.equal(buildTelemetry().meta.runs, 0);
 });
 
-test('the page: a sub-page of Harness & Tool, in the sidebar list and the tab strip, escaped', async () => {
-  const { SUBNAV, subOf } = await import('../public/routes.js');
-  assert.deepEqual(SUBNAV.harness.at(-1), ['suc-khoe', 'Sức khỏe Tool & Skill']);
-  assert.equal(subOf('harness', '', 'tab=suc-khoe'), 'suc-khoe');
-  const hz = await readFile(join(ROOT, 'public', 'harness.js'), 'utf8');
-  assert.match(hz, /'suc-khoe'/); assert.match(hz, /href="#\/harness\?tab=suc-khoe"/);
+// The page left the menu on 2026-12-16 (Châu: Harness keeps two sub-pages); its old address goes to #/harness. The module
+// and the endpoint stay, so what they must never do is still checked.
+test('the page is no longer a sub-page of Harness, and its module still escapes every value', async () => {
+  const { SUBNAV, legacyTarget } = await import('../public/routes.js');
+  assert.ok(!SUBNAV.harness.some(([k]) => k === 'suc-khoe'));
+  assert.equal(legacyTarget('#/harness?tab=suc-khoe'), '#/harness');
   const tm = await readFile(join(ROOT, 'public', 'telemetry.js'), 'utf8');
   assert.match(tm, /\/api\/telemetry/); assert.match(tm, /#\/skill\//); assert.match(tm, /Chưa từng được mở/);
   assert.ok(!/raw\(/.test(tm), 'no raw(): every value through h``');

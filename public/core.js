@@ -304,11 +304,10 @@ export function nextStep(x, bad = 0, inList = false) {
   } else if (s === 'dang_thu') {
     const n = testsOf(x.type, x.id).length;
     body = h`${inList
-      ? h`<div class="lad-row"><a class="btn sm" href="#/agent?item=${key}">1 · Agent thấy gì</a><button class="btn sm" data-flow="ask:${key}">2 · Hỏi thử</button><button class="btn sm" data-flow="req:${key}">3 · Chạy thử</button></div>`
+      ? h`<div class="lad-row"><button class="btn sm" data-flow="ask:${key}">1 · Hỏi thử</button><button class="btn sm" data-flow="req:${key}">2 · Chạy thử</button></div>`
       : h`<div class="ladder" aria-label="Thử từ rẻ tới đắt">
-        <div class="lad"><span class="lv">1</span><div><b>Agent thấy gì</b><span>Ghép prompt như harness · không tốn lượt</span></div><a class="btn sm" href="#/agent?item=${key}">Xem</a></div>
-        <div class="lad"><span class="lv">2</span><div><b>Hỏi thử</b><span>Chép prompt sang AI, dán kết quả về</span></div><button class="btn sm" data-flow="ask:${key}">Mở</button></div>
-        <div class="lad"><span class="lv">3</span><div><b>Chạy thử</b><span>1–2 bài dev · 40–60 phút mỗi bài</span></div><button class="btn sm" data-flow="req:${key}">Xin</button></div>
+        <div class="lad"><span class="lv">1</span><div><b>Hỏi thử</b><span>Chép prompt sang AI, dán kết quả về</span></div><button class="btn sm" data-flow="ask:${key}">Mở</button></div>
+        <div class="lad"><span class="lv">2</span><div><b>Chạy thử</b><span>1–2 bài dev · 40–60 phút mỗi bài</span></div><button class="btn sm" data-flow="req:${key}">Xin</button></div>
       </div>`}
       ${requestsHtml(x.type, x.id)}
       <div class="stack" style="gap:6px"><span class="small"><b>Bằng chứng thử · ${n}</b></span>${evidenceHtml(x.type, x.id)}</div>
@@ -343,10 +342,11 @@ export function similarHtml(list) {
 // that work kept.
 const taskOfWork = (id) => (S.d?.state.comments || []).find((c) => c.type === 'work' && c.item === id && c.task)?.task
   || (S.d?.state.tickets || []).find((t) => t.work === id && t.task)?.task || (S.d?.state.lessons || []).find((l) => l.source?.work === id && l.source.task)?.source.task || '';
-export const hrefOfItem = (type, id, task = '') => (type === 'ticket' ? `#/phieu?p=${id}` : type === 'lesson' ? `#/bai-hoc/${id}` : type === 'file' ? `#/tai-lieu?f=${id}` : type === 'proposal' ? `#/don/${id}` : type === 'kanban' ? `#/kanban?k=${id}`
+export const hrefOfItem = (type, id, task = '') => (type === 'team' ? '#/ban?chat=1' : type === 'ticket' ? `#/phieu?p=${id}` : type === 'lesson' ? `#/bai-hoc/${id}` : type === 'file' ? `#/tai-lieu?f=${id}` : type === 'proposal' ? `#/don/${id}` : type === 'kanban' ? `#/kanban?k=${id}`
   : type === 'work' ? workHref(id, task || taskOfWork(id), 'nx') : type === 'tool' ? `#/harness?tab=tool&t=${id}` : `#/skill/${id}`);
 // ref: the name a comment carries for a target the team's data does not hold (the task of a run's work, a tool's name).
 export function labelOfItem(type, id, ref = '') {
+  if (type === 'team') return 'Trao đổi chung';
   if (type === 'work') return `bài làm ${ref || id}`;
   if (type === 'tool') return `tool ${ref || id}`;
   if (type === 'ticket') { const t = S.d.state.tickets.find((x) => x.id === id); return `phiếu ${id}${t ? `: ${t.title}` : ''}`; }
