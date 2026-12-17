@@ -317,3 +317,15 @@ test('the Run Insights prompt keeps the team rules, names no task and holds no k
   for (const id of tasks) assert.ok(!PROMPT.includes(id), `the prompt names task ${id}`);
   assert.doesNotMatch(PROMPT, /AIza|sk-[A-Za-z0-9]{8}|ya29\.|ghp_|github_pat_/, 'no key-shaped text');
 });
+
+// A member's own pack (tools/add_member_pack.py of the project): "by" only for a member of the team, a name and a
+// description kept as text and capped; the team's packs carry none. The page lists them apart from the team's pack.
+test('member packs: who, name and description pass through distIndex; the page lists them apart', async () => {
+  const row = (extra) => ({ id: 'harness-demo__20261216-2244__abcd1234', made: '2026-12-16 22:44', sha256: 'f'.repeat(64), parts: [], ...extra });
+  const d = distIndex({ harness: [row({}), row({ id: 'harness-hoc__20261216-2244__abcd1234', by: 'hoc', label: 'bản thử', note: 'x'.repeat(5000) }), row({ id: 'harness-ai__x__1', by: 'someone' })] });
+  assert.deepEqual(d.harness.map((r) => [r.by, r.label]), [['', ''], ['hoc', 'bản thử'], ['', '']]);
+  assert.equal(d.harness[1].note.length, 4000);
+  const js = await readFile(join(ROOT, 'public', 'harness.js'), 'utf8');
+  assert.match(js, /harness: dAll\.harness\.filter\(\(x\) => !x\.by\)/, 'the team pack is the newest row without "by"');
+  assert.match(js, /Harness của thành viên/);
+});

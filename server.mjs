@@ -1270,7 +1270,8 @@ export async function handle(req, res) {
         // The harness packs with the knowledge version each one carries (newest first), and what the team's API runs
         // have cost so far. Both are extras: a pack index or a metrics file caught half-written must not stop the page.
         const packs = await BE.dist().catch(() => null);
-        const builds = (packs?.harness || []).map(({ id, made, commit, knowledge_version, knowledge_pulled }) => ({ id, made, commit, knowledge_version, knowledge_pulled }));
+        // The team's packs only: a member's own pack (a row with "by") is not a version of the team's harness.
+        const builds = (packs?.harness || []).filter((x) => !x.by).map(({ id, made, commit, knowledge_version, knowledge_pulled }) => ({ id, made, commit, knowledge_version, knowledge_pulled }));
         // The tasks that have a work to read on the web. A run that scored zero or died is left out of the pack, so a
         // task can have a measured run and still nothing to review (public/progress.js, state "nowork").
         const workTasks = [...new Set((packs?.works || []).filter((w) => isHermesHarness(w.harness)).map((w) => w.task))];

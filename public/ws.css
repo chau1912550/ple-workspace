@@ -1259,6 +1259,9 @@ th[aria-sort="ascending"] .tm-sort, th[aria-sort="descending"] .tm-sort { color:
 /* ---------- "Harness của cả đội có giống nhau không" (harnesscheck.js, on #/harness · Tải harness) ---------- */
 .hc { display: grid; gap: var(--s2); }
 .hc.card { padding-block: var(--s3); }
+.hz-note { margin: 0; white-space: pre-line; overflow-wrap: anywhere; font-size: 14px; line-height: 1.55; }
+.hz-member h3 { margin: 0; font-size: 18px; }
+.hz-label { font-weight: 600; }
 .hc-label { margin: 0; font-weight: 750; font-size: 15px; overflow-wrap: anywhere; }
 .hc-about { display: grid; gap: 6px; }
 .hc-note { margin: 0; white-space: pre-line; overflow-wrap: anywhere; font-size: 14px; line-height: 1.55; }

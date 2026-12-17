@@ -10,7 +10,7 @@
 //   shows: inside a task dossier (#/bai/<task>?tab=bai-lam, dossier.js) and in a dialog (a run's page).
 // Source: GET /api/dist (read-only project data, made by tools/pack_for_team.py of the hackathon project). Never grader
 // output. Every text goes through h`` (escaped); the final message goes through md(), which escapes too.
-import { S, $, h, raw, api, toast, render, openDialog, copy, who, when, ago, scoreHtml, md, actions, changes, DISC, OWNER_OF,
+import { S, $, h, raw, api, toast, render, openDialog, copy, who, when, ago, scoreHtml, md, actions, changes, DISC, OWNER_OF, PEOPLE,
   taskOf, commentsOf, commentsHtml, sendComment, insertMention, pullCmd } from './core.js';
 import { newTicketDialog } from './runs.js';
 import { harnessCheckSection } from './harnesscheck.js';
@@ -50,7 +50,8 @@ export const workOfLog = (r) => packs()?.works.find((w) => w.task === r.task && 
 export function harnessFacts() {
   const d = packs();
   if (!d) return [];
-  return [[d.harness.length ? when(d.harness[0].made).slice(0, 5) : '—', 'bản harness mới nhất', '#/harness']];
+  const team = d.harness.find((x) => !x.by);
+  return [[team ? when(team.made).slice(0, 5) : '—', 'bản harness mới nhất', '#/harness']];
 }
 
 export function viewHarness(query) {
@@ -60,7 +61,7 @@ export function viewHarness(query) {
   const tab = q.get('tab') === 'run-insights' ? 'run-insights' : 'tai';
   packState();
   const d = packs();
-  const latest = d?.harness[0];
+  const latest = d?.harness.find((x) => !x.by);
   const lead = {
     tai: 'Harness Hermes đội đang dùng, đóng gói từ máy Châu. Tải về, kiểm offline miễn phí, rồi chạy bài trên máy của bạn.',
     'run-insights': 'Web phân tích lượt chạy của đội. Chạy trên máy của bạn, đọc lượt bạn đã chạy.',
@@ -91,7 +92,25 @@ function knowledgeHtml(v) {
   return h`<div class="hz-kn stack"><p><b>Web đã xuất bản kiến thức v${pub}</b>, ${kv ? `gói này mới mang v${kv}` : 'gói này chưa mang bản nào'}: bài học và note vừa duyệt chưa vào harness thật.</p>
     <p class="small">Châu chạy trên máy chạy bài: <span class="mono">${pullCmd()}</span>, kiểm xong thì <span class="mono">python tools/pack_for_team.py</span> rồi đồng bộ lên web.</p></div>`;
 }
-function tabDownload(d) {
+// A member's own harness (a pack row with "by", tools/add_member_pack.py of the project): its name, what it holds and how
+// it differs, written out, then the parts and the download. Plain text, escaped by h``; line breaks kept by CSS.
+function memberPack(o) {
+  const name = PEOPLE[o.by]?.name || o.by;
+  return h`<section class="card stack hz-member" aria-labelledby="hzm-${o.id}">
+    <div class="row" style="justify-content:space-between;gap:12px"><h3 id="hzm-${o.id}">Harness của ${name}${o.label ? h` · <span class="hz-label">${o.label}</span>` : ''}</h3>
+      <span class="chip">Đóng gói ${when(o.made)}${o.commit ? ` · commit ${o.commit}` : ''}</span></div>
+    <p class="small muted">${size(o.bytes)} nén · ${size(o.raw_bytes)} sau khi giải nén · ${o.files ?? '—'} tệp</p>
+    ${o.note ? h`<p class="hz-note">${o.note}</p>` : ''}
+    ${o.parts.length ? h`<div style="overflow-x:auto"><table class="tbl"><tr><th>Trong gói</th><th class="num">Số tệp</th><th>Để làm gì</th></tr>
+      ${o.parts.map((p) => h`<tr><td class="mono">${p.name}/</td><td class="num">${p.files ?? '—'}</td><td>${p.what}</td></tr>`)}</table></div>` : ''}
+    <div class="row"><a class="btn" href="/api/dist/harness/${o.id}" download>Tải gói của ${name} (.zip)</a>
+      <span class="small muted hz-sha">SHA-256 <span class="mono">${o.sha256.slice(0, 16)}…</span> <button class="quiet-act" data-act="hz-copy" data-text="${o.sha256}">Chép mã đầy đủ</button></span></div>
+  </section>`;
+}
+function tabDownload(dAll) {
+  // The team's pack is the newest row without "by"; members' packs are listed on their own, under it.
+  const d = { ...dAll, harness: dAll.harness.filter((x) => !x.by) };
+  const members = dAll.harness.filter((x) => x.by);
   const v = d.harness[0];
   if (!v) {
     return h`<div class="empty stack"><p><b>Chưa có gói harness trên web.</b></p>
@@ -111,6 +130,7 @@ function tabDownload(d) {
       <div class="row"><button class="btn" data-act="hz-howto">Đọc hướng dẫn trong gói</button>
         <span class="small muted hz-sha">SHA-256 <span class="mono">${v.sha256.slice(0, 16)}…</span> <button class="quiet-act" data-act="hz-copy" data-text="${v.sha256}">Chép mã đầy đủ</button></span></div>
     </section>
+    ${members.length ? h`<h2 class="sec-h">Harness của thành viên · ${members.length}</h2>${members.map(memberPack)}` : ''}
     ${harnessCheckSection()}
     <h2 class="sec-h">Dùng thế nào</h2>
     <ol class="kit-steps">
@@ -174,7 +194,7 @@ actions['ri-copy'] = () => copy(RUN_INSIGHTS_PROMPT);
 actions['hz-reload'] = () => { DI = null; render(); };
 actions['hz-copy'] = (t) => copy(t.dataset.text || '', 'Đã chép.');
 actions['hz-howto'] = () => {
-  const v = packs()?.harness[0]; if (!v) return;
+  const v = packs()?.harness.find((x) => !x.by); if (!v) return;
   openDialog('DOC-TRUOC.md', h`<div class="doc">${raw(md(v.howto || 'Gói này không kèm hướng dẫn.'))}</div>`, h`<a class="btn primary" href="/api/dist/harness/${v.id}" download>Tải gói harness (.zip)</a>`);
 };
 
