@@ -1902,3 +1902,10 @@ như dòng bàn giao trên.
   mảnh), trích từ mã bằng `tools/i18n-extract.mjs` (3.893 chữ), 6 agent phụ dịch, `tools/i18n-merge.mjs` ghép và kiểm `{n}`.
   Đo trong trình duyệt, 11 trang chính: 99% đoạn chữ sang tiếng Anh (26/2.691 còn lại, phần lớn ghi chú do thành viên viết);
   đổi về VI đúng; khổ 375 không tràn; console 0 lỗi. Test 162/162; leak-scan sạch. Trang Run Insights theo nút chung (bỏ nút riêng).
+- 2026-12-18 12:19 · Châu: "mới update hermes mới lên mà chỗ này không làm mới". [VĐ] Gốc: 12:10 Châu thả zip v2 vào thẻ Châu (mục so harness), còn
+  "Bản mới nhất" đọc gói từ máy, mà `pack_for_team.py`/`publish_harness.py` vẫn đóng `hermes-harness/` (v1, đã cất sáng nay).
+  [KQ] Sửa: (1) web: bản Châu thả vào thẻ của mình mà mới hơn gói chính thì thành "Bản mới nhất" (`newerUpload`, `/api/dist` có
+  `upload`, tải bằng `GET /api/harness-zip?member=`), trang đọc lại danh sách ngay khi nhận zip; (2) hackathon: `pack_for_team.py`
+  `HARNESS = "hermes-harness-v2"`, `publish_harness.py` theo đó; `put-harness.mjs --keep-about` không đè tên, mô tả Châu ghi.
+  Chạy thật: main = `hermes-harness-doi-ple__20261218-1218__4217c93b` (v2, đổi 10:32 -06:00); thẻ Châu 167 tệp, mã 14c41297…, giữ
+  tên Châu ghi. Test 163/163, leak-scan sạch, đã push.
