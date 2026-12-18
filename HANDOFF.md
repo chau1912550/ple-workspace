@@ -1917,3 +1917,8 @@ như dòng bàn giao trên.
   thay zip Châu thả vào thẻ Châu lúc 12:10. Đã gỡ gói đó (index + zip, sync-vercel bỏ 1 tệp), đưa thẻ Châu về đúng zip
   `hermes-harness-v2__20261218-1201__7e0402d4.zip` (mã 5fd1f154…, 168 tệp, giờ 18:10:16Z, giữ tên và ghi chú). Bài học: không chạy
   lệnh đăng lên web thật để thử; thử trên bản ở máy.
+- 2026-12-18 12:35 · Châu: "làm 1 bảng ở readme cho team biết chỗ file folder bỏ ở đâu và bỏ như nào lên, như là zip hay gì". [KQ] `README.md` thêm mục
+  "Để tệp ở đâu, đưa lên thế nào": hai chỗ nhận tệp (GitHub tệp để nguyên; web một .zip ≤ 3 MB), bảng 11 dòng (thư mục `harness/<tên>/…`,
+  `tool|prompt|skill/` chung, `result/<tên>/`, 5 ô thả zip trên web), cách đưa lên GitHub, cách tự nén (`python -m zipfile -c`; đã thử: zip qua
+  `readHarnessZip`, đường dẫn `/`, bỏ thư mục bọc), "Không bao giờ đưa lên". Câu cũ "bản mẫu chạy ở máy, chưa đưa lên mạng" thay bằng link web.
+  leak-scan sạch.
