@@ -40,6 +40,8 @@ function load() {
   api('/api/dist').then((d) => { DI = { data: d, key }; }, (e) => { DI = DI.data ? { data: DI.data, key } : { error: e.message, key }; }).then(() => { if (packPage()) render(); });
 }
 export const packs = () => DI?.data || null;
+// A harness Châu just dropped on his card may be the newest one now: read the list again (harnesscheck.js sends this).
+window.addEventListener('ple:harness-uploaded', () => { DI = null; if (packPage()) render(); });
 // For a page that needs the index: starts loading it when needed. { data } once there, { loading } or { error } before.
 export function packState() {
   if (!DI || (!DI.busy && DI.key !== newestPack())) load();
@@ -52,8 +54,8 @@ export const workOfLog = (r) => packs()?.works.find((w) => w.task === r.task && 
 export function harnessFacts() {
   const d = packs();
   if (!d) return [];
-  const team = mainPack(d);
-  return [[team ? when(team.made).slice(0, 5) : '—', 'bản harness mới nhất', '#/harness']];
+  const team = mainPack(d); const up = newerUpload(d);
+  return [[up ? when(up.at).slice(0, 5) : team ? when(team.changed || team.made).slice(0, 5) : '—', 'bản harness mới nhất', '#/harness']];
 }
 
 export function viewHarness(query) {
@@ -65,11 +67,13 @@ export function viewHarness(query) {
   const d = packs();
   const latest = mainPack(d);
   const lead = {
-    tai: 'Harness Hermes đội đang dùng, đóng gói từ máy Châu. Tải về, kiểm offline miễn phí, rồi chạy bài trên máy của bạn.',
+    tai: 'Harness Hermes đội đang dùng: bản mới nhất Châu đưa lên. Tải về, kiểm offline miễn phí, rồi chạy bài trên máy của bạn.',
     'run-insights': riLang() === 'en' ? "The team's run-analysis web. It runs on your machine and reads the runs you made." : 'Web phân tích lượt chạy của đội. Chạy trên máy của bạn, đọc lượt bạn đã chạy.',
   }[tab];
   // One primary button: the download on the first sub-page; on Run Insights, "Chép prompt" inside the page.
-  const main = tab === 'tai' && latest ? h`<a class="btn primary" href="/api/dist/harness/${latest.id}" download>Tải gói harness (.zip)</a>` : '';
+  const up = d ? newerUpload(d) : null;
+  const main = tab !== 'tai' ? '' : up ? h`<a class="btn primary" href="/api/harness-zip?member=chau" download>Tải bản harness mới nhất (.zip)</a>`
+    : latest ? h`<a class="btn primary" href="/api/dist/harness/${latest.id}" download>Tải gói harness (.zip)</a>` : '';
   // Run Insights is fixed text: it does not wait for the pack index.
   const body = tab === 'run-insights' ? tabRunInsights() : !DI || DI.loading ? h`<p class="empty" role="status">Đang tải danh sách gói…</p>`
     : DI.error ? h`<div class="empty stack"><p>Không tải được danh sách gói: ${DI.error}</p><div><button class="btn" data-act="hz-reload">Tải lại</button></div></div>`
@@ -116,8 +120,29 @@ export function mainPack(d) {
   return d?.harness.find((x) => x.id === d.main && isCandidate(x)) || d?.harness.find((x) => !x.by) || null;
 }
 const SOURCE = { 'may-chau': 'máy Châu', bundle: 'repo hermes-bundle' };
+// The harness Châu dropped on his own card (server: /api/dist "upload"), when it is newer than the main pack: then it is
+// "Bản mới nhất", and the main pack goes to the earlier versions.
+const stamp = (x) => Date.parse(String(x || '').replace(' ', 'T')) || 0;
+export function newerUpload(d) {
+  const u = d?.upload; const m = mainPack(d);
+  return u && u.at && (!m || stamp(u.at) > stamp(m.changed || m.made)) ? u : null;
+}
+function uploadCard(u) {
+  return h`<section class="card stack">
+    <div class="row" style="justify-content:space-between;gap:12px"><h2>Bản mới nhất · <span class="hz-label">Châu tải lên web</span></h2><span class="chip">Tải lên ${when(u.at)}</span></div>
+    <p class="mono hz-id">${u.name}</p>
+    ${u.label ? h`<p><b>${u.label}</b></p>` : ''}
+    <p class="small muted">Tự cập nhật: harness Châu thả vào thẻ của mình ở mục so harness, hay gói mới nhất từ máy Châu hoặc repo hermes-bundle, bên nào mới hơn thì thành bản mới nhất.</p>
+    ${u.note ? h`<p class="hz-note">${u.note}</p>` : ''}
+    <p class="small muted">${size(u.bytes)} · ${u.files} tệp${u.root ? h` · thư mục gốc <span class="mono">${u.root}/</span>` : ''}</p>
+    <div class="row"><a class="btn" href="/api/harness-zip?member=chau" download>Tải bản này (.zip)</a>
+      <span class="small muted hz-sha">Mã harness <span class="mono">${u.overall.slice(0, 16)}…</span></span></div>
+  </section>`;
+}
 function tabDownload(dAll) {
-  // "Bản mới nhất" is the main pack; the other candidates are the earlier ones; members' own packs are listed apart.
+  // "Bản mới nhất" is the main pack (or Châu's newer upload, newerUpload); the other candidates are the earlier ones;
+  // members' own packs are listed apart.
+  const up = newerUpload(dAll);
   const v = mainPack(dAll);
   const d = { ...dAll, harness: v ? [v, ...dAll.harness.filter((x) => isCandidate(x) && x !== v)] : [] };
   const members = dAll.harness.filter((x) => !isCandidate(x));
@@ -129,10 +154,11 @@ function tabDownload(dAll) {
   }
   const step = (n, title, text) => h`<li class="kit-step"><span class="kit-no">${n}</span><div class="stack" style="gap:6px"><h3>${title}</h3>${text ? h`<p class="small muted">${text}</p>` : ''}</div></li>`;
   return h`<div class="hz">
+    ${up ? uploadCard(up) : ''}
     <section class="card stack">
-      <div class="row" style="justify-content:space-between;gap:12px"><h2>Bản mới nhất${v.source ? h` · <span class="hz-label">${SOURCE[v.source]}</span>` : ''}</h2><span class="chip">${v.changed ? `Đổi lúc ${when(v.changed)}` : `Đóng gói ${when(v.made)}`}${v.commit ? ` · commit ${v.commit}` : ''}</span></div>
+      <div class="row" style="justify-content:space-between;gap:12px"><h2>${up ? 'Gói đóng gần nhất' : 'Bản mới nhất'}${v.source ? h` · <span class="hz-label">${SOURCE[v.source]}</span>` : ''}</h2><span class="chip">${v.changed ? `Đổi lúc ${when(v.changed)}` : `Đóng gói ${when(v.made)}`}${v.commit ? ` · commit ${v.commit}` : ''}</span></div>
       <p class="mono hz-id">${v.id}.zip</p>
-      <p class="small muted">Tự cập nhật: bên nào thay đổi sau cùng, repo hermes-bundle hay harness trên máy Châu, thì gói của bên đó thành bản mới nhất; thẻ Châu ở mục so harness đổi theo.</p>
+      ${up ? '' : h`<p class="small muted">Tự cập nhật: harness Châu thả vào thẻ của mình ở mục so harness, hay gói mới nhất từ máy Châu hoặc repo hermes-bundle, bên nào mới hơn thì thành bản mới nhất.</p>`}
       ${v.note ? h`<p class="hz-note">${v.note}</p>` : ''}
       <p class="small muted">${size(v.bytes)} nén · ${size(v.raw_bytes)} sau khi giải nén · ${v.files ?? '—'} tệp</p>
       ${knowledgeHtml(v)}

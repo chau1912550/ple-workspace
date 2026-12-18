@@ -1205,7 +1205,24 @@ export async function handle(req, res) {
       // What the hackathon project packed for the team (Harness & Tool page): harness versions, tool groups, the work
       // of each run. Read-only project data; shape and limits are set in lib/backend.mjs (distIndex).
       // Works of Hermes runs only, like /api/state (isHermesHarness).
-      if (path === '/api/dist') { const d = await BE.dist(); return send(res, 200, { ...d, works: (d.works || []).filter((w) => isHermesHarness(w.harness)) }); }
+      // upload: the harness Châu last dropped on his own card (POST /api/harness-zip). The page shows it as "Bản mới nhất"
+      // when it is newer than the main pack, so a harness Châu updates from the web is the newest one at once.
+      if (path === '/api/dist') {
+        const d = await BE.dist();
+        const r = await BE.getFile(hcMeta('chau')).then((b) => (b ? JSON.parse(b.toString('utf8')) : null)).catch(() => null);
+        const upload = r ? { at: r.at || '', by: r.by || '', name: r.name || '', bytes: r.bytes || 0, files: r.files_count || 0, overall: r.overall || '',
+          label: r.label || '', note: r.note || '', root: r.root || '' } : null;
+        return send(res, 200, { ...d, works: (d.works || []).filter((w) => isHermesHarness(w.harness)), upload });
+      }
+      // The harness zip a member sent (cleaned: kept files only), as a download: ?member=<id>.
+      if (path === '/api/harness-zip') {
+        const u = url.searchParams.get('member') || '';
+        if (!USERS.includes(u)) return send(res, 400, { error: 'Không có thành viên này' });
+        const zip = await BE.getFile(hcZip(u));
+        if (!zip) return send(res, 404, { error: `${NAME[u]} chưa gửi harness` });
+        const meta = await BE.getFile(hcMeta(u)).then((b) => (b ? JSON.parse(b.toString('utf8')) : {})).catch(() => ({}));
+        return sendDownload(res, zip, String(meta.name || `harness-${u}.zip`).replace(/[^\w.-]/g, '_'), 'application/zip');
+      }
       const dz = path.match(/^\/api\/dist\/(harness|tools|works)\/([\w.-]{3,120})$/);
       if (dz) {
         const row = (await BE.dist())[dz[1]].find((r) => r.id === dz[2]);

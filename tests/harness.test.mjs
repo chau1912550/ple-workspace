@@ -365,3 +365,20 @@ test('member packs: who, name and description pass through distIndex; the page l
   assert.equal(distIndex({ main: '../x' }).main, null, 'a bad id is no main');
   assert.match(js, /Harness của thành viên/);
 });
+
+// A harness Châu drops on his own card is the newest one when it is newer than the main pack (Châu, 2026-12-18: "mới update
+// hermes mới lên mà chỗ này không làm mới").
+test('Châu\'s upload newer than the main pack becomes "Bản mới nhất"', async () => {
+  const js = await readFile(join(ROOT, 'public', 'harness.js'), 'utf8');
+  const stamp = (x) => Date.parse(String(x || '').replace(' ', 'T')) || 0;
+  const body = js.match(/export function newerUpload\(d\) \{([\s\S]*?)\n\}/)[1];
+  const mainPack = (d) => d.harness[0] || null;
+  const newerUpload = new Function('mainPack', 'stamp', `return (d) => {${body}}`)(mainPack, stamp);
+  const pack = { id: 'p', changed: '2026-12-16T21:19:19-07:00', made: '2026-12-16 22:59' };
+  assert.equal(newerUpload({ harness: [pack], upload: { at: '2026-12-18T18:10:16.937Z' } })?.at, '2026-12-18T18:10:16.937Z');
+  assert.equal(newerUpload({ harness: [pack], upload: { at: '2026-12-16T00:00:00Z' } }), null, 'an older upload stays on the card only');
+  assert.equal(newerUpload({ harness: [pack], upload: null }), null);
+  assert.match(js, /href="\/api\/harness-zip\?member=chau" download/);
+  const server = await readFile(join(ROOT, 'server.mjs'), 'utf8');
+  assert.match(server, /if \(path === '\/api\/harness-zip'\) \{\n\s+const u = url\.searchParams\.get\('member'\)/, 'GET /api/harness-zip sends a member\'s stored zip');
+});
