@@ -1910,3 +1910,10 @@ như dòng bàn giao trên.
   Chạy thật: main = `hermes-harness-doi-ple__20261218-1218__4217c93b` (v2, đổi 10:32 -06:00); thẻ Châu 167 tệp, mã 14c41297…, giữ
   tên Châu ghi. Test 163/163, leak-scan sạch, đã push.
 - 2026-12-18 12:21 · Châu: đánh số các gói harness, mới nhất là 1, có hiệu ứng. Thẻ gói có số lớn (1 nền màu nhấn), nhãn "Mới nhất" với chấm xanh nhấp nháy (tắt khi giảm chuyển động), "… trước", thẻ nhấc nhẹ khi rê chuột; bảng Các bản trước có cột Thứ, xếp mới trước. Test 163/163, đã push.
+- 2026-12-18 12:26 · Châu: "mọi người tải bản của mọi người lên chung, sao để mình tôi". [KQ] Trang Tải harness: `/api/dist` trả `uploads` (bản mỗi
+  người thả vào thẻ của mình); `versionFeed` xếp chung bản tải lên và gói theo lúc lên web, số 1 = mới nhất của cả đội, nút trên cùng
+  tải số 1. Commit đã push.
+- [VĐ] Châu hỏi gói `…20261218-1218__4217c93b` ở đâu ra: do Claude tạo khi chạy thử `publish_harness.py` lúc 12:18; lần chạy đó còn
+  thay zip Châu thả vào thẻ Châu lúc 12:10. Đã gỡ gói đó (index + zip, sync-vercel bỏ 1 tệp), đưa thẻ Châu về đúng zip
+  `hermes-harness-v2__20261218-1201__7e0402d4.zip` (mã 5fd1f154…, 168 tệp, giờ 18:10:16Z, giữ tên và ghi chú). Bài học: không chạy
+  lệnh đăng lên web thật để thử; thử trên bản ở máy.
