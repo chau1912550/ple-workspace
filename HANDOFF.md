@@ -1922,3 +1922,5 @@ như dòng bàn giao trên.
   `tool|prompt|skill/` chung, `result/<tên>/`, 5 ô thả zip trên web), cách đưa lên GitHub, cách tự nén (`python -m zipfile -c`; đã thử: zip qua
   `readHarnessZip`, đường dẫn `/`, bỏ thư mục bọc), "Không bao giờ đưa lên". Câu cũ "bản mẫu chạy ở máy, chưa đưa lên mạng" thay bằng link web.
   leak-scan sạch.
+  Đính chính 2026-12-18 12:36: bảng một khối 4 cột bị cắt ngang trên GitHub (rộng 641 px trong khung 568 px), nên tách thành hai bảng 3 cột: "1. GitHub: tệp
+  để nguyên" (6 dòng) và "2. Web: một .zip, tối đa 3 MB" (5 dòng). Đo lại trên github.com sau khi push `299c36b`: cả hai bảng rộng bằng khung.
