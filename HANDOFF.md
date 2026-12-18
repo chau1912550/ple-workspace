@@ -1909,3 +1909,4 @@ như dòng bàn giao trên.
   `HARNESS = "hermes-harness-v2"`, `publish_harness.py` theo đó; `put-harness.mjs --keep-about` không đè tên, mô tả Châu ghi.
   Chạy thật: main = `hermes-harness-doi-ple__20261218-1218__4217c93b` (v2, đổi 10:32 -06:00); thẻ Châu 167 tệp, mã 14c41297…, giữ
   tên Châu ghi. Test 163/163, leak-scan sạch, đã push.
+- 2026-12-18 12:21 · Châu: đánh số các gói harness, mới nhất là 1, có hiệu ứng. Thẻ gói có số lớn (1 nền màu nhấn), nhãn "Mới nhất" với chấm xanh nhấp nháy (tắt khi giảm chuyển động), "… trước", thẻ nhấc nhẹ khi rê chuột; bảng Các bản trước có cột Thứ, xếp mới trước. Test 163/163, đã push.
