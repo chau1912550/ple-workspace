@@ -10,27 +10,35 @@ Web của đội: https://ple-workspace.vercel.app (đăng nhập bằng tài kh
 
 > **Kho GitHub này công khai: ai cũng đọc được.** Đọc mục "Không bao giờ đưa lên" ở cuối phần này trước khi tải gì lên.
 
-Có hai chỗ nhận tệp:
-- **GitHub (kho này):** đưa **tệp để nguyên, không nén**. Web so từng tệp giữa các thành viên, nên giữ đúng tên tệp và thư
-  mục con như trong harness của bạn.
-- **Web của đội:** nhận **một tệp `.zip`, tối đa 3 MB**. Ô nào cũng có nút **Chép prompt**: dán cho AI agent trên máy bạn
-  (Claude Code, Antigravity…) để nó đóng gói đúng dạng ô đó cần.
+Có hai chỗ nhận tệp. `<tên>` là thư mục của bạn: `chau`, `phuong`, `hoc`, `tuan` hoặc `hung`.
 
-`<tên>` là thư mục của bạn: `chau`, `phuong`, `hoc`, `tuan` hoặc `hung`.
+### 1. GitHub (kho này): tệp để nguyên, không nén
 
-| Bạn có gì | Để ở đâu | Dạng | Lưu ý |
-|---|---|---|---|
-| Tool, plugin, toolkit bạn viết | GitHub · `harness/<tên>/tool/` | tệp để nguyên | giữ thư mục con như trong `plugins/`, `toolkit/` của harness |
-| Prompt của agent | GitHub · `harness/<tên>/prompt/` | tệp để nguyên | |
-| Skill (note kiến thức) | GitHub · `harness/<tên>/skill/` | tệp `.md` để nguyên | chỉ công thức, hằng số chuẩn, cách làm chung |
-| Phần còn lại của harness (`serve.py`, `submission.yaml`…) | GitHub · `harness/<tên>/` | tệp để nguyên | không bắt buộc |
-| Bản cả đội đã chốt | GitHub · `tool/`, `prompt/`, `skill/` ở gốc kho | tệp để nguyên | Châu chép vào khi đội chốt; đừng tự đẩy vào đây |
-| Tóm tắt lượt chạy (điểm, tiền, thời gian, cấu hình) | GitHub · `result/<tên>/<bài>/<lượt>/` | `summary.md`, `.csv` | tệp trên 50 MB thì nén; GitHub chặn tệp trên 100 MB |
-| Cả thư mục harness, để so với bản của Châu | Web · Harness › Tải harness › thẻ của bạn | `harness-<tên>.zip` | tối đa 2.000 tệp; web tự bỏ `.git/`, `runs/`, `artifacts/`, `__pycache__/` |
-| Một lượt Hermes đã chạy xong (điểm và log) | Web · Bảng điểm & So sánh › ô thả | `.zip` do nút Chép prompt tạo | chỉ nhận lượt chạy bằng Hermes |
-| Log một lượt, để Châu đọc từng bước | Web · 29 bài dev › mở bài › tab Đề & Chạy bài › bước 4 | `.zip` do nút Chép prompt tạo | |
-| Cả dự án riêng của bạn | Web · Bàn của tôi › Gửi dự án của bạn cho đội | `ple-pack-<tên>-<ngày>.zip` | |
-| Tài liệu tham khảo (PDF, bảng tra, script mẫu) | Web · Tài liệu | tệp lẻ hoặc `.zip` | mỗi tệp tối đa 3 MB; lớn hơn thì dán link |
+Web so từng tệp giữa các thành viên, nên giữ đúng tên tệp và thư mục con như trong harness của bạn.
+
+| Bạn có gì | Để vào thư mục | Lưu ý |
+|---|---|---|
+| Tool, plugin, toolkit | `harness/<tên>/tool/` | giữ thư mục con như trong harness |
+| Prompt của agent | `harness/<tên>/prompt/` | |
+| Skill (note `.md`) | `harness/<tên>/skill/` | chỉ công thức, hằng số chuẩn, cách làm chung |
+| Phần còn lại của harness | `harness/<tên>/` | `serve.py`, `submission.yaml`…; không bắt buộc |
+| Bản cả đội đã chốt | `tool/`, `prompt/`, `skill/` | Châu chép vào; đừng tự đẩy |
+| Tóm tắt lượt chạy | `result/<tên>/<bài>/<lượt>/` | `summary.md`, `.csv`; tệp trên 50 MB thì nén |
+
+### 2. Web của đội: một tệp `.zip`, tối đa 3 MB
+
+Ô nào cũng có nút **Chép prompt**: dán cho AI agent trên máy bạn (Claude Code, Antigravity…) để nó đóng gói đúng dạng.
+
+| Bạn có gì | Thả vào ô | Tên tệp |
+|---|---|---|
+| Cả thư mục harness, để so với bản của Châu | Harness › Tải harness › thẻ của bạn | `harness-<tên>.zip` |
+| Một lượt Hermes đã chạy xong (điểm, log) | Bảng điểm & So sánh | `.zip` do prompt tạo |
+| Log một lượt, để Châu đọc từng bước | 29 bài dev › mở bài › Đề & Chạy bài › bước 4 | `.zip` do prompt tạo |
+| Cả dự án riêng của bạn | Bàn của tôi › Gửi dự án của bạn cho đội | `ple-pack-<tên>-<ngày>.zip` |
+| Tài liệu (PDF, bảng tra, script mẫu) | Tài liệu | tệp lẻ hoặc `.zip`, mỗi tệp ≤ 3 MB |
+
+Zip harness tối đa 2.000 tệp; web tự bỏ `.git/`, `runs/`, `artifacts/`, `__pycache__/`. Ô Bảng điểm chỉ nhận lượt chạy bằng
+Hermes. Tài liệu lớn hơn 3 MB thì dán link thay vì tải tệp.
 
 **Đưa tệp lên GitHub**
 1. Trên GitHub mở đúng thư mục, bấm **Add file → Upload files**, kéo tệp hoặc cả thư mục vào, rồi bấm **Commit changes**.
