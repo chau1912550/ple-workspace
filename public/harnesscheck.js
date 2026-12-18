@@ -194,8 +194,8 @@ async function send(u, file) {
     const r = await api('/api/harness-zip', { name: file.name, data: toB64(buf), ...(u !== me() ? { for: u } : {}) });
     MSG[u] = { ok: `${r.files_count} tệp${r.skipped ? `, bỏ qua ${r.skipped} tệp (.git, cache, tệp ẩn…)` : ''}.` };
     toast(`Đã nhận harness của ${nameOf(HC?.data, u)}`);
-    // Châu's card feeds "Bản mới nhất" on the same page (harness.js, newerUpload): ask it to read the pack list again.
-    if (u === 'chau') window.dispatchEvent(new Event('ple:harness-uploaded'));
+    // Every card feeds the numbered list of versions on the same page (harness.js, versionFeed): read it again.
+    window.dispatchEvent(new Event('ple:harness-uploaded'));
     HC = null; render();
   } catch (e) { fail(e.message); }
 }

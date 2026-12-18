@@ -1205,14 +1205,17 @@ export async function handle(req, res) {
       // What the hackathon project packed for the team (Harness & Tool page): harness versions, tool groups, the work
       // of each run. Read-only project data; shape and limits are set in lib/backend.mjs (distIndex).
       // Works of Hermes runs only, like /api/state (isHermesHarness).
-      // upload: the harness Châu last dropped on his own card (POST /api/harness-zip). The page shows it as "Bản mới nhất"
-      // when it is newer than the main pack, so a harness Châu updates from the web is the newest one at once.
+      // uploads: the harness each member last dropped on their own card (POST /api/harness-zip). The page lists them with
+      // the packs, newest first, so whoever sends a harness from the web has it numbered and downloadable at once.
       if (path === '/api/dist') {
         const d = await BE.dist();
-        const r = await BE.getFile(hcMeta('chau')).then((b) => (b ? JSON.parse(b.toString('utf8')) : null)).catch(() => null);
-        const upload = r ? { at: r.at || '', by: r.by || '', name: r.name || '', bytes: r.bytes || 0, files: r.files_count || 0, overall: r.overall || '',
-          label: r.label || '', note: r.note || '', root: r.root || '' } : null;
-        return send(res, 200, { ...d, works: (d.works || []).filter((w) => isHermesHarness(w.harness)), upload });
+        const recs = await hcRead();
+        const uploads = USERS.filter((u) => recs[u]?.at).map((u) => {
+          const r = recs[u];
+          return { member: u, at: r.at, by: r.by || '', name: r.name || '', bytes: r.bytes || 0, files: r.files_count || 0, overall: r.overall || '',
+            label: r.label || '', note: r.note || '', root: r.root || '' };
+        });
+        return send(res, 200, { ...d, works: (d.works || []).filter((w) => isHermesHarness(w.harness)), uploads });
       }
       // The harness zip a member sent (cleaned: kept files only), as a download: ?member=<id>.
       if (path === '/api/harness-zip') {

@@ -366,19 +366,24 @@ test('member packs: who, name and description pass through distIndex; the page l
   assert.match(js, /Harness của thành viên/);
 });
 
-// A harness Châu drops on his own card is the newest one when it is newer than the main pack (Châu, 2026-12-18: "mới update
-// hermes mới lên mà chỗ này không làm mới").
-test('Châu\'s upload newer than the main pack becomes "Bản mới nhất"', async () => {
+// Every member's harness sent from the web is listed with the packs, newest first, numbered (Châu, 2026-12-18: "mọi người có
+// thể tải các bản của mọi người lên chung"): number 1 is the newest of the whole team, whoever sent it.
+test('one list of versions: every member\'s upload and the packs, newest first', async () => {
   const js = await readFile(join(ROOT, 'public', 'harness.js'), 'utf8');
   const stamp = (x) => Date.parse(String(x || '').replace(' ', 'T')) || 0;
-  const body = js.match(/export function newerUpload\(d\) \{([\s\S]*?)\n\}/)[1];
-  const mainPack = (d) => d.harness[0] || null;
-  const newerUpload = new Function('mainPack', 'stamp', `return (d) => {${body}}`)(mainPack, stamp);
-  const pack = { id: 'p', changed: '2026-12-16T21:19:19-07:00', made: '2026-12-16 22:59' };
-  assert.equal(newerUpload({ harness: [pack], upload: { at: '2026-12-18T18:10:16.937Z' } })?.at, '2026-12-18T18:10:16.937Z');
-  assert.equal(newerUpload({ harness: [pack], upload: { at: '2026-12-16T00:00:00Z' } }), null, 'an older upload stays on the card only');
-  assert.equal(newerUpload({ harness: [pack], upload: null }), null);
-  assert.match(js, /href="\/api\/harness-zip\?member=chau" download/);
+  const body = js.match(/export function versionFeed\(d\) \{([\s\S]*?)\n\}/)[1];
+  const isCandidate = (x) => !x.by || x.source === 'bundle';
+  const mainPack = (d) => d.harness.find((x) => x.id === d.main) || d.harness[0] || null;
+  const feed = new Function('mainPack', 'isCandidate', 'stamp', `return (d) => {${body}}`)(mainPack, isCandidate, stamp);
+  const d = { main: 'b', harness: [{ id: 'a', made: '2026-12-15 09:30' }, { id: 'b', by: 'hoc', source: 'bundle', made: '2026-12-16T22:59:00-06:00', changed: '2026-12-16T21:19:19-07:00' }, { id: 'm', by: 'tuan' }],
+    uploads: [{ member: 'tuan', at: '2026-12-18T19:00:00Z' }, { member: 'chau', at: '2026-12-18T18:10:16.937Z' }] };
+  const f = feed(d);
+  assert.deepEqual(f.map((x) => [x.rank, x.kind === 'up' ? x.u.member : x.p.id]), [[1, 'tuan'], [2, 'chau'], [3, 'b'], [4, 'a']], 'a member\'s own pack (by, no bundle) is not a version');
+  assert.equal(f[0].href, '/api/harness-zip?member=tuan');
+  assert.equal(f[2].main, true);
+  assert.deepEqual(feed({ harness: [], uploads: [] }), []);
+  assert.match(js, /href="\$\{top\.href\}" download>Tải bản harness mới nhất/, 'the top button downloads number 1');
   const server = await readFile(join(ROOT, 'server.mjs'), 'utf8');
   assert.match(server, /if \(path === '\/api\/harness-zip'\) \{\n\s+const u = url\.searchParams\.get\('member'\)/, 'GET /api/harness-zip sends a member\'s stored zip');
+  assert.match(server, /const uploads = USERS\.filter\(\(u\) => recs\[u\]\?\.at\)/, '/api/dist lists every member\'s upload');
 });
