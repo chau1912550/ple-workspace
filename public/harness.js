@@ -127,9 +127,16 @@ export function newerUpload(d) {
   const u = d?.upload; const m = mainPack(d);
   return u && u.at && (!m || stamp(u.at) > stamp(m.changed || m.made)) ? u : null;
 }
+// The rank of a pack on the page, newest first (Châu, 2026-12-18: "đánh số, mới nhất là 1"): a large number beside the title;
+// number 1 also carries a "Mới nhất" tag with a slow pulsing dot (still when the reader asks for less motion).
+function rankHead(n, title, at) {
+  return h`<div class="hz-head"><span class="hz-rank${n === 1 ? ' is-new' : ''}" aria-hidden="true">${n}</span>
+    <div class="hz-head-t"><h2><span class="sr">Thứ ${n}: </span>${title}</h2>
+      <p class="small muted">${n === 1 ? h`<span class="hz-newtag"><span class="hz-pulse" aria-hidden="true"></span>Mới nhất</span> · ` : ''}${at ? ago(at) : ''}</p></div></div>`;
+}
 function uploadCard(u) {
-  return h`<section class="card stack">
-    <div class="row" style="justify-content:space-between;gap:12px"><h2>Bản mới nhất · <span class="hz-label">Châu tải lên web</span></h2><span class="chip">Tải lên ${when(u.at)}</span></div>
+  return h`<section class="card stack hz-pack">
+    <div class="row" style="justify-content:space-between;gap:12px">${rankHead(1, h`Bản mới nhất · <span class="hz-label">Châu tải lên web</span>`, u.at)}<span class="chip">Tải lên ${when(u.at)}</span></div>
     <p class="mono hz-id">${u.name}</p>
     ${u.label ? h`<p><b>${u.label}</b></p>` : ''}
     <p class="small muted">Tự cập nhật: harness Châu thả vào thẻ của mình ở mục so harness, hay gói mới nhất từ máy Châu hoặc repo hermes-bundle, bên nào mới hơn thì thành bản mới nhất.</p>
@@ -152,11 +159,13 @@ function tabDownload(dAll) {
       ${repoSection()}
       ${harnessCheckSection()}`;
   }
+  // The earlier versions, newest first, numbered on from the cards above.
+  const earlier = d.harness.slice(1).sort((a, b) => stamp(b.changed || b.made) - stamp(a.changed || a.made));
   const step = (n, title, text) => h`<li class="kit-step"><span class="kit-no">${n}</span><div class="stack" style="gap:6px"><h3>${title}</h3>${text ? h`<p class="small muted">${text}</p>` : ''}</div></li>`;
   return h`<div class="hz">
     ${up ? uploadCard(up) : ''}
-    <section class="card stack">
-      <div class="row" style="justify-content:space-between;gap:12px"><h2>${up ? 'Gói đóng gần nhất' : 'Bản mới nhất'}${v.source ? h` · <span class="hz-label">${SOURCE[v.source]}</span>` : ''}</h2><span class="chip">${v.changed ? `Đổi lúc ${when(v.changed)}` : `Đóng gói ${when(v.made)}`}${v.commit ? ` · commit ${v.commit}` : ''}</span></div>
+    <section class="card stack hz-pack">
+      <div class="row" style="justify-content:space-between;gap:12px">${rankHead(up ? 2 : 1, h`${up ? 'Gói đóng gần nhất' : 'Bản mới nhất'}${v.source ? h` · <span class="hz-label">${SOURCE[v.source]}</span>` : ''}`, v.changed || v.made)}<span class="chip">${v.changed ? `Đổi lúc ${when(v.changed)}` : `Đóng gói ${when(v.made)}`}${v.commit ? ` · commit ${v.commit}` : ''}</span></div>
       <p class="mono hz-id">${v.id}.zip</p>
       ${up ? '' : h`<p class="small muted">Tự cập nhật: harness Châu thả vào thẻ của mình ở mục so harness, hay gói mới nhất từ máy Châu hoặc repo hermes-bundle, bên nào mới hơn thì thành bản mới nhất.</p>`}
       ${v.note ? h`<p class="hz-note">${v.note}</p>` : ''}
@@ -184,8 +193,8 @@ function tabDownload(dAll) {
         <li>Harness và skill không đọc grader, đáp án hay <span class="mono">artifacts/</span>; không rẽ nhánh theo tên bài.</li>
         <li>Không dán khóa hay token vào chat, vào tệp trong gói hay lên web. Khóa do mỗi người tự nhập trên máy mình.</li></ul></section>
     ${d.harness.length > 1 ? h`<section class="card stack"><h2>Các bản trước · ${d.harness.length - 1}</h2>
-      <div style="overflow-x:auto"><table class="tbl"><tr><th>Bản</th><th>Đóng gói</th><th>Kiến thức từ web</th><th class="num">Dung lượng</th><th></th></tr>
-        ${d.harness.slice(1).map((o) => h`<tr><td class="mono small">${o.id}${o.source ? h`<div class="small muted">${SOURCE[o.source]}</div>` : ''}</td><td>${when(o.changed || o.made)}${o.commit ? ` · ${o.commit}` : ''}</td><td>${knowledgeOf(o) ? `v${knowledgeOf(o)}` : h`<span class="muted">chưa mang</span>`}</td><td class="num">${size(o.bytes)}</td><td><a href="/api/dist/harness/${o.id}" download>Tải về</a></td></tr>`)}</table></div></section>` : ''}
+      <div style="overflow-x:auto"><table class="tbl"><tr><th class="num">Thứ</th><th>Bản</th><th>Đóng gói</th><th>Kiến thức từ web</th><th class="num">Dung lượng</th><th></th></tr>
+        ${earlier.map((o, i) => h`<tr><td class="num"><span class="hz-rank sm">${i + (up ? 3 : 2)}</span></td><td class="mono small">${o.id}${o.source ? h`<div class="small muted">${SOURCE[o.source]}</div>` : ''}</td><td>${when(o.changed || o.made)}${o.commit ? ` · ${o.commit}` : ''}</td><td>${knowledgeOf(o) ? `v${knowledgeOf(o)}` : h`<span class="muted">chưa mang</span>`}</td><td class="num">${size(o.bytes)}</td><td><a href="/api/dist/harness/${o.id}" download>Tải về</a></td></tr>`)}</table></div></section>` : ''}
   </div>`;
 }
 // ---------- Harness trên GitHub: the members' folders of the public repo (lib/harnessrepo.mjs, /api/harness-repo) ----------

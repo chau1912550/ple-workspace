@@ -1291,6 +1291,19 @@ th[aria-sort="ascending"] .tm-sort, th[aria-sort="descending"] .tm-sort { color:
 /* ---------- "Harness của cả đội có giống nhau không" (harnesscheck.js, on #/harness · Tải harness) ---------- */
 .hc { display: grid; gap: var(--s2); }
 .hc.card { padding-block: var(--s3); }
+.hz-head { display: flex; gap: var(--s3); align-items: center; min-width: 0; }
+.hz-head-t { display: grid; gap: 2px; min-width: 0; }
+.hz-head-t h2, .hz-head-t p { margin: 0; }
+.hz-rank { flex: none; display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; font-size: 22px; font-weight: 800;
+  font-variant-numeric: tabular-nums; background: var(--hover); color: var(--text); border: 1px solid var(--edge); }
+.hz-rank.is-new { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
+.hz-rank.sm { width: 28px; height: 28px; border-radius: 8px; font-size: 14px; }
+.hz-newtag { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--ok); }
+.hz-pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); animation: hz-pulse 2s ease-in-out infinite; }
+@keyframes hz-pulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--ok) 55%, transparent); } 50% { box-shadow: 0 0 0 6px transparent; } }
+.hz-pack { transition: transform var(--dur-fast, 150ms) var(--ease), box-shadow var(--dur-fast, 150ms) var(--ease); }
+.hz-pack:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
+@media (prefers-reduced-motion: reduce) { .hz-pulse { animation: none; } .hz-pack, .hz-pack:hover { transition: none; transform: none; } }
 .hz-note { margin: 0; white-space: pre-line; overflow-wrap: anywhere; font-size: 14px; line-height: 1.55; }
 .hz-member h3 { margin: 0; font-size: 18px; }
 .hz-label { font-weight: 600; }
