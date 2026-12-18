@@ -57,6 +57,7 @@ export function compareView(t, works, so) {
     <p class="small muted">A: ${ROUTE[A.route] || A.route} · <span class="mono">${A.harness}</span> · ${A.model}. B: ${ROUTE[B.route] || B.route} · <span class="mono">${B.harness}</span> · ${B.model}. A là lượt đem ra so, B là lượt được so; số thay đổi tính từ A sang B.</p>
     <div class="dz-so-cards">${card('Điểm', scoreCard(A, B))}${card('Thời gian · chi phí', costCard(A, B))}
       ${card('Nội dung', h`<p class="small muted" role="status">Đang so hai bài làm…</p>`, 'dz-so-c3')}${card('Bước làm', stepCard(A, B))}</div>
+    <section class="card stack dz-so-sec"><h2>Thay đổi harness giữa 2 lượt (GitHub diff)</h2><div id="dz-so-harness-diff"><p class="muted" role="status">Đang kiểm tra commit harness của hai lượt…</p></div></section>
     <section class="card stack dz-so-sec"><div class="row dz-so-sec-head"><h2>Nội dung bài làm</h2>
         <label class="wv-check"><input type="checkbox" data-so-only ${VIEW.onlyDiff ? h`checked` : ''}> Chỉ hiện chỗ khác</label></div>
       <div class="row dz-so-files" id="dz-so-files" role="group" aria-label="Chọn tệp để so"></div>
@@ -104,6 +105,26 @@ async function mountCompare(A, B) {
   const la = logOfWork(A); const lb = logOfWork(B);
   const [da, db] = await Promise.all([la ? runLog(la.trace).catch(() => null) : null, lb ? runLog(lb.trace).catch(() => null) : null]);
   if (logBox.isConnected) logBox.innerHTML = h`${logHtml(diffRunLogs(da, db), la, lb)}`.s;
+  // GitHub file diff between the two runs' harness commits (kaggle-harness/hermes-bundle).
+  const hdBox = root.querySelector('#dz-so-harness-diff');
+  if (hdBox?.isConnected) {
+    const pickSha = (w, d) => String(w?.harness_commit || w?.commit || d?.harness_commit || d?.harness_version?.commit || '').trim();
+    const shaA = pickSha(A, da); const shaB = pickSha(B, db);
+    if (!shaA || !shaB) {
+      hdBox.innerHTML = h`<p class="small muted">Một hoặc cả hai lượt chưa gắn mã commit harness (<span class="mono">.harness-version.json</span>). Các lượt chạy mới với <span class="mono">sync_hermes.sh</span> sẽ tự động hiện diff tệp ở đây.</p>`.s;
+    } else if (shaA === shaB) {
+      hdBox.innerHTML = h`<p class="small muted">Hai lượt dùng cùng một commit harness: <span class="mono">${shaA.slice(0, 7)}</span>.</p>`.s;
+    } else {
+      try {
+        const cmp = await api(`/api/github-compare?base=${encodeURIComponent(shaA)}&head=${encodeURIComponent(shaB)}`);
+        if (!hdBox.isConnected) return;
+        hdBox.innerHTML = h`<p class="small"><span class="mono">${shaA.slice(0, 7)} → ${shaB.slice(0, 7)}</span> · ${cmp.totalCommits} commit · ${cmp.files.length} tệp thay đổi ${cmp.htmlUrl ? h`· <a href="${cmp.htmlUrl}" target="_blank" rel="noopener noreferrer">Mở trên GitHub</a>` : ''}</p>
+          ${cmp.files.length ? cmp.files.map((f) => h`<details class="hz-diff"><summary><span class="mono">${f.filename}</span> <span class="small muted">(${f.status} · +${f.additions}/-${f.deletions})</span></summary>${f.patch ? h`<pre class="small mono" style="overflow-x:auto;margin:6px 0">${f.patch}</pre>` : h`<p class="small muted">Không có bản diff văn bản.</p>`}</details>`) : h`<p class="small muted">Không có thay đổi tệp nào giữa hai commit này.</p>`}`.s;
+      } catch (e) {
+        if (hdBox.isConnected) hdBox.innerHTML = h`<p class="small muted">Không tải được diff từ GitHub: ${e.message}</p>`.s;
+      }
+    }
+  }
 }
 
 // ---------- the files ----------

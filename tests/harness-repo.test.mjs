@@ -2,7 +2,7 @@
 // member, and the warning for files that should not be in a public repo. A made-up tree; no network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { summarizeTree, PARTS, REPO } from '../lib/harnessrepo.mjs';
+import { summarizeTree, summarizeBranches, summarizeCompare, summarizeRunsTree, PARTS, REPO } from '../lib/harnessrepo.mjs';
 
 const USERS = ['chau', 'phuong', 'hoc', 'tuan', 'hung'];
 const NAMES = { chau: 'Châu', phuong: 'Phương', hoc: 'Học', tuan: 'Tuấn', hung: 'Hưng' };
@@ -76,4 +76,62 @@ test('files that look like keys, grading output or run logs are listed as risky'
 test('a bad or truncated answer does not throw', () => {
   assert.equal(summarizeTree(null, { users: USERS }).members.length, 5);
   assert.equal(summarizeTree({ truncated: true, tree: 'x' }, { users: USERS }).truncated, true);
+});
+
+test('summarizeBranches maps member branches, ahead/behind, files and open PRs', () => {
+  const s = summarizeBranches({
+    repo: 'kaggle-harness/hermes-bundle',
+    branches: [
+      { name: 'main', commit: { sha: '1111111aaaa' } },
+      { name: 'hoc', commit: { sha: '2222222bbbb' } },
+      { name: 'tuan', commit: { sha: '1111111aaaa' } },
+    ],
+    comparisons: {
+      hoc: { ahead_by: 2, behind_by: 0, status: 'ahead', files: [{ filename: 'skills/civil.md', status: 'modified', additions: 10, deletions: 2 }] },
+      tuan: { ahead_by: 0, behind_by: 0, status: 'identical', files: [] },
+    },
+    pulls: [{ number: 7, title: '[hoc] improve civil skill', html_url: 'https://github.com/kaggle-harness/hermes-bundle/pull/7', head: { ref: 'hoc' }, draft: false, updated_at: '2026-12-18T00:00:00Z' }],
+    users: USERS,
+    names: NAMES,
+  });
+  assert.equal(s.main.commit, '1111111');
+  assert.equal(s.openPrs, 1);
+  const hoc = s.members.find((m) => m.id === 'hoc');
+  assert.equal(hoc.ahead, 2);
+  assert.equal(hoc.files.length, 1);
+  assert.equal(hoc.pr.number, 7);
+  const chau = s.members.find((m) => m.id === 'chau');
+  assert.equal(chau.exists, false);
+});
+
+test('summarizeCompare extracts file diffs and commits', () => {
+  const c = summarizeCompare({
+    status: 'ahead',
+    ahead_by: 1,
+    behind_by: 0,
+    total_commits: 1,
+    html_url: 'https://github.com/kaggle-harness/hermes-bundle/compare/aaaaaaa...bbbbbbb',
+    commits: [{ sha: 'bbbbbbb1234', commit: { message: 'fix prompt\n\ndetails', author: { name: 'Hoc', date: '2026-12-18T00:00:00Z' } } }],
+    files: [{ filename: 'prompts/task-agent.md', status: 'modified', additions: 3, deletions: 1, changes: 4, patch: '@@ -1 +1 @@\n-old\n+new' }],
+  }, { base: 'aaaaaaa', head: 'bbbbbbb' });
+  assert.equal(c.totalCommits, 1);
+  assert.equal(c.commits[0].message, 'fix prompt');
+  assert.equal(c.files[0].filename, 'prompts/task-agent.md');
+  assert.match(c.files[0].patch, /\+new/);
+});
+
+test('summarizeRunsTree parses runs/<task>/<trace>-<member>-<sha7> folders', () => {
+  const r = summarizeRunsTree({
+    sha: '9999999xxxx',
+    tree: [
+      blob('README.md'),
+      blob('runs/emergency-spillway-check/20261215-223919-emergency-spillway-check-hoc-d033e29/ple-run.json'),
+      blob('runs/emergency-spillway-check/20261215-223919-emergency-spillway-check-hoc-d033e29/bao-cao-log.md'),
+    ],
+  });
+  assert.equal(r.count, 1);
+  assert.equal(r.runs[0].task, 'emergency-spillway-check');
+  assert.equal(r.runs[0].member, 'hoc');
+  assert.equal(r.runs[0].commit, 'd033e29');
+  assert.equal(r.runs[0].files.length, 2);
 });
