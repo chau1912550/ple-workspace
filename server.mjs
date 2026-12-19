@@ -802,7 +802,11 @@ async function runsNotes(all) {
       limit: d.minutes_limit, rounds: (d.rounds || []).length, pushed: d.notes_pushed || [], opened: openedNotes(d), codes, classes,
       flags: (d.flags || []).map((fl) => ({ key: fl.key, id: fl.id, cls: fl.class, sev: fl.sev, title: fl.title, step: fl.step, round: fl.round,
         excerpt: String(fl.excerpt || '').slice(0, 400), source: fl.source || '' })) };
-    r.tokens = d.usage?.total_tokens ?? null; r.steps = d.tool_calls ?? (d.timeline || []).length;
+    r.tokens = d.usage?.total_tokens ?? null;
+    r.input_tokens = d.usage?.input_tokens ?? null;
+    r.cache_tokens = d.usage?.cache_read_tokens ?? null;
+    r.clean_no_agy = typeof d.api_audit?.clean_no_agy === 'boolean' ? d.api_audit.clean_no_agy : null;
+    r.steps = typeof d.tool_calls === 'number' ? d.tool_calls : (d.timeline || []).length;
     if (d.upload) {
       r.uploaded = { by: d.upload.by, at: d.upload.at, name: d.upload.name, bytes: d.upload.bytes, ...(d.upload.source ? { source: d.upload.source, url: d.upload.url } : {}), ...uploadFacts(d) };
       if (d.harness_commit) r.harness_commit = d.harness_commit;

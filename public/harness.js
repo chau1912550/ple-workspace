@@ -63,7 +63,7 @@ export function viewHarness(query) {
   const tab = q.get('tab') === 'run-insights' ? 'run-insights' : 'github';
   const lead = {
     github: 'Kho nguồn duy nhất trên GitHub (kaggle-harness/hermes-bundle): mỗi người làm việc trên nhánh riêng, AI tự đồng bộ main và mở PR — không cần đóng gói hay tải file .zip thủ công.',
-    'run-insights': riLang() === 'en' ? "The team's run-analysis web. It runs on your machine and reads the runs you made." : 'Web phân tích lượt chạy của đội. Chạy trên máy của bạn, đọc lượt bạn đã chạy.',
+    'run-insights': riLang() === 'en' ? 'Live Run Insights & 2-Run / Code Comparator powered directly by kaggle-harness/ple-runs.' : 'Phân tích lượt chạy trực tiếp từ kaggle-harness/ple-runs, chọn bất kỳ 2 lượt (hoặc nhánh GitHub) để so sánh log & code.',
   }[tab];
   const main = tab === 'github'
     ? h`<a class="btn primary" href="https://github.com/kaggle-harness/hermes-bundle/pulls" target="_blank" rel="noopener noreferrer">Mở Pull Requests trên GitHub</a>`

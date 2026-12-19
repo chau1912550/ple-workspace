@@ -92,35 +92,17 @@ test('the Harness page has two sub-pages, Tải harness and Run Insights; the re
   assert.match(view, /<h1 tabindex="-1">Harness<\/h1>/);
   // The removed sub-pages left no UI behind (the server endpoints stay).
   for (const gone of ['function tabAgent', 'function tabTools', 'function tabMonitor', 'MONITOR_PROMPT', "data-act=\"hz-tool-new\"", 'tabHealth(', "tab === 'suc-khoe'"]) assert.ok(!js.includes(gone), gone);
-  // Run Insights (public/runinsights.js since 2026-12-16): the public repo, what the board shows with pictures of the
-  // sample set, the fast way (prompt for an agent), by hand, what stays on the machine, the two links to the next steps.
+  // Run Insights (public/runinsights.js): live Run Insights + Global 2-Run & Code Comparator merged directly into ple-workspace.
   assert.match(js, /import \{ tabRunInsights(, riLang)? \} from '\.\/runinsights\.js';/);
   assert.ok(!js.includes('function tabRunInsights') && !js.includes('RUN_INSIGHTS_PROMPT'), 'nothing of it left in harness.js');
   const ri = await readFile(join(ROOT, 'public', 'runinsights.js'), 'utf8');
   assert.ok(!ri.includes('raw('), 'every text through h``');
-  assert.match(ri, /RUN_INSIGHTS_REPO = 'https:\/\/github\.com\/chau1912550\/runinsights'/);
-  assert.match(ri, /RUN_INSIGHTS_URL = 'http:\/\/localhost:8795'/);
-  for (const fact of ['chau1912550 / <b>runinsights</b>', 'Mở trên GitHub', 'Bảng cho bạn thấy gì', 'Từng bước của một lượt', 'Điểm mất ở phần chấm nào',
-    'Sự cố máy, tách khỏi lỗi kỹ thuật', 'So các lượt của cùng một bài', 'Cách nhanh: agent cài và lắp lượt của bạn', 'PROMPT-AGENT.md',
-    'Tự làm, không qua agent', 'Dữ liệu của bạn ở lại máy bạn', 'run-insights/server.py', 'dữ liệu mẫu']) assert.ok(ri.includes(fact), fact);
-  assert.equal((ri.match(/class="btn primary"/g) || []).length, 1, 'one main button');
-  assert.match(ri, /<button class="btn primary" data-act="ri-copy">\$\{t\.main\}<\/button>/);
-  assert.match(ri, /<a href="#\/bang-diem">\$\{t\.next\[0\]\}<\/a>/);
-  assert.match(ri, /<a href="\$\{subHref\('harness'\)\}">\$\{t\.next\[1\]\}<\/a>/);
-  for (const w of ['Chép prompt cho agent', 'Đóng gói và tải lượt lên Bảng điểm', 'Kiểm cả đội có trùng harness không']) assert.ok(ri.includes(`'${w}'`), w);
-  // Two languages: the switch, the English twin of every Vietnamese line, the English prompt.
-  assert.match(ri, /import \{ lang \} from '\.\/i18n\.js';/, 'the web\'s language, from the top bar switch');
-  assert.match(ri, /data-no-i18n/, 'the page writes both languages itself');
-  const block = (lang) => ri.slice(ri.indexOf(`  ${lang}: {`), ri.indexOf(lang === 'vi' ? '  en: {' : 'const T = ()'));
-  const keys = (b) => [...b.matchAll(/^ {4}(\w+):/gm)].map((m) => m[1]).sort();
-  assert.deepEqual(keys(block('en')), keys(block('vi')), 'every VI key has its EN twin');
-  assert.ok(ri.includes('export const RUN_INSIGHTS_PROMPT_EN = `'), 'the prompt in English');
-  // The pictures: the sample set only, each in the kit folder, none twice, words beside them (no figcaption).
-  const pics = [...ri.matchAll(/\['(ri-[\w-]+)', \d/g)].map((m) => m[1]);
-  assert.deepEqual(pics, ['ri-tong-quan', 'ri-luot', 'ri-cham', 'ri-su-co', 'ri-so-sanh']);
-  for (const p of pics) assert.ok((await readFile(join(ROOT, 'public', 'kit', `${p}.webp`))).length > 4000, p);
-  for (const key of ['overview', 'run', 'grade', 'incidents', 'compare']) assert.equal(ri.split(`'${key}'`).length - 1, 1, `picture ${key} shown once`);
-  assert.ok(!/<figcaption|\/kit\/monitor/.test(ri), 'no caption, no old monitor picture');
+  assert.ok(!ri.includes('chau1912550/runinsights'), 'no external runinsights repo guide');
+  assert.match(ri, /So sánh 2 lượt &amp; Code \(Global Comparator\)/);
+  assert.match(ri, /1 · So sánh log &amp; điểm/);
+  assert.match(ri, /2 · So sánh harness &amp; code \(GitHub\)/);
+  assert.match(ri, /mountMultiFileDiff/);
+  assert.match(ri, /mountSnapshotExplorer/);
   // The work panel starts no lesson any more.
   const code = js.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n'); // a comment may say what left
   assert.ok(!code.includes('#/bai-hoc'), 'no link to Bài học');
@@ -330,21 +312,10 @@ test('the page is wired in: module served, nav entry, view, area colour', async 
   } finally { await stop(); }
 });
 
-test('the Run Insights prompt keeps the team rules, names no task and holds no key', async () => {
-  // runinsights.js needs a page to load, so the prompt is read from its source: one template literal with no ${}.
+test('Run Insights is merged directly into ple-workspace and has no secrets', async () => {
   const src = await readFile(join(ROOT, 'public', 'runinsights.js'), 'utf8');
-  const PROMPT = src.split('export const RUN_INSIGHTS_PROMPT = `')[1].split('`;')[0];
-  assert.ok(PROMPT.length > 300 && PROMPT.length < 1500 && !PROMPT.includes('${'), 'short, and plain text');
-  for (const rule of [/git clone https:\/\/github\.com\/chau1912550\/runinsights\.git run-insights/, /PROMPT-AGENT\.md/, /localhost:8795/, /khóa hay token/, /Không gọi API trả tiền/, /không chạy bài/]) assert.match(PROMPT, rule);
-  const tasks = (await (async () => { const { req, stop } = await boot(); try { return (await req('/api/state')).json.tasks; } finally { await stop(); } })()).map((x) => x.id);
-  assert.ok(tasks.length > 0);
-  for (const id of tasks) assert.ok(!PROMPT.includes(id), `the prompt names task ${id}`);
-  assert.doesNotMatch(PROMPT, /AIza|sk-[A-Za-z0-9]{8}|ya29\.|ghp_|github_pat_/, 'no key-shaped text');
-  const EN = src.split('export const RUN_INSIGHTS_PROMPT_EN = `')[1].split('`;')[0];
-  assert.ok(EN.length > 300 && EN.length < 1500 && !EN.includes('${'), 'the English prompt: short, plain text');
-  for (const rule of [/git clone https:\/\/github\.com\/chau1912550\/runinsights\.git run-insights/, /PROMPT-AGENT\.md/, /localhost:8795/, /key or token/, /paid API/, /run new tasks/]) assert.match(EN, rule);
-  for (const id of tasks) assert.ok(!EN.includes(id), `the English prompt names task ${id}`);
-  assert.doesNotMatch(EN, /AIza|sk-[A-Za-z0-9]{8}|ya29\.|ghp_|github_pat_/);
+  assert.ok(!src.includes('localhost:8795'), 'no standalone runinsights port');
+  assert.doesNotMatch(src, /AIza|sk-[A-Za-z0-9]{8}|ya29\.|ghp_|github_pat_/, 'no key-shaped text');
 });
 
 // A member's own pack (tools/add_member_pack.py of the project): "by" only for a member of the team, a name and a
