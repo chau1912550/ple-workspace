@@ -137,8 +137,11 @@ function tabWork(t, q, ps, works, stage) {
       <p>Bài chưa có lượt chạy nào trên web hay trong kho <span class="mono">kaggle-harness/ple-runs</span>.</p>
       <p class="small muted">Chạy <span class="mono">bash tools/run_task.sh ${t.id}</span> ở tab <a href="${taskHref(t.id, 'de')}">Đề &amp; Chạy bài</a> — kết quả sẽ tự động hiện ở đây.</p></section>`;
   }
-  // &so=<A>,<B> or &br=<branch>: unified comparator (workdiff.js) — supports Run vs Run AND Run vs Remote Branch.
-  if (q.has('so') || q.has('br')) return compareView(t, all, q.get('so') || '', q.get('br') || '');
+  // &so=<A>,<B> or &br=<branch>: unified comparator (workdiff.js) with 2 separate views (mode=run | mode=harness).
+  if (q.has('so') || q.has('br')) {
+    const mode = q.get('mode') === 'harness' || q.has('br') ? 'harness' : 'run';
+    return compareView(t, all, q.get('so') || '', q.get('br') || '', mode);
+  }
   const w = all.find((x) => x.id === q.get('xem')) || all[0];
   const pair = all.length >= 2 ? pickDefaultPair(all, w.id) : null;
   const o = ['nx', 'de'].includes(q.get('o')) ? q.get('o') : '';
@@ -157,13 +160,13 @@ function tabWork(t, q, ps, works, stage) {
       mountSnapshotExplorer(snap, { ref: runCommit, label: `${when(w.date)} · ${w.harness}`, pleRun: w.pleRun || null });
     }
   }, 0);
-  const branchCmpHref = `${taskHref(t.id, 'bai-lam')}&so=${encodeURIComponent(w.id)},${encodeURIComponent(w.id)}&br=main`;
+  const branchCmpHref = `${taskHref(t.id, 'bai-lam')}&so=${encodeURIComponent(pair ? pair.a : w.id)},${encodeURIComponent(pair ? pair.b : w.id)}&mode=harness`;
   return h`<div class="row dz-blind"><button class="btn sm" data-act="wv-blind" aria-pressed="${blindOn()}">${blindOn() ? 'Soát mù: đang bật' : 'Bật soát mù'}</button>
       <span class="small muted">${blindOn() ? 'Điểm của mỗi lượt ẩn tới khi bạn tự đánh giá bài làm của lượt đó.' : 'Ẩn điểm tới khi bạn tự đánh giá bài làm, để mắt kỹ sư không bị điểm dẫn.'}</span></div>
     <section class="stack"><div class="row dz-runs-head" style="flex-wrap:wrap;gap:8px"><h2>Các lượt của bài này · ${all.length}</h2>
       <div class="row" style="gap:6px">
-        ${pair ? h`<a class="btn sm primary" href="${runPairHref(t.id, pair.a, pair.b)}">So sánh 2 lượt</a>` : ''}
-        <a class="btn sm" href="${branchCmpHref}">So với nhánh GitHub</a>
+        ${pair ? h`<a class="btn sm primary" href="${runPairHref(t.id, pair.a, pair.b)}&mode=run">So sánh bài làm &amp; log</a>` : ''}
+        <a class="btn sm" href="${branchCmpHref}">So sánh harness &amp; nhánh</a>
       </div></div>
       <ul class="dz-runs">${all.map((x) => h`<li><a class="dz-run" href="${workHref(x.id, t.id)}" ${x.id === w.id ? h`aria-current="true"` : ''}>
         <span class="dz-run-t">${when(x.date)}</span><span class="small muted">${x._isLogRun ? 'ple-runs' : (ROUTE[x.route] || x.route)} · ${x.harness}${x.harness_commit ? ` @ ${x.harness_commit.slice(0, 7)}` : ''}</span><span class="small">Điểm ${workScore(x)}</span></a></li>`)}</ul></section>

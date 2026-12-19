@@ -48,112 +48,123 @@ function stepCard(A, B) {
   return h`<p class="dz-so-v">${v(ra, 'steps')} → ${v(rb, 'steps')} <span class="small muted">bước</span></p><p class="small muted">Cờ lỗi ${v(ra, 'flags')} → ${v(rb, 'flags')}${!ra || !rb ? ` · lượt ${!ra ? 'A' : 'B'} không có nhật ký` : ''}</p>`;
 }
 
-export function compareView(t, works, so, branch = '') {
+export function compareView(t, works, so, branch = '', mode = 'run') {
   const pair = works.length >= 2 ? parsePair(so, works) : { a: works[0].id, b: works[0].id };
   const A = works.find((w) => w.id === pair.a) || works[0];
   const B = works.find((w) => w.id === pair.b) || works[0];
-  const targetBranch = TEAM_BRANCHES.includes(branch) ? branch : '';
-  const key = `${A.id},${B.id},${targetBranch}`;
+  const viewMode = mode === 'harness' || branch ? 'harness' : 'run';
+  const targetBranch = viewMode === 'harness' && TEAM_BRANCHES.includes(branch) ? branch : '';
+  const key = `${A.id},${B.id},${targetBranch},${viewMode}`;
   if (VIEW.key !== key) Object.assign(VIEW, { key, file: '' });
-  setTimeout(() => mountCompare(A, B, targetBranch), 0);
-  const pick = (side, cur, other) => h`<label class="dz-so-pick"><span>Lượt ${side}</span><select data-chg="dz-so" data-side="${side}" data-task="${t.id}" data-other="${other.id}" data-br="${targetBranch}">
+  setTimeout(() => mountCompare(A, B, targetBranch, viewMode), 0);
+  const pick = (side, cur, other) => h`<label class="dz-so-pick"><span>Lượt ${side}</span><select data-chg="dz-so" data-side="${side}" data-task="${t.id}" data-other="${other.id}" data-br="${targetBranch}" data-mode="${viewMode}">
     ${works.map((w) => h`<option value="${w.id}" ${w.id === cur.id ? 'selected' : ''}>${optText(w)}</option>`)}</select></label>`;
-  const brHref = (br) => `${taskHref(t.id, 'bai-lam')}&so=${encodeURIComponent(A.id)},${encodeURIComponent(B.id)}${br ? `&br=${encodeURIComponent(br)}` : ''}`;
+  const tabRunHref = `${runPairHref(t.id, A.id, B.id)}&mode=run`;
+  const tabHarnessHref = `${runPairHref(t.id, A.id, B.id)}&mode=harness${targetBranch ? `&br=${encodeURIComponent(targetBranch)}` : ''}`;
   return h`<div class="dz-so" id="dz-so" data-key="${key}">
+    <div class="tabs page-tabs" role="tablist" aria-label="Chế độ so sánh" style="margin-bottom:12px">
+      <a role="tab" href="${tabRunHref}" aria-selected="${viewMode === 'run'}">1 · So sánh bài làm &amp; nhật ký</a>
+      <a role="tab" href="${tabHarnessHref}" aria-selected="${viewMode === 'harness'}">2 · So sánh harness &amp; prompt (GitHub)</a>
+    </div>
     <div class="row dz-so-head" style="flex-wrap:wrap;gap:8px">
       ${pick('A', A, B)}
-      ${!targetBranch && works.length >= 2 ? h`<button class="btn sm" data-act="dz-so-swap" data-task="${t.id}" data-a="${A.id}" data-b="${B.id}" aria-label="Đổi chỗ lượt A và lượt B">⇄ Đổi chỗ</button>${pick('B', B, A)}` : ''}
-      <label class="dz-so-pick"><span>So với nhánh GitHub</span>
+      ${!targetBranch && works.length >= 2 ? h`<button class="btn sm" data-act="dz-so-swap" data-task="${t.id}" data-a="${A.id}" data-b="${B.id}" data-mode="${viewMode}" aria-label="Đổi chỗ lượt A và lượt B">⇄ Đổi chỗ</button>${pick('B', B, A)}` : ''}
+      ${viewMode === 'harness' ? h`<label class="dz-so-pick"><span>So với nhánh GitHub</span>
         <select data-chg="dz-so-br" data-task="${t.id}" data-a="${A.id}" data-b="${B.id}">
-          <option value="" ${!targetBranch ? 'selected' : ''}>— Chọn lượt B (không so nhánh) —</option>
+          <option value="" ${!targetBranch ? 'selected' : ''}>— So với lượt B (${B.harness_commit ? B.harness_commit.slice(0, 7) : 'commit B'}) —</option>
           ${TEAM_BRANCHES.map((br) => h`<option value="${br}" ${br === targetBranch ? 'selected' : ''}>origin/${br} (mới nhất trên GitHub)</option>`)}
-        </select></label>
+        </select></label>` : ''}
       <a class="btn sm" href="${workHref(A.id, t.id)}">Quay lại xem 1 lượt</a>
     </div>
-    <p class="small muted">${targetBranch
-      ? h`Đang so lượt A (<span class="mono">${A.harness}</span>) với nhánh mới nhất <span class="mono">origin/${targetBranch}</span> trên <span class="mono">kaggle-harness/hermes-bundle</span>.`
-      : h`A: ${A._isLogRun ? 'ple-runs' : (ROUTE[A.route] || A.route)} · <span class="mono">${A.harness}</span> · ${A.model}. B: ${B._isLogRun ? 'ple-runs' : (ROUTE[B.route] || B.route)} · <span class="mono">${B.harness}</span> · ${B.model}.`}</p>
-    ${!targetBranch ? h`<div class="dz-so-cards">${card('Điểm', scoreCard(A, B))}${card('Thời gian · chi phí', costCard(A, B))}
-      ${card('Nội dung', h`<p class="small muted" role="status">Đang so hai bài làm…</p>`, 'dz-so-c3')}${card('Bước làm', stepCard(A, B))}</div>` : ''}
-    <section class="card stack dz-so-sec">
-      <h2>${targetBranch ? h`Thay đổi harness: Lượt A → <span class="mono">origin/${targetBranch}</span>` : 'Thay đổi harness &amp; prompt giữa 2 lượt (GitHub visual diff)'}</h2>
-      <div id="dz-so-harness-diff"><p class="muted" role="status">Đang tải diff từ GitHub…</p></div>
-    </section>
-    <section class="card stack dz-so-sec">
-      <div class="row dz-so-sec-head" style="flex-wrap:wrap;gap:8px">
-        <h2>Snapshot tệp tại thời điểm chạy</h2>
-        <div class="row" style="gap:6px">
-          <button type="button" class="btn sm" data-so-snap="A" aria-pressed="true">Xem tệp lượt A</button>
-          ${!targetBranch && B.id !== A.id ? h`<button type="button" class="btn sm" data-so-snap="B" aria-pressed="false">Xem tệp lượt B</button>` : ''}
-          ${targetBranch ? h`<button type="button" class="btn sm" data-so-snap="BR" aria-pressed="false">Xem tệp nhánh ${targetBranch}</button>` : ''}
+    ${viewMode === 'run' ? h`
+      <p class="small muted">So sánh tệp bài làm, điểm số, thời gian và nhật ký từng bước giữa lượt A và lượt B. Muốn xem thay đổi code/prompt giữa hai lượt, chuyển sang tab <b>2 · So sánh harness &amp; prompt</b>.</p>
+      <div class="dz-so-cards">${card('Điểm', scoreCard(A, B))}${card('Thời gian · chi phí', costCard(A, B))}
+        ${card('Nội dung', h`<p class="small muted" role="status">Đang so hai bài làm…</p>`, 'dz-so-c3')}${card('Bước làm', stepCard(A, B))}</div>
+      <section class="card stack dz-so-sec"><div class="row dz-so-sec-head"><h2>Nội dung bài làm (tệp đối tệp)</h2>
+          <label class="wv-check"><input type="checkbox" data-so-only ${VIEW.onlyDiff ? h`checked` : ''}> Chỉ hiện chỗ khác</label></div>
+        <div class="row dz-so-files" id="dz-so-files" role="group" aria-label="Chọn tệp để so"></div>
+        <div id="dz-so-diff"><p class="muted" role="status">Đang mở hai bài làm…</p></div></section>
+      <section class="card stack dz-so-sec"><h2>Cách agent làm (nhật ký từng bước)</h2><div id="dz-so-log"><p class="muted" role="status">Đang đọc nhật ký của hai lượt…</p></div></section>
+    ` : h`
+      <p class="small muted">${targetBranch
+        ? h`Đang so mã nguồn &amp; prompt của lượt A với nhánh mới nhất <span class="mono">origin/${targetBranch}</span> trên <span class="mono">kaggle-harness/hermes-bundle</span>.`
+        : h`Đang so mã nguồn, prompt, skill và plugin của <span class="mono">kaggle-harness/hermes-bundle</span> giữa commit lượt A và commit lượt B.`}</p>
+      <section class="card stack dz-so-sec">
+        <h2>${targetBranch ? h`Thay đổi harness: Lượt A → <span class="mono">origin/${targetBranch}</span>` : 'Thay đổi harness &amp; prompt giữa 2 lượt (GitHub visual diff)'}</h2>
+        <div id="dz-so-harness-diff"><p class="muted" role="status">Đang tải diff từ GitHub…</p></div>
+      </section>
+      <section class="card stack dz-so-sec">
+        <div class="row dz-so-sec-head" style="flex-wrap:wrap;gap:8px">
+          <h2>Snapshot tệp tại thời điểm chạy</h2>
+          <div class="row" style="gap:6px">
+            <button type="button" class="btn sm" data-so-snap="A" aria-pressed="true">Xem tệp lượt A</button>
+            ${!targetBranch && B.id !== A.id ? h`<button type="button" class="btn sm" data-so-snap="B" aria-pressed="false">Xem tệp lượt B</button>` : ''}
+            ${targetBranch ? h`<button type="button" class="btn sm" data-so-snap="BR" aria-pressed="false">Xem tệp nhánh ${targetBranch}</button>` : ''}
+          </div>
         </div>
-      </div>
-      <div id="dz-so-snap"><p class="muted" role="status">Đang tải snapshot…</p></div>
-    </section>
-    ${!targetBranch ? h`<section class="card stack dz-so-sec"><div class="row dz-so-sec-head"><h2>Nội dung bài làm</h2>
-        <label class="wv-check"><input type="checkbox" data-so-only ${VIEW.onlyDiff ? h`checked` : ''}> Chỉ hiện chỗ khác</label></div>
-      <div class="row dz-so-files" id="dz-so-files" role="group" aria-label="Chọn tệp để so"></div>
-      <div id="dz-so-diff"><p class="muted" role="status">Đang mở hai bài làm…</p></div></section>
-    <section class="card stack dz-so-sec"><h2>Cách agent làm (nhật ký từng bước)</h2><div id="dz-so-log"><p class="muted" role="status">Đang đọc nhật ký của hai lượt…</p></div></section>` : ''}
+        <div id="dz-so-snap"><p class="muted" role="status">Đang tải snapshot…</p></div>
+      </section>
+    `}
   </div>`;
 }
 changes['dz-so'] = (el) => {
-  const v = el.value; const other = el.dataset.other; const br = el.dataset.br || '';
+  const v = el.value; const other = el.dataset.other; const br = el.dataset.br || ''; const mode = el.dataset.mode || 'run';
   const rest = v === other ? el.querySelector('option[selected]')?.value || other : other;
-  const baseHref = el.dataset.side === 'A' ? runPairHref(el.dataset.task, v, rest) : runPairHref(el.dataset.task, rest, v);
+  const baseHref = `${el.dataset.side === 'A' ? runPairHref(el.dataset.task, v, rest) : runPairHref(el.dataset.task, rest, v)}&mode=${encodeURIComponent(mode)}`;
   location.hash = br ? `${baseHref}&br=${encodeURIComponent(br)}` : baseHref;
 };
 changes['dz-so-br'] = (el) => {
-  const baseHref = runPairHref(el.dataset.task, el.dataset.a, el.dataset.b);
+  const baseHref = `${runPairHref(el.dataset.task, el.dataset.a, el.dataset.b)}&mode=harness`;
   location.hash = el.value ? `${baseHref}&br=${encodeURIComponent(el.value)}` : baseHref;
 };
-actions['dz-so-swap'] = (el) => { location.hash = runPairHref(el.dataset.task, el.dataset.b, el.dataset.a); };
+actions['dz-so-swap'] = (el) => { location.hash = `${runPairHref(el.dataset.task, el.dataset.b, el.dataset.a)}&mode=${encodeURIComponent(el.dataset.mode || 'run')}`; };
 
 const STATUS = { same: 'giống', changed: 'khác', onlyA: 'chỉ A', onlyB: 'chỉ B' };
-async function mountCompare(A, B, targetBranch = '') {
+async function mountCompare(A, B, targetBranch = '', viewMode = 'run') {
   const root = document.getElementById('dz-so');
-  if (!root || root.dataset.key !== `${A.id},${B.id},${targetBranch}`) return;
+  if (!root || root.dataset.key !== `${A.id},${B.id},${targetBranch},${viewMode}`) return;
   const box = root.querySelector('#dz-so-diff'); const files = root.querySelector('#dz-so-files'); const c3 = root.querySelector('#dz-so-c3');
   const logBox = root.querySelector('#dz-so-log');
   const la = logRefOf(A); const lb = logRefOf(B);
   const [da, db] = await Promise.all([la ? runLog(la.trace).catch(() => null) : null, lb ? runLog(lb.trace).catch(() => null) : null]);
   if (!root.isConnected) return;
 
-  // 1. Deliverables diff (supports both dist/ works and ple-runs final_message fallback)
-  if (!targetBranch && box && files && c3) {
-    const loadSide = async (w, d) => {
-      if (!w._isLogRun) return workData(w.id);
-      return { final_message: d?.final_message || '', files: [] };
-    };
-    try {
-      const [ra, rb] = await Promise.all([loadSide(A, da), loadSide(B, db)]);
-      if (!root.isConnected) return;
-      const pairs = pairItems(ra, rb);
-      const sum = pairs.reduce((s, p) => { if (p.stats) { s.add += p.stats.add; s.del += p.stats.del; s.mod += p.stats.mod; } return s; }, { add: 0, del: 0, mod: 0 });
-      const diff = pairs.filter((p) => p.status !== 'same').length;
-      c3.innerHTML = h`<span class="dz-so-k">Nội dung</span><p class="dz-so-v">${diff ? `${diff}/${pairs.length} tệp khác` : 'Giống nhau'}</p>
-        <p class="small muted">${sum.mod} dòng đổi · ${sum.add} thêm · ${sum.del} bớt${pairs.some((p) => p.status === 'onlyA' || p.status === 'onlyB') ? ' · có tệp chỉ một lượt có' : ''}</p>`.s;
-      const first = pairs.find((p) => p.status === 'changed' && TEXTY.includes(p.kind)) || pairs.find((p) => p.status !== 'same') || pairs[0];
-      const paint = () => {
-        const p = pairs.find((x) => x.key === VIEW.file) || first;
-        files.innerHTML = h`${pairs.map((x) => h`<button class="wv-tab dz-so-file" data-so-file="${x.key}" aria-pressed="${x === p}"><span class="wv-tab-n">${x.name}</span><span class="small">${STATUS[x.status]}${x.stats?.changed ? ` · ${x.stats.changed} dòng` : ''}</span></button>`)}`.s;
-        box.innerHTML = h`${p ? pairHtml(p, A, B) : h`<p class="empty">Hai lượt đều không có tệp nộp hay lời đáp cuối.</p>`}`.s;
+  // Mode 1: Run Output & Log Diff (cleanly isolated from harness repo diffs)
+  if (viewMode === 'run') {
+    if (box && files && c3) {
+      const loadSide = async (w, d) => {
+        if (!w._isLogRun) return workData(w.id);
+        return { final_message: d?.final_message || '', files: [] };
       };
-      paint();
-      root.addEventListener('click', (e) => {
-        const f = e.target.closest('[data-so-file]');
-        if (f) { VIEW.file = f.dataset.soFile; paint(); root.querySelector(`[data-so-file="${CSS.escape(VIEW.file)}"]`)?.focus(); }
-      });
-      root.addEventListener('change', (e) => { if (e.target.matches('[data-so-only]')) { VIEW.onlyDiff = e.target.checked; paint(); } });
-    } catch (e) {
-      if (box.isConnected) box.innerHTML = h`<p class="empty">Không mở được bài làm: ${e.message}</p>`.s;
+      try {
+        const [ra, rb] = await Promise.all([loadSide(A, da), loadSide(B, db)]);
+        if (!root.isConnected) return;
+        const pairs = pairItems(ra, rb);
+        const sum = pairs.reduce((s, p) => { if (p.stats) { s.add += p.stats.add; s.del += p.stats.del; s.mod += p.stats.mod; } return s; }, { add: 0, del: 0, mod: 0 });
+        const diff = pairs.filter((p) => p.status !== 'same').length;
+        c3.innerHTML = h`<span class="dz-so-k">Nội dung</span><p class="dz-so-v">${diff ? `${diff}/${pairs.length} tệp khác` : 'Giống nhau'}</p>
+          <p class="small muted">${sum.mod} dòng đổi · ${sum.add} thêm · ${sum.del} bớt${pairs.some((p) => p.status === 'onlyA' || p.status === 'onlyB') ? ' · có tệp chỉ một lượt có' : ''}</p>`.s;
+        const first = pairs.find((p) => p.status === 'changed' && TEXTY.includes(p.kind)) || pairs.find((p) => p.status !== 'same') || pairs[0];
+        const paint = () => {
+          const p = pairs.find((x) => x.key === VIEW.file) || first;
+          files.innerHTML = h`${pairs.map((x) => h`<button class="wv-tab dz-so-file" data-so-file="${x.key}" aria-pressed="${x === p}"><span class="wv-tab-n">${x.name}</span><span class="small">${STATUS[x.status]}${x.stats?.changed ? ` · ${x.stats.changed} dòng` : ''}</span></button>`)}`.s;
+          box.innerHTML = h`${p ? pairHtml(p, A, B) : h`<p class="empty">Hai lượt đều không có tệp nộp hay lời đáp cuối.</p>`}`.s;
+        };
+        paint();
+        root.addEventListener('click', (e) => {
+          const f = e.target.closest('[data-so-file]');
+          if (f) { VIEW.file = f.dataset.soFile; paint(); root.querySelector(`[data-so-file="${CSS.escape(VIEW.file)}"]`)?.focus(); }
+        });
+        root.addEventListener('change', (e) => { if (e.target.matches('[data-so-only]')) { VIEW.onlyDiff = e.target.checked; paint(); } });
+      } catch (e) {
+        if (box.isConnected) box.innerHTML = h`<p class="empty">Không mở được bài làm: ${e.message}</p>`.s;
+      }
     }
+    if (logBox?.isConnected) logBox.innerHTML = h`${logHtml(diffRunLogs(da, db), la, lb)}`.s;
+    return;
   }
 
-  // 2. Run logs diff
-  if (logBox?.isConnected) logBox.innerHTML = h`${logHtml(diffRunLogs(da, db), la, lb)}`.s;
-
-  // 3. GitHub visual multi-file diff (Run A vs Run B, or Run A vs Remote Branch)
+  // Mode 2: Harness & Prompt Diff + Point-in-time Snapshot Explorer (cleanly isolated from run logs)
   const pickSha = (w, d) => String(w?.harness_commit || w?.commit || d?.harness_commit || d?.harness_version?.commit || '').trim();
   const shaA = pickSha(A, da); const shaB = targetBranch || pickSha(B, db);
   const hdBox = root.querySelector('#dz-so-harness-diff');

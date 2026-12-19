@@ -129,9 +129,9 @@ test('which two runs: the run in view and the one before it; a bad ?so= falls ba
 
 test('the page: the compare view from the dossier, escaped, no HTML from the work, the work cache shared', async () => {
   const dz = await readFile(join(ROOT, 'public', 'dossier.js'), 'utf8');
-  assert.match(dz, /if \(q\.has\('so'\) \|\| q\.has\('br'\)\) return compareView\(t, all,/);
-  assert.match(dz, />So sánh 2 lượt</);
-  assert.match(dz, />So với nhánh GitHub</);
+  assert.match(dz, /if \(q\.has\('so'\) \|\| q\.has\('br'\)\)/);
+  assert.match(dz, />So sánh bài làm &amp; log</);
+  assert.match(dz, />So sánh harness &amp; nhánh</);
   const wd = await readFile(join(ROOT, 'public', 'workdiff.js'), 'utf8');
   assert.match(wd, />Quay lại xem 1 lượt</);
   assert.match(wd, /Chỉ hiện chỗ khác/);
