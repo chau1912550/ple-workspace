@@ -323,12 +323,13 @@ function branchState(m) {
   if (m.behind) return { tone: 'old', head: 'Đang dùng bản cũ', next: 'Bảo AI agent chạy bước 2 (kéo bản mới nhất).' };
   return { tone: 'ok', head: 'Giống bản chung', next: '' };
 }
-function memberCard(m) {
+function memberCard(m, rank) {
   const st = branchState(m);
   const parts = {};
   for (const f of m.files || []) parts[PART_OF(f.filename)] = (parts[PART_OF(f.filename)] || 0) + 1;
   return h`<article class="card gb-card gb-${st.tone}" aria-labelledby="gb-${m.id}">
-    <div class="gb-top"><h3 id="gb-${m.id}">${m.name}</h3><span class="gb-dot" aria-hidden="true"></span></div>
+    <div class="gb-top">${rank ? h`<span class="hz-rank sm${rank === 1 ? ' is-new' : ''}" aria-hidden="true">${rank}</span>` : ''}<h3 id="gb-${m.id}"><span class="sr">${rank ? `Thứ ${rank} theo lần cập nhật: ` : ''}</span>${m.name}</h3><span class="gb-dot" aria-hidden="true"></span></div>
+    ${m.updatedAt ? h`<p class="small gb-when">${rank === 1 ? h`<span class="hz-newtag"><span class="hz-pulse" aria-hidden="true"></span>Mới cập nhật nhất</span> · ` : ''}<span title="${when(m.updatedAt)}">Cập nhật ${ago(m.updatedAt)}</span></p>${m.message ? h`<p class="small gb-msg" title="${m.message}">“${m.message}”</p>` : ''}` : ''}
     <p class="gb-head">${st.head}</p>
     ${m.exists && m.behind && st.tone !== 'old' ? h`<p class="small gb-warn">Thiếu ${m.behind} cập nhật mới của bản chung.</p>` : ''}
     ${st.next ? h`<p class="small muted">${st.next}</p>` : ''}
@@ -350,7 +351,8 @@ function teamSentence(d) {
   const old = ms.filter((m) => m.exists && m.behind).length;
   const none = ms.filter((m) => !m.exists).length;
   const bits = [wait && `${wait} bản sửa đang chờ duyệt`, todo && `${todo} người có thay đổi chưa gửi`, old && `${old} người đang dùng bản cũ`, none && `${none} người chưa có bản riêng`].filter(Boolean);
-  return { same, total: ms.length, text: bits.length ? bits.join(' · ') : 'Cả đội đang dùng đúng bản chung.' };
+  const latest = [...ms].filter((m) => m.updatedAt).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))[0];
+  return { same, total: ms.length, latest, text: bits.length ? bits.join(' · ') : 'Cả đội đang dùng đúng bản chung.' };
 }
 function tabGithubHarness() {
   if (!BR || (!BR.busy && !BR.data && !BR.error)) loadBranches();
@@ -359,7 +361,7 @@ function tabGithubHarness() {
   const archivedRunsCount = PRUNS?.data ? PRUNS.data.count : (S.d?.runs || []).filter((r) => r.uploaded?.source === 'ple-runs').length;
   const ts = BR?.data ? teamSentence(BR.data) : null;
   const summaryBar = h`<div class="prop-bar" style="gap:10px">
-    <span>${ts ? h`<b>${ts.same}/${ts.total}</b> người giống bản chung · ${ts.text}` : 'Đang đọc bản của từng người…'} · <b>${archivedRunsCount}</b> lượt chạy đã lưu</span>
+    <span>${ts?.latest ? h`<span class="hz-newtag"><span class="hz-pulse" aria-hidden="true"></span>Mới nhất:</span> <b>${ts.latest.name}</b> cập nhật ${ago(ts.latest.updatedAt)}${ts.latest.message ? h` · <span class="gb-msg-inline">“${ts.latest.message}”</span>` : ''}<br>` : ''}${ts ? h`<b>${ts.same}/${ts.total}</b> người giống bản chung · ${ts.text}` : 'Đang đọc bản của từng người…'} · <b>${archivedRunsCount}</b> lượt chạy đã lưu</span>
     <a class="btn sm primary" href="${subHref('harness', 'run-insights')}">Mở Run Insights &amp; So sánh</a>
   </div>`;
   const brBody = !BR?.data
@@ -368,13 +370,17 @@ function tabGithubHarness() {
     : h`<section class="stack">
         <div class="row" style="justify-content:space-between;gap:12px;align-items:flex-end">
           <div><h2>Bản harness của từng người</h2>
-            <p class="small muted"><b>Bản chung</b> là bản cả đội dùng để nộp (${ext(BR.data.main.url, h`<span class="mono">main</span>`)}, cập nhật ${when(BR.data.at)}). Mỗi người sửa trên <b>bản riêng</b> mang tên mình, rồi gửi duyệt để gộp vào bản chung.</p></div>
+            <p class="small muted"><b>Bản chung</b> là bản cả đội dùng để nộp (${ext(BR.data.main.url, h`<span class="mono">main</span>`)}${BR.data.main.updatedAt ? `, cập nhật ${ago(BR.data.main.updatedAt)}` : ''}). Thẻ xếp theo lần cập nhật, <b>số 1 là mới nhất</b>. Mỗi người sửa trên <b>bản riêng</b> mang tên mình, rồi gửi duyệt để gộp vào bản chung.</p></div>
           <button class="btn sm" data-act="hb-reload">Đọc lại</button>
         </div>
         <ul class="gb-legend small" aria-label="Chú giải">
           <li><span class="gb-dot gb-ok"></span>Giống bản chung</li><li><span class="gb-dot gb-todo"></span>Có thay đổi chưa gửi</li>
           <li><span class="gb-dot gb-wait"></span>Đang chờ duyệt</li><li><span class="gb-dot gb-old"></span>Đang dùng bản cũ</li><li><span class="gb-dot gb-idle"></span>Chưa có bản riêng</li></ul>
-        <div class="gb-cards">${BR.data.members.map(memberCard)}</div>
+        <div class="gb-cards">${(() => {
+          // Newest update first; a member with no branch goes last. Rank = place in that order (1 = newest).
+          const ordered = [...BR.data.members].sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0));
+          return ordered.map((m, i) => memberCard(m, m.updatedAt ? i + 1 : 0));
+        })()}</div>
       </section>`;
   const runsBody = !PRUNS?.data
     ? (PRUNS?.error ? h`<section class="card stack"><h2>Kho kết quả chạy · <span class="mono">kaggle-harness/ple-runs</span></h2><p class="small muted">${PRUNS.error}</p></section>`

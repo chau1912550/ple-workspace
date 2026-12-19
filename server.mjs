@@ -1307,7 +1307,12 @@ export async function handle(req, res) {
               comparisons[u] = cmp.data;
             } catch { /* single branch compare failure does not block others */ }
           }));
-          const sum = summarizeBranches({ repo: HARNESS_REPO, mainBranch: 'main', branches: brRes.data, comparisons, pulls: prRes.data, users: USERS, names: NAME });
+          // The last commit of main and of each member's branch: when, by whom, what (one call each, cached like the rest).
+          const heads = {};
+          await Promise.all(['main', ...USERS].filter((b) => brNames.has(b)).map(async (b) => {
+            try { heads[b] = (await ghJson(`https://api.github.com/repos/${HARNESS_REPO}/commits/${encodeURIComponent(b)}`, fresh)).data; } catch { /* the card just has no time */ }
+          }));
+          const sum = summarizeBranches({ repo: HARNESS_REPO, mainBranch: 'main', branches: brRes.data, comparisons, pulls: prRes.data, users: USERS, names: NAME, heads });
           return send(res, 200, { ...sum, at: new Date(brRes.at).toISOString(), cached: brRes.cached });
         } catch (e) {
           return send(res, 502, { error: `Không đọc được nhánh GitHub (${HARNESS_REPO}): ${e.message}` });

@@ -204,3 +204,17 @@ test('progress.js claimsOf, taskStages.holders, and busy count support parallel 
   assert.equal(stages['fire-solve-convergence'].until, '2026-12-20T11:00:00Z');
   assert.equal(progressFacts(d, now).busy, 1, '2 parallel runners on 1 task counts as 1 busy task');
 });
+
+// When and what each branch last changed (Châu, 2026-12-19: the team must see who updated last).
+test('summarizeBranches carries the last commit of each branch and of main', () => {
+  const c = (date, msg, login) => ({ commit: { committer: { date }, message: msg }, author: { login } });
+  const s = summarizeBranches({
+    branches: [{ name: 'main', commit: { sha: 'm'.repeat(40) } }, { name: 'hoc', commit: { sha: 'h'.repeat(40) } }],
+    users: ['chau', 'hoc'], names: { chau: 'Châu', hoc: 'Học' },
+    heads: { main: c('2026-12-19T10:00:00Z', 'merge #3', 'chau'), hoc: c('2026-12-19T11:30:00Z', 'engtools: wind\n\nlong body', 'henrynvn09') },
+  });
+  const hoc = s.members.find((m) => m.id === 'hoc');
+  assert.deepEqual([hoc.updatedAt, hoc.message, hoc.author], ['2026-12-19T11:30:00Z', 'engtools: wind', 'henrynvn09'], 'first line of the message only');
+  assert.deepEqual([s.members[0].updatedAt, s.members[0].message], ['', ''], 'no branch, no time');
+  assert.equal(s.main.updatedAt, '2026-12-19T10:00:00Z');
+});

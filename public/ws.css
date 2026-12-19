@@ -1443,7 +1443,11 @@ div.drop.chat-drop:focus-visible { outline: 2px solid var(--accent); outline-off
 .gb-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--s3); }
 .gb-card { display: grid; gap: 8px; align-content: start; min-width: 0; }
 .gb-top { display: flex; justify-content: space-between; align-items: center; }
-.gb-top h3 { margin: 0; font-size: 17px; }
+.gb-top { gap: 10px; }
+.gb-top h3 { margin: 0; font-size: 17px; flex: 1 1 auto; min-width: 0; }
+.gb-when { margin: 0; color: var(--muted); }
+.gb-msg { margin: 0; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gb-msg-inline { color: var(--text); }
 .gb-head { margin: 0; font-size: 16px; font-weight: 750; }
 .gb-warn { margin: 0; color: var(--warn); font-weight: 650; }
 .gb-card p.muted { margin: 0; }
