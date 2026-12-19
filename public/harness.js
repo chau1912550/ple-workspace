@@ -60,26 +60,18 @@ export function harnessFacts() {
 
 export function viewHarness(query) {
   const q = new URLSearchParams(query || '');
-  // Old tabs ("Kết quả đã chạy", the tool pages, the monitor) move on before this view is reached (routes.js,
-  // legacyTarget); anything else unknown shows the first sub-page.
-  const tab = q.get('tab') === 'run-insights' ? 'run-insights' : 'tai';
-  packState();
-  const d = packs();
-  const latest = mainPack(d);
+  const tab = q.get('tab') === 'run-insights' ? 'run-insights' : 'github';
   const lead = {
-    tai: 'Harness Hermes của cả đội: ai cũng đưa bản của mình lên, bản mới nhất là số 1. Tải về, kiểm offline miễn phí, rồi chạy bài trên máy của bạn.',
+    github: 'Kho nguồn duy nhất trên GitHub (kaggle-harness/hermes-bundle): mỗi người làm việc trên nhánh riêng, AI tự đồng bộ main và mở PR — không cần đóng gói hay tải file .zip thủ công.',
     'run-insights': riLang() === 'en' ? "The team's run-analysis web. It runs on your machine and reads the runs you made." : 'Web phân tích lượt chạy của đội. Chạy trên máy của bạn, đọc lượt bạn đã chạy.',
   }[tab];
-  // One primary button: the download on the first sub-page; on Run Insights, "Chép prompt" inside the page.
-  const top = versionFeed(d)[0];
-  const main = tab === 'tai' && top ? h`<a class="btn primary" href="${top.href}" download>Tải bản harness mới nhất (.zip)</a>` : '';
-  // Run Insights is fixed text: it does not wait for the pack index.
-  const body = tab === 'run-insights' ? tabRunInsights() : !DI || DI.loading ? h`<p class="empty" role="status">Đang tải danh sách gói…</p>`
-    : DI.error ? h`<div class="empty stack"><p>Không tải được danh sách gói: ${DI.error}</p><div><button class="btn" data-act="hz-reload">Tải lại</button></div></div>`
-      : tabDownload(d);
+  const main = tab === 'github'
+    ? h`<a class="btn primary" href="https://github.com/kaggle-harness/hermes-bundle/pulls" target="_blank" rel="noopener noreferrer">Mở Pull Requests trên GitHub</a>`
+    : '';
+  const body = tab === 'run-insights' ? tabRunInsights() : tabGithubHarness();
   return h`<div class="ph"><div><h1 tabindex="-1">Harness</h1><p>${lead}</p></div>${main}</div>
   <div class="tabs page-tabs in-nav" role="tablist" style="margin-bottom:16px">
-    <a role="tab" href="${subHref('harness')}" aria-selected="${tab === 'tai'}">Tải harness</a>
+    <a role="tab" href="${subHref('harness')}" aria-selected="${tab === 'github'}">GitHub &amp; Nhánh</a>
     <a role="tab" href="${subHref('harness', 'run-insights')}" aria-selected="${tab === 'run-insights'}">Run Insights</a>
   </div>${body}`;
 }
@@ -256,6 +248,100 @@ export function repoSection() {
 }
 actions['hr-reload'] = () => loadRepo(true);
 changes['hr-base'] = (t) => loadRepo(false, t.value);
+
+// ---------- GitHub & Nhánh (kaggle-harness/hermes-bundle + kaggle-harness/ple-runs) ----------
+let BR = null; // null → { loading } → { data } | { error }
+let PRUNS = null;
+function loadBranches(fresh = false) {
+  BR = { ...BR, loading: !BR?.data, busy: true };
+  api(`/api/harness-branches${fresh ? '?fresh=1' : ''}`)
+    .then((d) => { BR = { data: d }; }, (e) => { BR = BR?.data ? { data: BR.data, error: e.message } : { error: e.message }; })
+    .then(() => { if (here()) render(); });
+}
+function loadPleRuns(fresh = false) {
+  PRUNS = { ...PRUNS, loading: !PRUNS?.data, busy: true };
+  api(`/api/ple-runs${fresh ? '?fresh=1' : ''}`)
+    .then((d) => { PRUNS = { data: d }; }, (e) => { PRUNS = PRUNS?.data ? { data: PRUNS.data, error: e.message } : { error: e.message }; })
+    .then(() => { if (here()) render(); });
+}
+function branchStatusHtml(m) {
+  if (!m.exists) return h`<span class="muted">chưa tạo nhánh</span>`;
+  if (!m.ahead && !m.behind) return h`<span class="tag-ok">đồng bộ với main</span>`;
+  const parts = [];
+  if (m.ahead) parts.push(`+${m.ahead} commit mới`);
+  if (m.behind) parts.push(`chậm ${m.behind} commit so với main`);
+  return h`<span>${parts.join(' · ')}</span>`;
+}
+function branchFilesHtml(m) {
+  if (!m.files?.length) return h`<span class="muted">—</span>`;
+  return h`<details class="hz-diff"><summary>${m.files.length} tệp khác main</summary><ul class="small mono">${m.files.map((f) => h`<li>${f.filename} <span class="muted">(+${f.additions}/-${f.deletions})</span></li>`)}</ul></details>`;
+}
+function tabGithubHarness() {
+  if (!BR || (!BR.busy && !BR.data && !BR.error)) loadBranches();
+  if (!PRUNS || (!PRUNS.busy && !PRUNS.data && !PRUNS.error)) loadPleRuns();
+  const me = S.as || 'hoc';
+  const brBody = !BR?.data
+    ? (BR?.error ? h`<div class="empty stack"><p>${BR.error}</p><p class="small muted">Đảm bảo đã đặt biến môi trường <span class="mono">GITHUB_TOKEN</span> (quyền đọc repo riêng tư <span class="mono">kaggle-harness/hermes-bundle</span> và <span class="mono">kaggle-harness/ple-runs</span>).</p><div><button class="btn" data-act="hb-reload">Thử lại</button></div></div>`
+      : h`<p class="empty" role="status">Đang đọc các nhánh từ GitHub…</p>`)
+    : h`<section class="card stack">
+        <div class="row" style="justify-content:space-between;gap:12px">
+          <div><h2>Nhánh của đội · <span class="mono">${BR.data.repo}</span></h2>
+            <p class="small muted">Nhánh chính ${ext(BR.data.main.url, h`<span class="mono">main</span>`)} đang ở <span class="mono">${BR.data.main.commit || '—'}</span> · ${BR.data.openPrs} PR đang mở · cập nhật ${when(BR.data.at)}</p></div>
+          <button class="btn sm" data-act="hb-reload">Đọc lại từ GitHub</button>
+        </div>
+        <div style="overflow-x:auto"><table class="tbl">
+          <tr><th>Thành viên</th><th>Nhánh</th><th>Commit</th><th>So với main</th><th>Tệp thay đổi</th><th>Pull Request</th></tr>
+          ${BR.data.members.map((m) => h`<tr>
+            <td><b>${m.name}</b></td>
+            <td class="mono">${ext(m.url, m.id)}</td>
+            <td class="mono">${m.commit || '—'}</td>
+            <td>${branchStatusHtml(m)}</td>
+            <td>${branchFilesHtml(m)}</td>
+            <td>${m.pr ? ext(m.pr.url, `#${m.pr.number} ${m.pr.title}`) : m.ahead && m.compareUrl ? ext(m.compareUrl, 'So sánh / mở PR') : h`<span class="muted">—</span>`}</td>
+          </tr>`)}
+        </table></div>
+      </section>`;
+  const runsBody = !PRUNS?.data
+    ? (PRUNS?.error ? h`<section class="card stack"><h2>Kho kết quả chạy · <span class="mono">kaggle-harness/ple-runs</span></h2><p class="small muted">${PRUNS.error}</p></section>`
+      : h`<section class="card"><p class="small muted" role="status">Đang đọc kho kết quả chạy…</p></section>`)
+    : h`<section class="card stack">
+        <div class="row" style="justify-content:space-between;gap:12px">
+          <div><h2>Kho kết quả chạy · <span class="mono">${PRUNS.data.repo}</span></h2>
+            <p class="small muted">${PRUNS.data.count} lượt chạy đã tự động merge vào kho riêng tư · cập nhật ${when(PRUNS.data.at)}</p></div>
+          <button class="btn sm" data-act="hpr-reload">Đọc lại</button>
+        </div>
+        ${PRUNS.data.runs.length ? h`<div style="overflow-x:auto"><table class="tbl">
+          <tr><th>Bài</th><th>Người chạy</th><th>Commit harness</th><th>Thư mục lượt</th></tr>
+          ${PRUNS.data.runs.slice(0, 30).map((r) => h`<tr>
+            <td><a class="mono task-link" href="${taskHref(r.task)}">${r.task}</a></td>
+            <td>${PEOPLE[r.member]?.name || r.member || '—'}</td>
+            <td class="mono">${r.commit || '—'}</td>
+            <td class="mono small">${ext(r.url, r.folder)}</td>
+          </tr>`)}
+        </table></div>` : h`<p class="small muted">Chưa có lượt chạy nào được upload. Chạy xong hãy bảo AI agent: "upload kết quả chạy này lên ple-runs".</p>`}
+      </section>`;
+  const cmdInit = `bash tools/team_git.sh init ${me}`;
+  const cmdSync = 'bash tools/team_git.sh sync';
+  const cmdPr = 'bash tools/team_git.sh pr "Mô tả ngắn thay đổi"';
+  const cmdUpload = `bash tools/upload_run_gh.sh <thư_mục_lượt> --member ${me}`;
+  return h`<div class="hz stack">
+    ${brBody}
+    ${runsBody}
+    <section class="card stack">
+      <h2>Quy trình không cần biết Git (AI agent tự chạy)</h2>
+      <p class="small muted">Kỹ sư chỉ cần nói chuyện với AI agent trong thư mục <span class="mono">hermes-bundle</span>. Agent tự commit trên nhánh riêng, tự merge <span class="mono">origin/main</span>, chỉ mở PR (không bao giờ tự merge vào <span class="mono">main</span>), và tự động upload + merge kết quả chạy vào <span class="mono">ple-runs</span>.</p>
+      <div style="overflow-x:auto"><table class="tbl">
+        <tr><th>Khi nào</th><th>Lệnh AI agent chạy</th><th></th></tr>
+        <tr><td>Lần đầu vào nhánh riêng (${PEOPLE[me]?.name || me})</td><td class="mono small">${cmdInit}</td><td><button class="quiet-act" data-act="hz-copy" data-text="${cmdInit}">Chép</button></td></tr>
+        <tr><td>Kéo bản mới nhất từ main</td><td class="mono small">${cmdSync}</td><td><button class="quiet-act" data-act="hz-copy" data-text="${cmdSync}">Chép</button></td></tr>
+        <tr><td>Gửi bản sửa lên team (mở PR, không tự merge)</td><td class="mono small">${cmdPr}</td><td><button class="quiet-act" data-act="hz-copy" data-text="${cmdPr}">Chép</button></td></tr>
+        <tr><td>Upload kết quả test (tự tạo PR &amp; tự merge vào ple-runs)</td><td class="mono small">${cmdUpload}</td><td><button class="quiet-act" data-act="hz-copy" data-text="${cmdUpload}">Chép</button></td></tr>
+      </table></div>
+    </section>
+  </div>`;
+}
+actions['hb-reload'] = () => loadBranches(true);
+actions['hpr-reload'] = () => loadPleRuns(true);
 
 // ---------- 2 · Run Insights: its own file since 2026-12-16 (public/runinsights.js: repo, pictures, the fast way) ----------
 actions['hz-reload'] = () => { DI = null; render(); };

@@ -27,7 +27,7 @@ export const SUBNAV = {
   'tai-lieu': [['', 'Mọi ngành'], ['E', 'Điện'], ['M', 'Cơ khí'], ['F', 'Phòng cháy'], ['C', 'Xây dựng'], ['S', 'Kết cấu'], ['G', 'Chung']],
   luot: [['', 'Các bài'], ['luot', 'Lượt có log'], ['bai-lam', 'Bài làm đã chạy']],
   'bang-diem': [['', 'Bảng điểm'], ['so-sanh', 'So sánh phiên bản']],
-  harness: [['', 'Tải harness'], ['run-insights', 'Run Insights']],
+  harness: [['', 'GitHub & Nhánh'], ['run-insights', 'Run Insights']],
   agent: [['', 'Một bài'], ['ma-tran', 'Ma trận 29 bài'], ['danh-muc', 'Danh mục note']],
 };
 // The query key that picks a sub-page: ?tab= for every page but "Tài liệu".

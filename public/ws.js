@@ -12,9 +12,7 @@ import { viewKanban, newKanbanDialog } from "./kanban.js";
 import { viewScoreboard, scoreboardFacts } from "./scoreboard.js";
 import { viewHarness, harnessFacts } from "./harness.js";
 import { enhancePage, openHelp, helpEntries } from "./reader.js";
-import { paintBell, startBell } from "./bell.js";
 import { viewDossier, workTarget } from "./dossier.js";
-import { startTweaks } from "./tweaks.js";
 import { legacyTarget, taskHref, workHref, worksHref, COMPARE_HREF, SUBNAV, SUB_ALWAYS, subHref, subOf } from "./routes.js";
 
 // ---------- zip, read in the browser without a library ----------
@@ -640,7 +638,6 @@ const routeOf = () => {
 };
 setRender(render);
 setNavPainter(() => paintNav());
-startBell();
 setFlowRunner((spec) => flow(spec));
 // Live numbers for the nav, the hero facts and the status bar.
 function counts() {
@@ -711,7 +708,6 @@ function paintNav() {
   $('#statusbar').innerHTML = S.d.host?.hosted
     ? h`<span class="live">Trực tuyến · dữ liệu ở kho của web · không ghi skills/ thật</span><span>${kn}<a href="#/don">${c.waiting} chờ duyệt</a> · Đăng nhập: <b>${who(S.as)}</b></span>`.s
     : h`<span class="live">Máy chủ local${location.port ? ` :${location.port}` : ''} · chỉ ghi vào .data/ · không ghi skills/ thật</span><span>${kn}<a href="#/don">${c.waiting} chờ duyệt</a> · Xem như <b>${who(S.as)}</b></span>`.s;
-  paintBell();
 }
 // Page head: a hero on a page's main view, a compact head with the area tile on a detail view (an item open).
 const HERO_FACTS = {
@@ -787,7 +783,6 @@ function render() {
     $('#main').innerHTML = view().s;
     decorateHead();
     enhancePage(); // reader support, the same on every page: term hints and "Trên trang này"
-    startTweaks(); // "Chỉnh giao diện" on the local web: the pencil, and Châu's renames, hidden parts and tokens (tweaks.js)
     S.route = route;
     const drop = $('#drop');
     if (drop) {
@@ -1003,7 +998,7 @@ window.addEventListener('beforeunload', () => { flushLater(); });
 // popover sheet ("Thêm" in the tab bar opens it), the top bar's tools move into that sheet, and the top bar keeps the
 // page title, the search and the bell. Nothing is dropped, only moved; going wide puts every tool back in its place.
 const NARROW = window.matchMedia('(max-width: 860px)');
-const TOP_TOOLS = ['.top .pill-status', '#tweak-btn', '#help-btn', '#view-btn', '#theme-btn', '.top label.as, #side-tools label.as'];
+const TOP_TOOLS = ['.top .pill-status', '#help-btn', '#view-btn', '#theme-btn', '.top label.as, #side-tools label.as'];
 function narrowMode(on) {
   const side = $('#side'); const tools = $('#side-tools'); const top = $('.top');
   if (!side || !tools || !top) return;
@@ -1013,10 +1008,10 @@ function narrowMode(on) {
   } else {
     if (side.matches(':popover-open')) side.hidePopover();
     side.removeAttribute('popover');
-    // Back in the top bar in their old order: status, bell, help, display, theme, "Xem như", account.
-    const bell = $('#bell-btn'); const acct = $('#acct');
-    const status = tools.querySelector('.pill-status'); if (status) top.insertBefore(status, bell);
-    for (const sel of ['#tweak-btn', '#help-btn', '#view-btn', '#theme-btn', 'label.as']) { const el = tools.querySelector(sel); if (el) top.insertBefore(el, acct); }
+    // Back in the top bar in their old order: status, help, display, theme, "Xem như", account.
+    const lang = $('#lang-btn'); const acct = $('#acct');
+    const status = tools.querySelector('.pill-status'); if (status) top.insertBefore(status, lang || acct);
+    for (const sel of ['#help-btn', '#view-btn', '#theme-btn', 'label.as']) { const el = tools.querySelector(sel); if (el) top.insertBefore(el, acct); }
   }
 }
 narrowMode(NARROW.matches);

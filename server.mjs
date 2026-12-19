@@ -14,14 +14,11 @@ import { execFile } from 'node:child_process';
 import { zipEntries, zipRead } from './lib/zip.mjs';
 import { workViews, workPdf, workAsset, workDocxMedia } from './lib/workview.mjs';
 import { lintWork } from './lib/worklint.mjs';
-import { buildTelemetry } from './lib/telemetry.mjs';
 import { readHarnessZip, canFile, compareHarness, harnessFile, HC_ZIP_MAX, cleanAbout } from './lib/harnesscheck.mjs';
-import { summarizeTree, TREE_URL } from './lib/harnessrepo.mjs';
+import { summarizeTree, TREE_URL, HARNESS_REPO, RUNS_REPO, REF_RE, summarizeBranches, summarizeCompare, summarizeRunsTree, summarizeSnapshotTree } from './lib/harnessrepo.mjs';
 import { normalizeText, textHash, diffHunks, threeWayMerge, resolveBlocks, lessonSnapshot, lessonHash, mergeLessonFields, createWriteQueue } from './lib/merge3.mjs';
 import { fileBackend, redisBackend, redisEnv, storeEnvNames, DIST_ID } from './lib/backend.mjs';
 import { authRoute, sessionUser } from './lib/auth.mjs';
-import { CHAT_TYPE, CHAT_ITEM, cleanText as chatText, cleanLink as chatLink, safeFileName as chatFileName, fileProblem as chatFileProblem,
-  extOf as chatExt, canDelete as chatCanDelete, replyRoot as chatReplyRoot, deletePlan as chatDeletePlan, overflow as chatOverflow, logLine as chatLogLine } from './lib/chat.mjs';
 import { isHarnessMarker, harnessZipFiles } from './lib/docrules.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -402,8 +399,21 @@ const ANN_TAG_LABEL = { sai_vat_ly: 'sai vật lý / tiêu chuẩn', thieu: 'thi
 // "Soát mù ẩn điểm": the engineer's own judgement of a work before its score is shown (one per person and work).
 const BLIND_LEVELS = ['cao', 'trung_binh', 'thap'];
 const cut = (v, n) => String(v ?? '').replace(/\r/g, '').slice(0, n);
-// GET /api/telemetry, one answer per discipline kept this long (the run digests change only when a run is added).
-const TELE = new Map(); const TELE_TTL = 120e3;
+// Shared GitHub REST helper (60s TTL cache) for private kaggle-harness/hermes-bundle & kaggle-harness/ple-runs.
+const GH_CACHE = new Map();
+const GH_TTL = 60e3;
+async function ghJson(apiUrl, fresh = false) {
+  const hit = GH_CACHE.get(apiUrl);
+  if (hit && !fresh && Date.now() - hit.at < GH_TTL) return { data: hit.data, at: hit.at, cached: true };
+  const headers = { accept: 'application/vnd.github+json', 'user-agent': 'ple-workspace' };
+  if (process.env.GITHUB_TOKEN) headers.authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  const r = await fetch(apiUrl, { headers, signal: AbortSignal.timeout(10e3) });
+  if (!r.ok) throw new Error(`GitHub trả ${r.status}${r.status === 404 && !process.env.GITHUB_TOKEN ? ' (thiếu GITHUB_TOKEN cho repo riêng tư)' : ''}`);
+  const data = await r.json();
+  const entry = { at: Date.now(), data };
+  GH_CACHE.set(apiUrl, entry);
+  return { data, at: entry.at, cached: false };
+}
 // The members' folders of the GitHub repo (harness/<member>/…, lib/harnessrepo.mjs): the raw tree is kept HREPO_TTL so the
 // page asks GitHub at most once in 5 minutes (60 calls an hour without a token). GITHUB_TOKEN, if set, only raises that
 // limit; the repo is public. A failed call keeps showing the last tree, marked stale.
@@ -687,12 +697,63 @@ export function normalizeRun(d) {
 // store): one read is shared for a few seconds, and an upload or a delete on this server drops it at once.
 let UPLOADED = null;
 const UPLOADED_TTL = 3000;
+// Fetch and cache ple-run.json digests from private kaggle-harness/ple-runs (active when GITHUB_TOKEN is set).
+let PLE_RUNS_DIGESTS = null;
+const PLE_RUNS_TTL = 60e3;
+async function pleRunsDigests() {
+  if (!process.env.GITHUB_TOKEN) return [];
+  if (PLE_RUNS_DIGESTS && Date.now() - PLE_RUNS_DIGESTS.at < PLE_RUNS_TTL) return PLE_RUNS_DIGESTS.list;
+  try {
+    const got = await ghJson(`https://api.github.com/repos/${RUNS_REPO}/git/trees/main?recursive=1`);
+    const sum = summarizeRunsTree(got.data, { repo: RUNS_REPO, branch: 'main' });
+    const list = [];
+    await Promise.all(sum.runs.slice(0, 40).map(async (r) => {
+      if (!r.files.includes('ple-run.json')) return;
+      try {
+        const rawUrl = `https://api.github.com/repos/${RUNS_REPO}/contents/runs/${encodeURIComponent(r.task)}/${encodeURIComponent(r.folder)}/ple-run.json`;
+        const c = await ghJson(rawUrl);
+        if (!c?.data?.content) return;
+        const d = JSON.parse(Buffer.from(c.data.content, 'base64').toString('utf8'));
+        if (!d?.trace || !Array.isArray(d.timeline)) return;
+        const secs = (Number(d.minutes_used) || 0) * 60;
+        d.harness_commit ||= r.commit || '';
+        d.upload = {
+          by: r.member || 'hoc',
+          at: d.started || new Date().toISOString(),
+          name: r.folder,
+          bytes: Number(c.data.size) || 0,
+          source: 'ple-runs',
+          url: r.url,
+          summary: {
+            score: typeof d.score === 'number' ? d.score : null,
+            status: d.ended === 'answered' ? 'ok' : String(d.ended || 'ok'),
+            harness: String(d.harness || 'hermes-harness'),
+            measured: typeof d.measured === 'boolean' ? d.measured : typeof d.score === 'number',
+            model: String(d.model || ''),
+            judge: String(d.judge_model || ''),
+            date: String(d.started || ''),
+            seconds: secs,
+          },
+        };
+        list.push(d);
+      } catch { /* skip single unreadable run file */ }
+    }));
+    PLE_RUNS_DIGESTS = { at: Date.now(), list };
+    return list;
+  } catch {
+    return PLE_RUNS_DIGESTS?.list || [];
+  }
+}
 function uploadedDigests() {
   if (!UPLOADED || Date.now() - UPLOADED.at > UPLOADED_TTL) {
     const p = (async () => {
       const out = [];
+      const seen = new Set();
       for (const d of await BE.runs()) {
-        if (d?.trace && d.upload && Array.isArray(d.timeline)) out.push(d);
+        if (d?.trace && d.upload && Array.isArray(d.timeline)) { out.push(d); seen.add(d.trace); }
+      }
+      for (const d of await pleRunsDigests()) {
+        if (d?.trace && !seen.has(d.trace)) { out.push(d); seen.add(d.trace); }
       }
       return out;
     })();
@@ -743,7 +804,8 @@ async function runsNotes(all) {
         excerpt: String(fl.excerpt || '').slice(0, 400), source: fl.source || '' })) };
     r.tokens = d.usage?.total_tokens ?? null; r.steps = d.tool_calls ?? (d.timeline || []).length;
     if (d.upload) {
-      r.uploaded = { by: d.upload.by, at: d.upload.at, name: d.upload.name, bytes: d.upload.bytes, ...uploadFacts(d) };
+      r.uploaded = { by: d.upload.by, at: d.upload.at, name: d.upload.name, bytes: d.upload.bytes, ...(d.upload.source ? { source: d.upload.source, url: d.upload.url } : {}), ...uploadFacts(d) };
+      if (d.harness_commit) r.harness_commit = d.harness_commit;
       const sc = uploadScore(d); if (sc) Object.assign(r, sc);
       r.harness ||= r.uploaded.harness;
     } else {
@@ -1186,21 +1248,100 @@ export async function handle(req, res) {
           return send(res, 502, { error: `Không đọc được kho GitHub: ${e.message}` });
         }
       }
-      // "Sức khỏe Tool & Skill" (public/telemetry.js): counted from every run digest, the scores and the notes, per
-      // discipline. Kept in RAM for TELE_TTL (fresh=1 counts again); only counts, names of notes and tools, and the
-      // first word of a command from an allowlist go out (lib/telemetry.mjs), never a path or a task's text.
-      if (path === '/api/telemetry') {
-        const disc = ['E', 'M', 'C', 'S'].includes(url.searchParams.get('disc')) ? url.searchParams.get('disc') : '';
-        const hit = TELE.get(disc);
-        if (hit && Date.now() - hit.at < TELE_TTL && url.searchParams.get('fresh') !== '1') return send(res, 200, { ...hit.data, cached: true });
-        const own = [];
-        for (const f of (await BE.digestNames()).filter((x) => x.endsWith('-task.json'))) own.push(await readDigest(f));
-        const uploaded = (await uploadedDigests()).map((d) => ({ ...d, ...(uploadScore(d) || { score: null, valid: false }) }));
-        const skillNames = [...await BE.skills()].map(([name]) => ({ name, ...noteInfo(name) }));
-        const agentTools = (await BE.dist().catch(() => null))?.agent_tools || [];
-        const data = { ...buildTelemetry({ runs: [...own, ...uploaded], scores: await scores(), skillNames, agentTools, tasks: (await briefs()).tasks, filter: { disc } }), at: new Date().toISOString() };
-        TELE.set(disc, { at: Date.now(), data });
-        return send(res, 200, data);
+      // Live branch & PR status from private kaggle-harness/hermes-bundle (requires GITHUB_TOKEN in env).
+      if (path === '/api/harness-branches') {
+        const fresh = url.searchParams.get('fresh') === '1';
+        try {
+          const [brRes, prRes] = await Promise.all([
+            ghJson(`https://api.github.com/repos/${HARNESS_REPO}/branches?per_page=100`, fresh),
+            ghJson(`https://api.github.com/repos/${HARNESS_REPO}/pulls?state=open&base=main&per_page=50`, fresh),
+          ]);
+          const brNames = new Set((Array.isArray(brRes.data) ? brRes.data : []).map((b) => b.name));
+          const comparisons = {};
+          await Promise.all(USERS.filter((u) => brNames.has(u)).map(async (u) => {
+            try {
+              const cmp = await ghJson(`https://api.github.com/repos/${HARNESS_REPO}/compare/main...${encodeURIComponent(u)}`, fresh);
+              comparisons[u] = cmp.data;
+            } catch { /* single branch compare failure does not block others */ }
+          }));
+          const sum = summarizeBranches({ repo: HARNESS_REPO, mainBranch: 'main', branches: brRes.data, comparisons, pulls: prRes.data, users: USERS, names: NAME });
+          return send(res, 200, { ...sum, at: new Date(brRes.at).toISOString(), cached: brRes.cached });
+        } catch (e) {
+          return send(res, 502, { error: `Không đọc được nhánh GitHub (${HARNESS_REPO}): ${e.message}` });
+        }
+      }
+      // File-level commit diff between two harness commits/branches on kaggle-harness/hermes-bundle (used by Compare 2 Runs).
+      if (path === '/api/github-compare') {
+        const base = String(url.searchParams.get('base') || '').trim();
+        const head = String(url.searchParams.get('head') || '').trim();
+        if (!REF_RE.test(base) || !REF_RE.test(head) || base.includes('..') || head.includes('..')) {
+          return send(res, 400, { error: 'Thiếu hoặc sai định dạng base/head commit' });
+        }
+        try {
+          const got = await ghJson(`https://api.github.com/repos/${HARNESS_REPO}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`, url.searchParams.get('fresh') === '1');
+          return send(res, 200, { ...summarizeCompare(got.data, { repo: HARNESS_REPO, base, head }), at: new Date(got.at).toISOString(), cached: got.cached });
+        } catch (e) {
+          return send(res, 502, { error: `Không so được commit ${base}..${head}: ${e.message}` });
+        }
+      }
+      // Run archive index from private kaggle-harness/ple-runs (runs/<task>/<trace>-<member>-<sha7>/).
+      if (path === '/api/ple-runs') {
+        try {
+          const got = await ghJson(`https://api.github.com/repos/${RUNS_REPO}/git/trees/main?recursive=1`, url.searchParams.get('fresh') === '1');
+          return send(res, 200, { ...summarizeRunsTree(got.data, { repo: RUNS_REPO, branch: 'main' }), at: new Date(got.at).toISOString(), cached: got.cached });
+        } catch (e) {
+          return send(res, 502, { error: `Không đọc được kho kết quả (${RUNS_REPO}): ${e.message}` });
+        }
+      }
+      // Point-in-time file tree at a specific commit/branch on kaggle-harness/hermes-bundle (Snapshot Explorer).
+      if (path === '/api/github-tree') {
+        const ref = String(url.searchParams.get('ref') || 'main').trim();
+        if (!REF_RE.test(ref) || ref.includes('..')) return send(res, 400, { error: 'Sai định dạng commit/nhánh' });
+        try {
+          const got = await ghJson(`https://api.github.com/repos/${HARNESS_REPO}/git/trees/${encodeURIComponent(ref)}?recursive=1`, url.searchParams.get('fresh') === '1');
+          return send(res, 200, { ...summarizeSnapshotTree(got.data, { repo: HARNESS_REPO, ref }), at: new Date(got.at).toISOString(), cached: got.cached });
+        } catch (e) {
+          return send(res, 502, { error: `Không đọc được cây tệp tại ${ref}: ${e.message}` });
+        }
+      }
+      // Point-in-time file content at a specific commit/branch on kaggle-harness/hermes-bundle.
+      if (path === '/api/github-file') {
+        const ref = String(url.searchParams.get('ref') || 'main').trim();
+        const rel = String(url.searchParams.get('path') || '').trim().replace(/^\/+/, '');
+        if (!REF_RE.test(ref) || ref.includes('..') || !rel || rel.includes('..') || /[^\w./@+-]/.test(rel)) {
+          return send(res, 400, { error: 'Thiếu hoặc sai định dạng ref/path' });
+        }
+        try {
+          const encPath = rel.split('/').map(encodeURIComponent).join('/');
+          const got = await ghJson(`https://api.github.com/repos/${HARNESS_REPO}/contents/${encPath}?ref=${encodeURIComponent(ref)}`, url.searchParams.get('fresh') === '1');
+          const rawText = got?.data?.content ? Buffer.from(got.data.content, 'base64').toString('utf8') : '';
+          return send(res, 200, {
+            repo: HARNESS_REPO, ref, path: rel,
+            size: Number(got?.data?.size) || rawText.length,
+            truncated: rawText.length > 120000,
+            content: rawText.slice(0, 120000),
+            htmlUrl: got?.data?.html_url || `https://github.com/${HARNESS_REPO}/blob/${encodeURIComponent(ref)}/${encPath}`,
+          });
+        } catch (e) {
+          return send(res, 502, { error: `Không đọc được tệp ${rel} tại ${ref}: ${e.message}` });
+        }
+      }
+      // Read a sanitized audit/report file from private kaggle-harness/ple-runs (e.g. api-request-audit.log).
+      if (path === '/api/ple-run-file') {
+        const task = String(url.searchParams.get('task') || '').trim();
+        const folder = String(url.searchParams.get('folder') || '').trim();
+        const file = String(url.searchParams.get('file') || '').trim();
+        const ALLOW = new Set(['api-request-audit.log', 'bao-cao-log.md', 'final_message.md', 'harness-version.json', 'summary.json']);
+        if (!/^[\w-]+$/.test(task) || !/^[\w.-]+$/.test(folder) || !ALLOW.has(file)) {
+          return send(res, 400, { error: 'Tham số task/folder/file không hợp lệ' });
+        }
+        try {
+          const got = await ghJson(`https://api.github.com/repos/${RUNS_REPO}/contents/runs/${encodeURIComponent(task)}/${encodeURIComponent(folder)}/${encodeURIComponent(file)}`);
+          const rawText = got?.data?.content ? Buffer.from(got.data.content, 'base64').toString('utf8') : '';
+          return send(res, 200, { repo: RUNS_REPO, task, folder, file, size: Number(got?.data?.size) || rawText.length, content: rawText.slice(0, 120000) });
+        } catch (e) {
+          return send(res, 404, { error: `Không tìm thấy ${file} trong lượt này (${e.message})` });
+        }
       }
       // What the hackathon project packed for the team (Harness & Tool page): harness versions, tool groups, the work
       // of each run. Read-only project data; shape and limits are set in lib/backend.mjs (distIndex).
@@ -1289,14 +1430,6 @@ export async function handle(req, res) {
         if (!buf) return send(res, 404, { error: 'Không có tool này' });
         return sendDownload(res, buf, old ? old.fileName : t.fileName);
       }
-      // The file sent with a message of the team's chat (lib/chat.mjs), always as a download.
-      const cf = path.match(/^\/api\/chat-file\/([\w-]{1,40})$/);
-      if (cf) {
-        const m = state.comments.find((c) => c.type === CHAT_TYPE && c.item === CHAT_ITEM && c.id === cf[1]);
-        const buf = m?.file?.key ? await BE.getFile(m.file.key) : null;
-        if (!buf) return send(res, 404, { error: 'Không còn tệp này' });
-        return sendDownload(res, buf, m.file.name);
-      }
       // A project pack: the zip as it was sent (?v=<n> an earlier version while its bytes are kept), or its summary page.
       const pf = path.match(/^\/api\/pack-(file|doc)\/([\w-]{3,40})$/);
       if (pf) {
@@ -1347,7 +1480,8 @@ export async function handle(req, res) {
       if (rm) {
         const f = (await BE.digestNames()).find((x) => x === `${rm[1]}.json`);
         if (!f) {
-          const d = await BE.getRun(rm[1]);
+          let d = await BE.getRun(rm[1]);
+          if (!d?.upload) d = (await pleRunsDigests()).find((x) => x.trace === rm[1]) || null;
           if (!d?.upload) return send(res, 404, { error: 'Không có bản tóm tắt log này' });
           return send(res, 200, { run: { ...d, opened: openedNotes(d) }, score: uploadScore(d), catalog: await flagCatalog() });
         }
@@ -1775,16 +1909,6 @@ export async function handle(req, res) {
       await save(state);
       return send(res, 200, { blindReview: old || review, blindReviews: state.blindReviews });
     }
-    // "Chỉnh giao diện" (public/tweaks.js, Châu 2026-12-14): on the local web only, a rename, a hidden part, a note for
-    // Claude and two look tokens, kept until Claude moves them into the code. The hosted web takes its look from the code.
-    if (path === '/api/ui-tweaks') {
-      if (HOSTED) return send(res, 403, { error: 'Chế độ chỉnh giao diện chỉ có ở bản chạy trên máy' });
-      const t = cleanTweaks(b.tweaks);
-      if (t.error) return send(res, 400, { error: t.error });
-      state.uiTweaks = t.value;
-      await save(state);
-      return send(res, 200, { uiTweaks: state.uiTweaks });
-    }
     // "Chốt mới nhất của đội": at most three short lines Châu pins at the top of every desk. Empty text takes it down.
     if (path === '/api/pin') {
       if (b.by !== 'chau') return send(res, 403, { error: 'Chỉ Châu ghim chốt của đội' });
@@ -1796,16 +1920,6 @@ export async function handle(req, res) {
       log(state, b.by, text ? 'ghim chốt mới của đội' : 'gỡ bảng tin ghim', '#/ban');
       await save(state);
       return send(res, 200, { pin: state.pin });
-    }
-    // The bell was opened: what is listed now counts as seen for this person (mentions keep their own read mark).
-    if (path === '/api/bell-seen') {
-      if (!USERS.includes(b.by)) return send(res, 400, { error: 'Chọn người ở ô "Xem như" trước' });
-      const before = state.bellSeen[b.by] || {};
-      const harness = DIST_ID.test(String(b.harness || '')) ? String(b.harness) : before.harness || '';
-      const now = new Date().toISOString();
-      state.bellSeen[b.by] = { at: now, harness, harnessAt: harness && harness === before.harness ? before.harnessAt || now : now };
-      await save(state);
-      return send(res, 200, { seen: state.bellSeen[b.by] });
     }
     if (path === '/api/file-meta') {
       const f = state.files.find((x) => x.id === b.id);
@@ -2196,63 +2310,6 @@ export async function handle(req, res) {
       }
       await save(state);
       return send(res, 200, { engCheck: state.engChecks[b.trace] });
-    }
-    // The team's chat (public/chat.js, rules in lib/chat.mjs): a message is a comment of type 'team', so @Tên reaches
-    // the bell and the desk, and POST /api/comment-read marks it read, as for any comment. From the page only, here too.
-    if (path === '/api/chat' || path === '/api/chat-delete') {
-      if (req.headers['x-requested-with'] !== 'ple') return send(res, 403, { error: 'Yêu cầu không đến từ trang của web' });
-      if (!USERS.includes(b.by)) return send(res, 400, { error: 'Chọn người ở ô "Xem như" trước' });
-    }
-    if (path === '/api/chat') {
-      const text = chatText(b.text);
-      const { link, error: linkError } = chatLink(b.link);
-      if (linkError) return send(res, 400, { error: linkError });
-      const hasFile = b.data !== undefined && b.data !== null && b.data !== '';
-      if (!text && !link && !hasFile) return send(res, 400, { error: 'Viết nội dung, dán link hay kèm tệp trước' });
-      let root = null;
-      if (b.reply) {
-        root = chatReplyRoot(state.comments, String(b.reply));
-        if (!root) return send(res, 404, { error: 'Tin bạn trả lời đã bị xóa' });
-      }
-      let file = null;
-      if (hasFile) {
-        const data = Buffer.from(String(b.data), 'base64');
-        const name = chatFileName(b.fileName);
-        const why = chatFileProblem(b.fileName, data.length);
-        if (why) return send(res, data.length > MAX_UPLOAD ? 413 : 400, { error: why });
-        const ext = chatExt(name);
-        // Key files inside a zip, and text that looks like a key or token, are refused as for a posted tool.
-        const found = toolProblems(name, ext === 'zip' ? 'zip' : ext, data);
-        if (found.length) return send(res, 422, { error: found.slice(0, 3).join(' · '), problems: found.slice(0, 20) });
-        file = { key: `m${Date.now().toString(36)}${randomBytes(3).toString('hex')}`, name, size: data.length, ext };
-        await BE.putFile(file.key, data);
-      }
-      const row = { id: nextId(state, 'C'), type: CHAT_TYPE, item: CHAT_ITEM, by: b.by, text, at: new Date().toISOString(), mentions: mentionsIn(text, b.by), read: {},
-        ...(link ? { link } : {}), ...(file ? { file } : {}), ...(root ? { reply: root.id } : {}) };
-      state.comments.push(row);
-      const old = chatOverflow(state.comments);
-      if (old.ids.size) state.comments = state.comments.filter((c) => !(c.type === CHAT_TYPE && c.item === CHAT_ITEM && old.ids.has(c.id)));
-      log(state, b.by, `${chatLogLine(text, file?.name, !!root)}${row.mentions.length ? `, nhắc ${row.mentions.map((u) => NAME[u]).join(', ')}` : ''}`, '#/ban');
-      // A save that loses a race runs the step again with a new key: drop the bytes this attempt stored.
-      try { await save(state); } catch (e) { if (file) await BE.delFile(file.key).catch(() => {}); throw e; }
-      for (const k of old.files) await BE.delFile(k).catch(() => {});
-      return send(res, 200, { message: row, dropped: [...old.ids] });
-    }
-    if (path === '/api/chat-delete') {
-      const plan = chatDeletePlan(state.comments, String(b.id || ''));
-      if (!plan || plan.msg.deleted) return send(res, 404, { error: 'Không có tin này' });
-      if (!chatCanDelete(b.by, plan.msg)) return send(res, 403, { error: 'Chỉ người viết hay Châu xóa được tin này' });
-      const m = plan.msg;
-      if (plan.remove) state.comments = state.comments.filter((c) => c !== m);
-      else { Object.assign(m, { text: '', mentions: [], deleted: true, deletedBy: b.by, deletedAt: new Date().toISOString() }); delete m.link; delete m.file; }
-      // The last answer of a taken-back first message leaves with it: nothing of the thread is left to read.
-      if (m.reply && !state.comments.some((c) => c.type === CHAT_TYPE && c.item === CHAT_ITEM && c.reply === m.reply)) {
-        state.comments = state.comments.filter((c) => !(c.type === CHAT_TYPE && c.item === CHAT_ITEM && c.id === m.reply && c.deleted));
-      }
-      log(state, b.by, `xóa một tin ${m.by === b.by ? 'của mình' : `của ${NAME[m.by] || m.by}`} ở Trao đổi chung`, '#/ban');
-      await save(state);
-      for (const k of plan.files) await BE.delFile(k).catch(() => {});
-      return send(res, 200, { deleted: m.id, kept: !plan.remove });
     }
     if (path === '/api/comment') {
       const text = String(b.text || '').trim().slice(0, 2000);
