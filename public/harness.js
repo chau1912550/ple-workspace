@@ -312,56 +312,30 @@ function memberRunBadgesHtml(m) {
     return h`<a class="chip small ${tone}" href="#/luot/${encodeURIComponent(r.trace)}" title="${r.task}: ${scoreStr}${deltaStr} · mở nhật ký lượt (${when(r.started)})" style="text-decoration:none"><span class="mono">${r.task}</span><b>${scoreStr}</b>${deltaStr || cleanTag ? h`<span class="small muted">${deltaStr.trim()}${cleanTag}</span>` : ''}</a>`;
   })}</div>`;
 }
-// Each member's copy of the harness, said in plain words (Châu, 2026-12-19: "khó nhìn quá để hiểu"): one card per member
-// with what their copy is compared with the team's copy (main), and the one thing to do next. No git words in the
-// headline; the commit and the file list stay below for whoever wants them.
-const PART_OF = (f) => (String(f).split('/').length > 1 ? String(f).split('/')[0] : 'gốc');
-function branchState(m) {
-  if (!m.exists) return { tone: 'idle', head: 'Chưa có bản riêng', next: 'Bảo AI agent chạy bước 1 bên dưới để tạo bản riêng.' };
-  if (m.pr) return { tone: 'wait', head: `Đang chờ duyệt: ${m.ahead} thay đổi`, next: 'Châu hoặc người được giao mở yêu cầu duyệt, xem rồi gộp vào bản chung.' };
-  if (m.ahead) return { tone: 'todo', head: `Có ${m.ahead} thay đổi chưa gửi duyệt`, next: 'Bảo AI agent chạy bước 3 (gửi bản sửa lên đội).' };
-  if (m.behind) return { tone: 'old', head: 'Đang dùng bản cũ', next: 'Bảo AI agent chạy bước 2 (kéo bản mới nhất).' };
-  return { tone: 'ok', head: 'Giống bản chung', next: '' };
-}
+// Each member's copy of the harness: who updated last and when (Châu, 2026-12-19: "bỏ cái hiệu ứng dùng bản cũ ra đi,
+// cứ update cái nào mới nhất và thời gian là được"). No state against the team's copy (old, ahead, same): only the rank
+// by last update, the time, what the update said, the latest scores and the links.
 function memberCard(m, rank) {
-  const st = branchState(m);
-  const parts = {};
-  for (const f of m.files || []) parts[PART_OF(f.filename)] = (parts[PART_OF(f.filename)] || 0) + 1;
-  return h`<article class="card gb-card gb-${st.tone}" aria-labelledby="gb-${m.id}">
-    <div class="gb-top">${rank ? h`<span class="hz-rank sm${rank === 1 ? ' is-new' : ''}" aria-hidden="true">${rank}</span>` : ''}<h3 id="gb-${m.id}"><span class="sr">${rank ? `Thứ ${rank} theo lần cập nhật: ` : ''}</span>${m.name}</h3><span class="gb-dot" aria-hidden="true"></span></div>
-    ${m.updatedAt ? h`<p class="small gb-when">${rank === 1 ? h`<span class="hz-newtag"><span class="hz-pulse" aria-hidden="true"></span>Mới cập nhật nhất</span> · ` : ''}<span title="${when(m.updatedAt)}">Cập nhật ${ago(m.updatedAt)}</span></p>${m.message ? h`<p class="small gb-msg" title="${m.message}">“${m.message}”</p>` : ''}` : ''}
-    <p class="gb-head">${st.head}</p>
-    ${m.exists && m.behind && st.tone !== 'old' ? h`<p class="small gb-warn">Thiếu ${m.behind} cập nhật mới của bản chung.</p>` : ''}
-    ${st.next ? h`<p class="small muted">${st.next}</p>` : ''}
-    ${m.files?.length ? h`<details class="gb-files"><summary>Sửa ${m.files.length} tệp: ${Object.entries(parts).map(([k, n]) => `${k} ${n}`).join(', ')}</summary>
-      <ul class="small mono">${m.files.map((f) => h`<li>${f.filename} <span class="muted">(+${f.additions}/-${f.deletions})</span></li>`)}</ul></details>` : ''}
+  return h`<article class="card gb-card" aria-labelledby="gb-${m.id}">
+    <div class="gb-top">${rank ? h`<span class="hz-rank sm${rank === 1 ? ' is-new' : ''}" aria-hidden="true">${rank}</span>` : ''}<h3 id="gb-${m.id}"><span class="sr">${rank ? `Thứ ${rank} theo lần cập nhật: ` : ''}</span>${m.name}</h3></div>
+    ${m.updatedAt ? h`<p class="small gb-when">${rank === 1 ? h`<span class="hz-newtag"><span class="hz-pulse" aria-hidden="true"></span>Mới cập nhật nhất</span> · ` : ''}<span title="${when(m.updatedAt)}">Cập nhật ${ago(m.updatedAt)}</span></p>${m.message ? h`<p class="small gb-msg" title="${m.message}">“${m.message}”</p>` : ''}`
+      : h`<p class="small gb-when">Chưa cập nhật lần nào</p>`}
     ${(() => { const runs = memberRunBadgesHtml(m); return runs ? h`<div class="gb-runs"><span class="small muted">Điểm test gần nhất</span>${runs}</div>` : ''; })()}
     <div class="row gb-acts">
-      ${m.pr ? h`<a class="btn sm primary" href="${m.pr.url}" target="_blank" rel="noopener noreferrer">Mở yêu cầu duyệt #${m.pr.number}</a>`
-        : m.ahead && m.compareUrl ? h`<a class="btn sm" href="${m.compareUrl}" target="_blank" rel="noopener noreferrer">Xem thay đổi</a>` : ''}
+      ${m.pr ? h`<a class="btn sm primary" href="${m.pr.url}" target="_blank" rel="noopener noreferrer">Mở yêu cầu duyệt #${m.pr.number}</a>` : ''}
       ${m.exists ? h`<a class="quiet-act" href="${m.url}" target="_blank" rel="noopener noreferrer">Bản của ${m.name} trên GitHub</a>` : ''}
     </div>
   </article>`;
 }
-function teamSentence(d) {
-  const ms = d.members;
-  const same = ms.filter((m) => branchState(m).tone === 'ok').length;
-  const wait = ms.filter((m) => m.pr).length;
-  const todo = ms.filter((m) => !m.pr && m.ahead).length;
-  const old = ms.filter((m) => m.exists && m.behind).length;
-  const none = ms.filter((m) => !m.exists).length;
-  const bits = [wait && `${wait} bản sửa đang chờ duyệt`, todo && `${todo} người có thay đổi chưa gửi`, old && `${old} người đang dùng bản cũ`, none && `${none} người chưa có bản riêng`].filter(Boolean);
-  const latest = [...ms].filter((m) => m.updatedAt).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))[0];
-  return { same, total: ms.length, latest, text: bits.length ? bits.join(' · ') : 'Cả đội đang dùng đúng bản chung.' };
-}
+const latestMember = (d) => [...d.members].filter((m) => m.updatedAt).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))[0];
 function tabGithubHarness() {
   if (!BR || (!BR.busy && !BR.data && !BR.error)) loadBranches();
   if (!PRUNS || (!PRUNS.busy && !PRUNS.data && !PRUNS.error)) loadPleRuns();
   const me = S.as || 'hoc';
   const archivedRunsCount = PRUNS?.data ? PRUNS.data.count : (S.d?.runs || []).filter((r) => r.uploaded?.source === 'ple-runs').length;
-  const ts = BR?.data ? teamSentence(BR.data) : null;
+  const latest = BR?.data ? latestMember(BR.data) : null;
   const summaryBar = h`<div class="prop-bar" style="gap:10px">
-    <span>${ts?.latest ? h`<span class="hz-newtag"><span class="hz-pulse" aria-hidden="true"></span>Mới nhất:</span> <b>${ts.latest.name}</b> cập nhật ${ago(ts.latest.updatedAt)}${ts.latest.message ? h` · <span class="gb-msg-inline">“${ts.latest.message}”</span>` : ''}<br>` : ''}${ts ? h`<b>${ts.same}/${ts.total}</b> người giống bản chung · ${ts.text}` : 'Đang đọc bản của từng người…'} · <b>${archivedRunsCount}</b> lượt chạy đã lưu</span>
+    <span>${latest ? h`<span class="hz-newtag"><span class="hz-pulse" aria-hidden="true"></span>Mới nhất:</span> <b>${latest.name}</b> cập nhật ${ago(latest.updatedAt)}${latest.message ? h` · <span class="gb-msg-inline">“${latest.message}”</span>` : ''}` : BR?.data ? 'Chưa ai cập nhật bản riêng' : 'Đang đọc bản của từng người…'} · <b>${archivedRunsCount}</b> lượt chạy đã lưu</span>
     <a class="btn sm primary" href="${subHref('harness', 'run-insights')}">Mở Run Insights &amp; So sánh</a>
   </div>`;
   const brBody = !BR?.data
@@ -373,9 +347,6 @@ function tabGithubHarness() {
             <p class="small muted"><b>Bản chung</b> là bản cả đội dùng để nộp (${ext(BR.data.main.url, h`<span class="mono">main</span>`)}${BR.data.main.updatedAt ? `, cập nhật ${ago(BR.data.main.updatedAt)}` : ''}). Thẻ xếp theo lần cập nhật, <b>số 1 là mới nhất</b>. Mỗi người sửa trên <b>bản riêng</b> mang tên mình, rồi gửi duyệt để gộp vào bản chung.</p></div>
           <button class="btn sm" data-act="hb-reload">Đọc lại</button>
         </div>
-        <ul class="gb-legend small" aria-label="Chú giải">
-          <li><span class="gb-dot gb-ok"></span>Giống bản chung</li><li><span class="gb-dot gb-todo"></span>Có thay đổi chưa gửi</li>
-          <li><span class="gb-dot gb-wait"></span>Đang chờ duyệt</li><li><span class="gb-dot gb-old"></span>Đang dùng bản cũ</li><li><span class="gb-dot gb-idle"></span>Chưa có bản riêng</li></ul>
         <div class="gb-cards">${(() => {
           // Newest update first; a member with no branch goes last. Rank = place in that order (1 = newest).
           const ordered = [...BR.data.members].sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0));
