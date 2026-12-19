@@ -56,7 +56,7 @@ export function compareView(t, works, so, branch = '', mode = 'run') {
   const targetBranch = viewMode === 'harness' && TEAM_BRANCHES.includes(branch) ? branch : '';
   const key = `${A.id},${B.id},${targetBranch},${viewMode}`;
   if (VIEW.key !== key) Object.assign(VIEW, { key, file: '' });
-  setTimeout(() => mountCompare(A, B, targetBranch, viewMode), 0);
+  setTimeout(() => mountCompare(A, B, targetBranch, viewMode, t.disc), 0);
   const pick = (side, cur, other) => h`<label class="dz-so-pick"><span>Lượt ${side}</span><select data-chg="dz-so" data-side="${side}" data-task="${t.id}" data-other="${other.id}" data-br="${targetBranch}" data-mode="${viewMode}">
     ${works.map((w) => h`<option value="${w.id}" ${w.id === cur.id ? 'selected' : ''}>${optText(w)}</option>`)}</select></label>`;
   const tabRunHref = `${runPairHref(t.id, A.id, B.id)}&mode=run`;
@@ -120,7 +120,7 @@ changes['dz-so-br'] = (el) => {
 actions['dz-so-swap'] = (el) => { location.hash = `${runPairHref(el.dataset.task, el.dataset.b, el.dataset.a)}&mode=${encodeURIComponent(el.dataset.mode || 'run')}`; };
 
 const STATUS = { same: 'giống', changed: 'khác', onlyA: 'chỉ A', onlyB: 'chỉ B' };
-async function mountCompare(A, B, targetBranch = '', viewMode = 'run') {
+async function mountCompare(A, B, targetBranch = '', viewMode = 'run', taskDisc = '') {
   const root = document.getElementById('dz-so');
   if (!root || root.dataset.key !== `${A.id},${B.id},${targetBranch},${viewMode}`) return;
   const box = root.querySelector('#dz-so-diff'); const files = root.querySelector('#dz-so-files'); const c3 = root.querySelector('#dz-so-c3');
@@ -176,7 +176,15 @@ async function mountCompare(A, B, targetBranch = '', viewMode = 'run') {
     } else {
       try {
         const cmp = await api(`/api/github-compare?base=${encodeURIComponent(shaA)}&head=${encodeURIComponent(shaB)}`);
-        mountMultiFileDiff(hdBox, cmp);
+        const usedNotes = new Set([
+          ...(da?.notes_pushed || []), ...(da?.opened || []),
+          ...(db?.notes_pushed || []), ...(db?.opened || []),
+        ]);
+        const usedTools = new Set([
+          ...Object.keys(da?.tool_calls && typeof da.tool_calls === 'object' ? da.tool_calls : {}),
+          ...Object.keys(db?.tool_calls && typeof db.tool_calls === 'object' ? db.tool_calls : {}),
+        ]);
+        mountMultiFileDiff(hdBox, cmp, { taskDisc, usedNotes, usedTools });
       } catch (e) {
         if (hdBox.isConnected) hdBox.innerHTML = h`<p class="small muted">Không tải được diff từ GitHub: ${e.message}</p>`.s;
       }

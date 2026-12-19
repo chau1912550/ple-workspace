@@ -71,20 +71,73 @@ function patchTableHtml(file, splitMode) {
   </tbody></table></div>`;
 }
 
+const DISC_GROUPS = {
+  E: ['electrical', 'ref-ee-'],
+  M: ['mechanical', 'ref-me-', 'fire', 'ref-fire-'],
+  F: ['fire', 'ref-fire-'],
+  C: ['civil', 'ref-ce-'],
+  S: ['structural', 'ref-st-'],
+  G: [],
+};
+const ALL_DISC_PREFIXES = ['electrical', 'mechanical', 'fire', 'civil', 'structural', 'ref-ee-', 'ref-me-', 'ref-fire-', 'ref-ce-', 'ref-st-'];
+
+/**
+ * Determine whether a changed file in hermes-bundle can affect a given task/run.
+ * Keeps: core harness, prompts, process skills, plugins/toolkit, skills actually pushed/opened in either run,
+ * and skills/engtools matching the task's discipline. Filters out unrelated disciplines & repo docs/tools.
+ */
+export function isRelevantToTask(filename = '', { taskDisc = '', usedNotes = new Set(), usedTools = new Set() } = {}) {
+  const f = String(filename || '').replace(/^\/+/, '');
+  // Exclude non-runtime repo docs, team scripts, and tests
+  if (/^(AGENTS|CLAUDE|HOW-TO-TEAM|README|LICENSE)\.md$/i.test(f) || /^(tools|tests|docs)\//i.test(f)) return false;
+  // Core runtime & prompts always affect every task
+  if (/(^|\/)(serve\.py|harness\.py|routing\.py|submission\.yaml|gemini_patch\.py|thinking_patch\.py|engtools_kit\.py|prompt[^/]*\.md)$/i.test(f)) return true;
+  if (/^prompts\//i.test(f)) return true;
+  // Plugins & toolkit: keep all unless a specific unrelated plugin? Keep core plugins & toolkit (they load into every container)
+  if (/(^|\/)(plugins|toolkit)\//i.test(f)) return true;
+  // Skills: keep if explicitly pushed/opened in either run, or process/shared skill, or matches task discipline
+  if (/(^|\/)skills\//i.test(f)) {
+    const m = /skills\/(?:[^/]+\/)?([^/]+?)(?:\/SKILL\.md|\.md)$/i.exec(f);
+    const skillName = m ? m[1] : '';
+    if (skillName && usedNotes.has(skillName)) return true;
+    if (/skills\/process\//i.test(f) || /^(general|reading-documents|office-outputs|family-|tool-playbook|skill-trigger-map|modeling-sensitivity|working-principles)/i.test(skillName)) return true;
+    if (!taskDisc || !DISC_GROUPS[taskDisc]) return true;
+    const allow = DISC_GROUPS[taskDisc];
+    if (allow.some((p) => f.includes(`/skills/${p}/`) || skillName.startsWith(p) || skillName === p)) return true;
+    if (ALL_DISC_PREFIXES.some((p) => f.includes(`/skills/${p}/`) || skillName.startsWith(p) || skillName === p)) return false;
+    return true;
+  }
+  // engtools: keep shared/common modules + modules matching task discipline (or if engtools was called)
+  if (/(^|\/)engtools\//i.test(f)) {
+    if (usedTools.has('engtools') || usedTools.has('tool_call')) return true;
+    if (!taskDisc) return true;
+    if (taskDisc === 'C' || taskDisc === 'S') return /(^|\/)engtools\/(__init__|common|core|sections|structures|geotech|hydrology|hydraulics|civil|dynamics|materials)/i.test(f);
+    if (taskDisc === 'E') return /(^|\/)engtools\/(__init__|common|core|electrical|power)/i.test(f);
+    if (taskDisc === 'M' || taskDisc === 'F') return /(^|\/)engtools\/(__init__|common|core|mechanical|thermal|fluids|fire|hvac)/i.test(f);
+    return true;
+  }
+  return false;
+}
+
 /**
  * Mount interactive GitHub-style multi-file visual diff into `container`.
  */
-export function mountMultiFileDiff(container, cmp) {
+export function mountMultiFileDiff(container, cmp, scope = null) {
   if (!container?.isConnected) return;
-  const files = Array.isArray(cmp?.files) ? cmp.files : [];
-  if (!files.length) {
+  const allFiles = Array.isArray(cmp?.files) ? cmp.files : [];
+  if (!allFiles.length) {
     container.innerHTML = h`<p class="small muted">Không có thay đổi tệp nào giữa <span class="mono">${cmp.base}</span> và <span class="mono">${cmp.head}</span>.</p>`.s;
     return;
   }
-  const st = { cat: 'all', file: files[0].filename, split: false };
+  const hasScope = !!(scope && (scope.taskDisc || scope.usedNotes?.size));
+  const relevantFiles = hasScope ? allFiles.filter((f) => isRelevantToTask(f.filename, scope)) : allFiles;
+  const st = { onlyRelevant: hasScope && relevantFiles.length > 0, cat: 'all', file: (relevantFiles[0] || allFiles[0]).filename, split: false };
   const paint = () => {
+    const files = st.onlyRelevant ? relevantFiles : allFiles;
+    const hiddenCount = allFiles.length - relevantFiles.length;
     const counts = { all: files.length };
     for (const f of files) counts[f.category || 'other'] = (counts[f.category || 'other'] || 0) + 1;
+    if (st.cat !== 'all' && !counts[st.cat]) st.cat = 'all';
     const shown = st.cat === 'all' ? files : files.filter((f) => (f.category || 'other') === st.cat);
     const active = shown.find((f) => f.filename === st.file) || shown[0] || null;
     if (active) st.file = active.filename;
@@ -95,11 +148,12 @@ export function mountMultiFileDiff(container, cmp) {
       <div class="row ghd-bar" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
         <div class="small">
           <span class="mono">${cmp.base.slice(0, 12)} → ${cmp.head.slice(0, 12)}</span>
-          · <b>${cmp.totalCommits}</b> commit · <b>${files.length}</b> tệp
+          · <b>${cmp.totalCommits}</b> commit · <b>${files.length}</b>${st.onlyRelevant && hiddenCount > 0 ? `/${allFiles.length}` : ''} tệp
           (<span class="ghd-add-t">+${totalAdd}</span> / <span class="ghd-del-t">−${totalDel}</span>)
           ${cmp.htmlUrl ? h` · <a href="${cmp.htmlUrl}" target="_blank" rel="noopener noreferrer">Mở trên GitHub</a>` : ''}
         </div>
-        <div class="row" style="gap:6px">
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          ${hasScope && hiddenCount > 0 ? h`<label class="wv-check small"><input type="checkbox" data-ghd-rel ${st.onlyRelevant ? h`checked` : ''}> Chỉ tệp ảnh hưởng bài này (ẩn ${hiddenCount} tệp ngành khác / docs)</label>` : ''}
           <button type="button" class="btn sm" data-ghd-split="0" aria-pressed="${!st.split}">Nối dòng</button>
           <button type="button" class="btn sm" data-ghd-split="1" aria-pressed="${st.split}">2 cột (Side-by-Side)</button>
         </div>
@@ -130,6 +184,9 @@ export function mountMultiFileDiff(container, cmp) {
     if (fl) { st.file = fl.dataset.ghdFile; paint(); return; }
     const sp = e.target.closest('[data-ghd-split]');
     if (sp) { st.split = sp.dataset.ghdSplit === '1'; paint(); }
+  };
+  container.onchange = (e) => {
+    if (e.target.matches('[data-ghd-rel]')) { st.onlyRelevant = e.target.checked; paint(); }
   };
 }
 
