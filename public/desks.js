@@ -6,10 +6,7 @@ import { S, h, raw, api, toast, refresh, render, copy, PEOPLE, DISC, OWNER_OF, S
   unreadMentions, hrefOfItem, labelOfItem, openDialog, esc, taskLink, taskHref } from './core.js';
 import { checklist, taskStages } from './progress.js';
 import { newTicketDialog, ownerFor } from './runs.js';
-import { projectMap } from './map.js';
 import { COMPARE_HREF } from './routes.js';
-import { packBox } from './packs.js';
-import { teamChatSection } from './chat.js';
 
 const ORDER = { tra_lai: 0, dang_thu: 2, nhap: 3, cho_duyet: 4, da_duyet: 5 };
 const fmt = (n) => Number(n || 0).toLocaleString('vi-VN');
@@ -31,11 +28,8 @@ export function viewDesk() {
     : role === 'harness' ? [myWork(), toolFlags(), routing(), harnessTodo(), myNotes(), activity()]
       : role === 'infra' ? [machineCard(), myWork(), infraFlags(), recentRuns(), testQueue(), myNotes(), activity()]
         : [myWork(), coverageCard(), engReview(), myNotes(), activity()];
-  // Order of the desk (Châu, 2026-12-17): 1 the box where a member hands their project to the team (packs.js); 2 where
-  // the team is (the project map, map.js); then the blocks each person opens the desk for, made to stand out: Châu's
-  // review queue and the tasks of my discipline; then the team's talk (chat.js) and the rest.
   const spot = [role === 'review' ? reviewQueue() : '', engTasks()];
-  return h`${head}${pinBox()}${packBox()}${projectMap()}${spot}${teamChatSection()}${kpiStrip(role)}${flowStrip()}<div class="desk">${mentionsCard()}${cols}</div>`;
+  return h`${head}${pinBox()}${spot}${kpiStrip(role)}${flowStrip()}<div class="desk">${mentionsCard()}${cols}</div>`;
 }
 // "Chốt mới nhất của đội": two or three lines Châu pins at the top of every desk (which harness the team runs, what
 // this week is for). Not a chat: one short notice, replaced when the decision changes. `text` in backticks is code.

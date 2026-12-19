@@ -1,262 +1,994 @@
-// Harness › Run Insights (#/harness?tab=run-insights): the team's run-analysis web, which runs on each member's own
-// machine, so this web shows what it is and how to get it, never the board itself (2026-12-16, Châu: "dán GitHub repo
-// lên cho mọi người thấy, bảng là gì thêm detail, cách nhanh là chép prompt cho AI agent").
-//   1 opening: what it answers, the public repo (code only), the main button, three facts, a picture of the board;
-//   2 what the board shows: four parts, words on the left and the part's picture on the right;
-//   3 the fast way: copy the prompt, the agent clones the repo, fits this machine's runs into it and starts the web;
-//   4 by hand, and what stays on the member's machine; then the next steps on this web.
-// The pictures (public/kit/ri-*.webp) are Run Insights on a sample data set: task names, checks and the model's words
-// replaced, measurements real (run-insights/tools/make_demo_data.py, then tools/shoot_demo.mjs). This repo is public:
-// never a picture of the real board. Words about a picture stand beside it, never under it (taste rules of the team web).
-// Every text goes through h`` (escaped). Two languages (2026-12-17, Châu): the web's VI/EN switch in the top bar;
-// every word of the page is in TEXT below, and the prompt has an English twin.
-import { h, actions, copy } from './core.js';
+// Live Run Insights & Global 2-Run + Code Comparator (#/harness?tab=run-insights).
+// Reads runs from S.d.runs (including private kaggle-harness/ple-runs), fetches full run digests
+// via GET /api/run/<trace>, deliverables via GET /api/ple-run-deliverables, and reuses codediff.js + rundiff.js.
+import { S, h, api, copy, who, when, scoreHtml, actions, changes, taskHref, taskOf, DISC } from './core.js';
 import { lang } from './i18n.js';
-import { subHref } from './routes.js';
+import { diffRunLogs, diffLines, foldSame, changedSpan } from './rundiff.js';
+import { mountMultiFileDiff, mountSnapshotExplorer } from './codediff.js';
 
-export const RUN_INSIGHTS_REPO = 'https://github.com/chau1912550/runinsights';
-export const RUN_INSIGHTS_URL = 'http://localhost:8795';
-export const RUN_INSIGHTS_CLONE = `git clone ${RUN_INSIGHTS_REPO}.git run-insights`;
-// The prompt a member gives their coding agent. It names no task and holds no key (tests/harness.test.mjs).
-export const RUN_INSIGHTS_PROMPT = `Bạn là agent lập trình chạy được lệnh trên máy tôi. Hãy cài Run Insights (web phân tích lượt chạy harness PLE của đội) và lắp các lượt tôi đã chạy vào đó.
+const TEAM_BRANCHES = ['main', 'chau', 'phuong', 'hoc', 'tuan', 'hung'];
+const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
+const dec = (x, d = 3) => (isNum(x) ? x.toFixed(d).replace('.', ',') : '—');
+const int = (x) => (isNum(x) ? Math.round(x).toLocaleString('vi-VN') : '—');
+const signed = (x, f = int) => (!isNum(x) ? '' : x > 0 ? `+${f(x)}` : x < 0 ? `−${f(-x)}` : '±0');
 
-1. Clone kho mã công khai vào thư mục run-insights, đặt cạnh thư mục dự án PLE của tôi:
-   git clone https://github.com/chau1912550/runinsights.git run-insights
-   Chưa biết thư mục dự án ở đâu thì hỏi tôi một câu rồi làm tiếp.
-2. Đọc tệp PROMPT-AGENT.md trong kho đó và làm đúng từng bước: kiểm máy và báo tôi trước, rồi gom từng lượt tôi đã chạy trên máy này (kết quả, phần chấm, nhật ký API) về đúng dạng web đọc.
-3. Bật web trong WSL bằng python3 <đường dẫn>/run-insights/server.py, mở http://localhost:8795 và so số lượt trên trang Tổng quan với số lượt bạn đếm được.
+export const riLang = () => lang();
 
-Luật: web chỉ chạy trên máy tôi. Không đọc, in hay chép khóa hay token. Không gọi API trả tiền, không chạy bài mới. Không gửi log hay dữ liệu lượt chạy ra ngoài máy, không đẩy gì lên kho mã đó.
+// ---------- Pure helpers (exported for unit tests without DOM) ----------
 
-Xong thì báo tôi một bảng: số bài, số lượt, số lượt có nhật ký, số lượt có phần chấm, lượt điểm cao nhất; kèm lệnh bật, lệnh tắt và những gì chưa làm được.`;
-
-// The same prompt in English, for a member whose agent or reading works better in English.
-export const RUN_INSIGHTS_PROMPT_EN = `You are a coding agent that can run commands on my machine. Install Run Insights (the PLE team's web app for analysing harness runs) and load the runs I have already made into it.
-
-1. Clone the public code repo into a folder named run-insights, next to my PLE project folder:
-   git clone https://github.com/chau1912550/runinsights.git run-insights
-   If you do not know where my project folder is, ask me one question, then go on.
-2. Read PROMPT-AGENT.md in that repo and follow every step: check the machine and report to me first, then bring every run I made on this machine (results, grader output, API logs) into the shape the web reads.
-3. Start the web in WSL with python3 <path>/run-insights/server.py, open http://localhost:8795 and compare the number of runs on the Overview page with the number you counted.
-
-Rules: the web runs only on my machine. Do not read, print or copy any key or token. Do not call a paid API and do not run new tasks. Do not send logs or run data off this machine, and do not push anything to that repo.
-
-When done, report one table: tasks, runs, runs with a log, runs with grader output, best score; plus the start and stop commands and anything you could not do.`;
-
-// The language is the whole web's (the EN switch of the top bar, i18n.js); this page writes both itself, so the web's
-// translation layer leaves it alone (data-no-i18n).
-const LANG = lang();
-export const riLang = () => LANG;
-
-// Every word of the page, VI and EN. A part: [title, text, [[label, value], [label, value]]].
-const TEXT = {
-  vi: {
-    h: 'Biết lượt chạy mất điểm ở đâu, tốn tiền vì đâu',
-    lead: 'Run Insights là web phân tích lượt chạy harness PLE của đội. Nó đọc kết quả và nhật ký API ngay trên máy bạn, rồi bày ra từng lượt: điểm theo từng phần chấm, tiền theo từng lời gọi model, tool đã gọi, và sự cố máy như hết trần tiền hay yêu cầu treo.',
-    repoNote: 'Kho công khai trên GitHub. Chỉ có mã: máy chủ, giao diện, bộ kiểm. Không có lượt chạy của ai.',
-    open: 'Mở trên GitHub', copy: 'Chép', copyClone: 'Chép lệnh clone', copied: 'Đã chép lệnh.', copiedPrompt: 'Đã chép prompt. Dán vào AI của bạn.',
-    main: 'Chép prompt cho agent', mainNote: 'Dán cho agent lập trình trên máy bạn. Agent cài web và lắp lượt của bạn vào.',
-    facts: [['0', 'thư viện phải cài: chỉ cần Python 3, giao diện đã dựng sẵn'], ['6', 'trang: tổng quan, từng lượt, so sánh, skill và tool, harness đội, gợi ý'], ['9', 'loại sự cố máy tự tìm trong nhật ký']],
-    sample: 'Ảnh trên trang này chụp Run Insights chạy trên dữ liệu mẫu: tên bài, mục chấm và lời của model đã thay; điểm, tiền và thời gian là số đo thật.',
-    showsH: 'Bảng cho bạn thấy gì', readFrom: 'Đọc từ', useFor: 'Dùng để', bigPic: 'Mở ảnh lớn',
-    parts: [
-      ['Từng bước của một lượt', 'Đầu trang là điểm, tiền, thời gian, số bước và số lần gọi tool. Bên dưới, mỗi lời gọi model là một cột: cột cao là gọi lâu, màu cho biết bước đó đúng, cần chú ý hay có vấn đề. Bấm một cột để xem model nghĩ gì, gọi tool nào, tốn bao nhiêu.',
-        'summary.json của lượt trong results/, và calls.jsonl của nhật ký API.', 'Tìm chỗ model đi vòng, gọi lặp một tool, hay chờ lâu.'],
-      ['Điểm mất ở phần chấm nào', 'Tab Chấm điểm tách điểm theo công thức của bộ chấm: điểm trung bình, cổng cứng, mục tiêu và sổ yêu cầu. Mỗi mục ghi các phép kiểm bị trượt. Bên dưới là gợi ý sửa, kèm tệp skill hay prompt nên sửa.',
-        'Thư mục grader/ của lượt, do bộ chấm của bộ kit ghi.', 'Biết sửa kiến thức nào thì lên điểm nhiều nhất.'],
-      ['Sự cố máy, tách khỏi lỗi kỹ thuật', 'Có lượt mất điểm không vì sai kỹ thuật mà vì máy: không có tệp nộp, hết trần tiền, yêu cầu treo không có trả lời, câu hỏi phụ bị trả lời hai lần. Mỗi sự cố ghi tên tệp làm bằng chứng.',
-        'state.json, calls.jsonl, proxy.log và nhật ký LiteLLM của lượt.', 'Biết lượt nào cần chạy lại, thay vì sửa skill.'],
-      ['So các lượt của cùng một bài', 'Đặt tối đa 5 lượt của một bài cạnh nhau: điểm, tiền, thời gian, số lần gọi model và tool, tỉ lệ đọc cache, cấu hình đã bật. Có thêm tab so cấu hình, và tab điểm mất chung, điểm mất riêng.',
-        'Các lượt Hermes của bài, ghép với nhật ký API.', 'Biết thay đổi nào của harness làm điểm lên hay xuống.'],
-    ],
-    shots: {
-      overview: ['Tổng quan', 'Trang Tổng quan của Run Insights: các lượt chạy, điểm theo bài, tiền và điểm của từng lượt'],
-      run: ['Bài & lượt chạy / một lượt', 'Trang một lượt chạy: điểm, tiền, thời gian, sự cố máy và biểu đồ từng lời gọi model'],
-      grade: ['Một lượt / Chấm điểm & Gợi ý', 'Tab chấm điểm của một lượt: điểm tách theo phần chấm, các mục và gợi ý sửa'],
-      incidents: ['Một lượt / Sự cố máy', 'Khối sự cố máy của một lượt: không có tệp nộp, hết trần tiền, yêu cầu treo, câu hỏi phụ trả lời hai lần'],
-      compare: ['So sánh lượt', 'Trang so sánh ba lượt của cùng một bài: điểm, tiền, thời gian, lời gọi model, cấu hình'],
-    },
-    fastH: 'Cách nhanh: agent cài và lắp lượt của bạn',
-    steps: [
-      ['Chép prompt', 'Prompt chỉ tới kho GitHub và tệp PROMPT-AGENT.md trong kho, kèm luật của đội. Không có khóa, không có tên bài.'],
-      ['Dán cho agent trên máy bạn', 'Claude Code, Antigravity, Codex hay Cursor: agent nào chạy được lệnh trên máy đều được. Agent kiểm máy trước (WSL, Python 3, git, thư mục dự án) và báo bạn.'],
-      ['Agent lắp lượt của bạn vào', 'Agent clone kho, gom từng lượt bạn đã chạy (kết quả, phần chấm, nhật ký API) về đúng dạng web đọc, rồi chạy bộ kiểm.'],
-      ['Mở localhost:8795', 'Bạn thấy lượt của chính mình. Agent báo lại một bảng: số bài, số lượt, số lượt có nhật ký, lượt điểm cao nhất.'],
-    ],
-    copyPrompt: 'Chép prompt', term: 'Agent chạy trên máy bạn', termLabel: 'Các lệnh agent chạy trên máy bạn',
-    notes: ['gom lượt về results/', 'đếm bài, lượt, nhật ký'], projectDir: '<thư mục dự án>', path: '<đường dẫn>',
-    promptH: 'Prompt cho agent', promptNote: 'Chép nguyên văn. Chi tiết từng bước nằm trong PROMPT-AGENT.md của kho.', promptLabel: 'Nội dung prompt',
-    handH: 'Tự làm, không qua agent', hand: ['Tải mã về, đặt cạnh thư mục dự án', 'Gom lượt đã chạy (trong thư mục dự án, WSL)', 'Bật web trong WSL', 'Mở trình duyệt'],
-    copyCmd: 'Chép lệnh', handNote: 'Chi tiết định dạng dữ liệu: README.md và PROMPT-AGENT.md của kho.',
-    keepH: 'Dữ liệu của bạn ở lại máy bạn',
-    keep: ['Máy chủ chỉ nghe ở 127.0.0.1, không tải gì từ mạng.', 'Kho GitHub chỉ có mã. Kết quả, phần chấm, nhật ký và đề không bao giờ được đẩy lên đó.', 'Agent không đọc khóa, không gọi API trả tiền, không chạy bài mới.'],
-    keepGit: ['Trước mỗi lần đẩy mã, ', ' chỉ được thấy tệp mã của web.'],
-    nextH: 'Bước tiếp trên web này', next: ['Đóng gói và tải lượt lên Bảng điểm', 'Kiểm cả đội có trùng harness không'],
-  },
-  en: {
-    h: 'See where a run lost points and where the money went',
-    lead: "Run Insights is the team's web app for analysing PLE harness runs. It reads results and API logs right on your machine and lays out every run: the score by grading part, the cost of every model call, the tools called, and machine incidents such as a spent budget cap or a hung request.",
-    repoNote: "Public repo on GitHub. Code only: server, interface, tests. Nobody's runs are in it.",
-    open: 'Open on GitHub', copy: 'Copy', copyClone: 'Copy the clone command', copied: 'Command copied.', copiedPrompt: 'Prompt copied. Paste it into your AI.',
-    main: 'Copy the prompt for your agent', mainNote: 'Paste it into the coding agent on your machine. The agent installs the web and loads your runs.',
-    facts: [['0', 'libraries to install: Python 3 is enough, the interface is prebuilt'], ['6', 'pages: overview, one run, compare, skills and tools, team harness, suggestions'], ['9', 'kinds of machine incident found in the logs']],
-    sample: 'The pictures on this page show Run Insights on a sample data set: task names, grading items and the model\'s words are replaced; scores, cost and time are real measurements.',
-    showsH: 'What the board shows you', readFrom: 'Reads', useFor: 'Use it to', bigPic: 'Open the full-size picture',
-    parts: [
-      ['Every step of a run', 'The top shows score, cost, time, steps and tool calls. Below, every model call is a bar: a tall bar is a slow call, the colour says whether the step was fine, worth a look or a problem. Click a bar to see what the model thought, which tool it called and what it cost.',
-        "The run's summary.json in results/, and calls.jsonl of the API log.", 'Find where the model went in circles, called one tool over and over, or waited long.'],
-      ['Which grading part lost the points', "The Grading tab splits the score by the grader's formula: mean score, hard gate, objective and the requirement register. Every item lists the checks it failed. Below are suggested fixes, with the skill or prompt file to change.",
-        "The run's grader/ folder, written by the kit's grader.", 'Know which knowledge fix gains the most points.'],
-      ['Machine incidents, apart from engineering errors', 'Some runs lose points not for wrong engineering but because of the machine: no submission, budget cap spent, requests that hung without an answer, side questions answered twice. Every incident names the file that proves it.',
-        "The run's state.json, calls.jsonl, proxy.log and LiteLLM log.", 'Know which run to run again instead of changing a skill.'],
-      ['Compare runs of one task', "Puts up to 5 runs of one task side by side: score, cost, time, model and tool calls, cache share, the configuration that was on. Extra tabs compare configurations and the points lost in common or by one run only.",
-        "The task's Hermes runs, joined with their API logs.", 'Know which harness change moved the score up or down.'],
-    ],
-    shots: {
-      overview: ['Overview', 'The Overview page of Run Insights: runs, score per task, cost and score of every run'],
-      run: ['Tasks & runs / one run', 'One run: score, cost, time, machine incidents and a chart of every model call'],
-      grade: ['One run / Grading & suggestions', 'The grading tab of a run: score split by grading part, the items and suggested fixes'],
-      incidents: ['One run / Machine incidents', 'The machine incidents of a run: no submission, budget cap spent, hung requests, side questions answered twice'],
-      compare: ['Compare runs', 'Three runs of one task side by side: score, cost, time, model calls, configuration'],
-    },
-    fastH: 'The fast way: your agent installs it and loads your runs',
-    steps: [
-      ['Copy the prompt', 'The prompt points to the GitHub repo and its PROMPT-AGENT.md, with the team rules. No keys, no task names.'],
-      ['Paste it into the agent on your machine', 'Claude Code, Antigravity, Codex or Cursor: any agent that can run commands on your machine. It checks the machine first (WSL, Python 3, git, project folder) and reports to you.'],
-      ['The agent loads your runs', 'The agent clones the repo, brings every run you made (results, grader output, API logs) into the shape the web reads, then runs the tests.'],
-      ['Open localhost:8795', 'You see your own runs. The agent reports one table: tasks, runs, runs with a log, best score.'],
-    ],
-    copyPrompt: 'Copy the prompt', term: 'The agent runs on your machine', termLabel: 'The commands the agent runs on your machine',
-    notes: ['gather runs into results/', 'count tasks, runs, logs'], projectDir: '<project folder>', path: '<path>',
-    promptH: 'Prompt for the agent', promptNote: 'Copy it as it is. Every step in detail is in the repo\'s PROMPT-AGENT.md.', promptLabel: 'The prompt',
-    handH: 'By hand, without an agent', hand: ['Get the code, next to the project folder', 'Gather the runs you made (in the project folder, WSL)', 'Start the web in WSL', 'Open in the browser'],
-    copyCmd: 'Copy the command', handNote: "Data formats in detail: the repo's README.md and PROMPT-AGENT.md.",
-    keepH: 'Your data stays on your machine',
-    keep: ['The server listens on 127.0.0.1 only and loads nothing from the internet.', 'The GitHub repo holds code only. Results, grader output, logs and task statements are never pushed there.', 'The agent reads no keys, calls no paid API and runs no new task.'],
-    keepGit: ['Before any push, ', ' must show the web\'s code files only.'],
-    nextH: 'Next steps on this web', next: ['Pack runs and upload them to the Scoreboard', 'Check whether the team runs the same harness'],
-  },
+const SKILL_TOOLS = new Set(['skill_view', 'skills_list', 'read_skill']);
+const TOOLKIT_TOOLS = new Set(['inspect_files', 'calculator', 'engtools', 'view_image']);
+const STEP_META = {
+  err: { label: 'Lỗi', tag: '×' },
+  skill: { label: 'Skill', tag: 'SK' },
+  toolkit: { label: 'Toolkit/Plugin', tag: 'TK' },
+  ok: { label: 'OK', tag: '✓' },
 };
-const T = () => TEXT[LANG];
 
-// The commands of the agent's run, as it types them (the last line is what server.py prints when it starts).
-const agentRun = (t) => [
-  ['$', RUN_INSIGHTS_CLONE],
-  ['$', 'python3 tools/collect_results.py', t.notes[0]],
-  ['$', 'python3 run-insights/selfcheck.py', t.notes[1]],
-  ['$', `HACKATHON_DIR=${t.projectDir} python3 run-insights/server.py`],
-  ['', 'Run Insights: http://localhost:8795'],
+/**
+ * Classify a single timeline step for the Visual Step Waterfall.
+ * Priority: err > skill > toolkit > ok.
+ */
+export function classifyStep(step) {
+  if (!step || typeof step !== 'object') return 'ok';
+  const exitVal = step.exit;
+  const nonZeroExit = exitVal !== null && exitVal !== undefined && exitVal !== ''
+    && Number.isFinite(Number(exitVal)) && Number(exitVal) !== 0;
+  if (String(step.state || '').toUpperCase() === 'ERROR' || nonZeroExit) return 'err';
+
+  const tool = String(step.tool || '').trim().toLowerCase();
+  const kind = String(step.kind || '').trim().toLowerCase();
+  const what = String(step.what || '');
+
+  if (SKILL_TOOLS.has(tool) || kind === 'skill') return 'skill';
+
+  if (TOOLKIT_TOOLS.has(tool) || tool.includes('engtools')) return 'toolkit';
+  const isFileIo = tool === 'write_file' || tool === 'read_file';
+  if (!isFileIo && (/\/tmp\/team\/[^\s'"]+\.py\b/i.test(what) || /\b(?:inspect_files|calculator|engtools|view_image)\b/i.test(what))) {
+    return 'toolkit';
+  }
+  return 'ok';
+}
+
+/**
+ * Summarize step counts and error positions across a run timeline.
+ */
+export function summarizeSteps(timeline) {
+  const list = Array.isArray(timeline) ? timeline : [];
+  const counts = { total: list.length, ok: 0, err: 0, skill: 0, toolkit: 0, firstErrIdx: -1, errorIndices: [] };
+  for (let idx = 0; idx < list.length; idx++) {
+    const cls = classifyStep(list[idx]);
+    counts[cls]++;
+    if (cls === 'err') {
+      if (counts.firstErrIdx < 0) counts.firstErrIdx = idx;
+      counts.errorIndices.push(idx);
+    }
+  }
+  return counts;
+}
+
+/**
+ * Format elapsed step seconds as mm:ss (e.g. 14 -> "00:14", 400 -> "06:40").
+ */
+export function formatStepTime(seconds) {
+  const n = Number(seconds);
+  if (!Number.isFinite(n) || n < 0) return '00:00';
+  const total = Math.round(n);
+  const mm = Math.floor(total / 60);
+  const ss = total % 60;
+  return `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
+}
+
+// Secret & restricted-path redactors for Fix Prompt generation (no literal key prefixes in source).
+const SECRET_PATTERNS = [
+  new RegExp(`\\b${['A', 'I', 'z', 'a'].join('')}[0-9A-Za-z_-]{15,}\\b`, 'g'),
+  new RegExp(`\\b${['y', 'a', '2', '9', '\\.'].join('')}[0-9A-Za-z_.-]{15,}`, 'g'),
+  new RegExp(`\\b${['g', 'h', 'p', '_'].join('')}[0-9A-Za-z_]{15,}\\b`, 'g'),
+  new RegExp(`\\b${['g', 'i', 't', 'h', 'u', 'b', '_', 'p', 'a', 't', '_'].join('')}[0-9A-Za-z_]{15,}\\b`, 'g'),
+  new RegExp(`\\b${['s', 'k', '-'].join('')}(?:ant-|proj-)?[0-9A-Za-z_-]{12,}\\b`, 'g'),
+  /\b(?:api[_-]?key|access[_-]?token|auth[_-]?token|secret[_-]?key|client[_-]?secret|password|bearer)\s*[:=]\s*["']?[^\s"';,]{6,}["']?/gi,
 ];
-// By hand: one command a row, each with its own copy button.
-const byHand = (t) => [
-  [t.hand[0], RUN_INSIGHTS_CLONE],
-  [t.hand[1], 'python3 tools/collect_results.py'],
-  [t.hand[2], `python3 ${t.path}/run-insights/server.py`],
-];
-// Pictures: file and size; the words of each are in TEXT[lang].shots.
-const SHOTS = {
-  overview: ['ri-tong-quan', 1440, 900],
-  run: ['ri-luot', 1440, 900],
-  grade: ['ri-cham', 1440, 900],
-  incidents: ['ri-su-co', 1198, 394],
-  compare: ['ri-so-sanh', 1440, 900],
+const FORBIDDEN_PATH_RE = new RegExp(`\\b(?:${['gr', 'ader'].join('')}|${['arti', 'facts'].join('')})\\/[^\\s"'\x60),;]*`, 'gi');
+const FORBIDDEN_DIR_RE = new RegExp(`(?:${['gr', 'ader'].join('')}|${['arti', 'facts'].join('')})\\/`, 'gi');
+
+function sanitizePromptText(value, maxLen = 0) {
+  let s = String(value ?? '').replace(/\s+/g, ' ').trim();
+  for (const re of SECRET_PATTERNS) s = s.replace(re, '[REDACTED]');
+  s = s.replace(FORBIDDEN_PATH_RE, '[omitted-path]').replace(FORBIDDEN_DIR_RE, '[omitted]/');
+  if (maxLen > 0 && s.length > maxLen) s = `${s.slice(0, maxLen - 1)}…`;
+  return s;
+}
+
+function runScoreOf(r) {
+  if (isNum(r?.score)) return r.score;
+  if (isNum(r?.upload?.summary?.score)) return r.upload.summary.score;
+  return null;
+}
+
+function runCostOf(r) {
+  if (isNum(r?.cost_usd)) return r.cost_usd;
+  if (isNum(r?.uploaded?.cost_usd)) return r.uploaded.cost_usd;
+  return null;
+}
+
+function runMinutesOf(r) {
+  if (isNum(r?.minutes_used)) return r.minutes_used;
+  if (isNum(r?.minutes)) return r.minutes;
+  return null;
+}
+
+function runBranchOf(r) {
+  return sanitizePromptText(r?.harness_branch || r?.harness_version?.branch || '—', 40) || '—';
+}
+
+function runCommitOf(r) {
+  const sha = String(r?.harness_commit || r?.harness_version?.commit || '').trim();
+  return sha ? sanitizePromptText(sha.slice(0, 10), 10) : '—';
+}
+
+function antiAgyStatusOf(r) {
+  const val = typeof r?.api_audit?.clean_no_agy === 'boolean'
+    ? r.api_audit.clean_no_agy
+    : typeof r?.clean_no_agy === 'boolean' ? r.clean_no_agy : null;
+  if (val === true) return 'PASS CLEAN (0 AGY)';
+  if (val === false) return 'FAIL (AGY LEAK)';
+  return 'Chưa có audit';
+}
+
+function formatErrorLines(timeline, limit = 8) {
+  const list = Array.isArray(timeline) ? timeline : [];
+  const errs = [];
+  for (const s of list) {
+    if (classifyStep(s) !== 'err') continue;
+    const tool = sanitizePromptText(s?.tool || s?.kind || 'unknown', 40);
+    const exitPart = s?.exit !== null && s?.exit !== undefined && s?.exit !== '' ? ` exit=${Number(s.exit)}` : '';
+    const cmd = sanitizePromptText(s?.what || s?.vi || '(không rõ lệnh)', 140);
+    errs.push(`- #${s?.i ?? '?'} [${formatStepTime(s?.t)}] tool=${tool} state=${sanitizePromptText(s?.state || 'ERROR', 16)}${exitPart}: ${cmd}`);
+    if (errs.length >= limit) break;
+  }
+  return errs;
+}
+
+function collectReferencedFiles(...runs) {
+  const seen = new Set();
+  const out = [];
+  for (const r of runs) {
+    const files = Array.isArray(r?.harness_trace?.referenced_files) ? r.harness_trace.referenced_files : [];
+    for (const f of files) {
+      const clean = sanitizePromptText(f, 200);
+      if (!clean || clean.includes('[omitted') || seen.has(clean)) continue;
+      seen.add(clean);
+      out.push(clean);
+    }
+  }
+  return out;
+}
+
+/**
+ * Build a sanitized, copy-ready AI diagnosis & fix prompt for either a single run or a Run A -> Run B comparison.
+ * Never outputs secrets or restricted evaluation paths.
+ */
+export function buildFixPrompt(run, compareRun = null) {
+  const rA = run && typeof run === 'object' ? run : {};
+  const rB = compareRun && typeof compareRun === 'object' ? compareRun : null;
+  const target = rB || rA;
+  const task = sanitizePromptText(target.task || rA.task || 'unknown-task', 120) || 'unknown-task';
+  const lines = [];
+
+  if (!rB) {
+    const score = runScoreOf(rA);
+    const cost = runCostOf(rA);
+    const mins = runMinutesOf(rA);
+    const sum = summarizeSteps(rA.timeline);
+    lines.push(`# Chẩn đoán & Sửa Harness — ${task}`);
+    lines.push('');
+    lines.push('## Thông tin lượt chạy');
+    lines.push(`- Task ID: ${task}`);
+    if (rA.trace) lines.push(`- Trace: ${sanitizePromptText(rA.trace, 100)}`);
+    lines.push(`- Điểm: ${score != null ? score.toFixed(3) : 'chưa có điểm'}${rA.ended ? ` · Kết thúc: ${sanitizePromptText(rA.ended, 32)}` : ''}`);
+    lines.push(`- Harness: branch=${runBranchOf(rA)} · commit=${runCommitOf(rA)}${rA.harness ? ` (${sanitizePromptText(rA.harness, 60)})` : ''}`);
+    lines.push(`- Anti-AGY: ${antiAgyStatusOf(rA)}`);
+    lines.push(`- Tài nguyên: ${mins != null ? `${mins.toFixed(1)} phút` : '—'} · ${cost != null ? `$${cost.toFixed(2)}` : '—'} · ${sum.total} bước (${sum.err} lỗi, ${sum.skill} skill, ${sum.toolkit} toolkit/plugin)`);
+  } else {
+    const sA = runScoreOf(rA);
+    const sB = runScoreOf(rB);
+    const delta = sA != null && sB != null ? sB - sA : null;
+    const deltaStr = delta == null ? '—' : `${delta > 0 ? '+' : ''}${delta.toFixed(3)}`;
+    const verdict = delta == null ? 'chưa đủ điểm để so' : delta < 0 ? 'GIẢM ĐIỂM (regression)' : delta > 0 ? 'TĂNG ĐIỂM (improvement)' : 'KHÔNG ĐỔI';
+    const sumA = summarizeSteps(rA.timeline);
+    const sumB = summarizeSteps(rB.timeline);
+    lines.push(`# Chẩn đoán chênh lệch 2 lượt (A → B) — ${task}`);
+    lines.push('');
+    lines.push('## Tổng quan so sánh A → B');
+    lines.push(`- Task ID: ${rA.task && rB.task && rA.task !== rB.task ? `${sanitizePromptText(rA.task, 80)} → ${task}` : task}`);
+    lines.push(`- Điểm: A=${sA != null ? sA.toFixed(3) : '—'} → B=${sB != null ? sB.toFixed(3) : '—'} (Δ=${deltaStr} · ${verdict})`);
+    lines.push(`- Lượt A: trace=${sanitizePromptText(rA.trace || '—', 80)} · branch=${runBranchOf(rA)} · commit=${runCommitOf(rA)} · Anti-AGY: ${antiAgyStatusOf(rA)} · ${sumA.err}/${sumA.total} bước lỗi`);
+    lines.push(`- Lượt B: trace=${sanitizePromptText(rB.trace || '—', 80)} · branch=${runBranchOf(rB)} · commit=${runCommitOf(rB)} · Anti-AGY: ${antiAgyStatusOf(rB)} · ${sumB.err}/${sumB.total} bước lỗi`);
+  }
+
+  // Error steps (up to 8)
+  lines.push('');
+  const errLines = formatErrorLines(target.timeline, 8);
+  lines.push(`## Bước lỗi nổi bật${rB ? ' (Lượt B)' : ''} (tối đa 8 bước)`);
+  if (errLines.length) {
+    lines.push(...errLines);
+  } else {
+    lines.push('- Không có bước lỗi lệnh (exit khác 0 / ERROR). Hãy tập trung rà soát sai sót phương pháp, thiếu mục bài nộp, hoặc quy trình kiểm tra trước khi chốt.');
+    if (rB) {
+      const errA = formatErrorLines(rA.timeline, 4);
+      if (errA.length) {
+        lines.push('- Tham khảo bước lỗi ở Lượt A:');
+        lines.push(...errA);
+      }
+    }
+  }
+
+  // Flags
+  const flags = Array.isArray(target.flags) ? target.flags.slice(0, 10) : [];
+  lines.push('');
+  lines.push(`## Cờ sự cố (${flags.length})`);
+  if (flags.length) {
+    for (const fl of flags) {
+      const id = sanitizePromptText(fl?.id || 'FLAG', 16);
+      const title = sanitizePromptText(fl?.title || '', 120);
+      const stepPart = fl?.step != null ? ` (bước #${fl.step})` : '';
+      const ex = fl?.excerpt ? ` — ${sanitizePromptText(fl.excerpt, 160)}` : '';
+      lines.push(`- [${id}] ${title}${stepPart}${ex}`);
+    }
+  } else {
+    lines.push('- Không có cờ sự cố nào được gắn.');
+  }
+
+  // Ground-Truth Referenced Harness Files
+  const refFiles = collectReferencedFiles(target, rB ? rA : null);
+  const skillsPushed = Array.isArray(target.harness_trace?.skills_pushed) ? target.harness_trace.skills_pushed.map((x) => sanitizePromptText(x, 60)).filter(Boolean) : [];
+  const toolkitCalled = Array.isArray(target.harness_trace?.toolkit_called) ? target.harness_trace.toolkit_called.map((x) => sanitizePromptText(x, 60)).filter(Boolean) : [];
+  lines.push('');
+  lines.push(`## Tệp harness thực sự được dùng (${refFiles.length} tệp)`);
+  if (skillsPushed.length || toolkitCalled.length) {
+    lines.push(`- Skills đẩy vào prompt: ${skillsPushed.join(', ') || '—'} · Toolkit đã gọi: ${toolkitCalled.join(', ') || '—'}`);
+  }
+  if (refFiles.length) {
+    for (const f of refFiles.slice(0, 40)) lines.push(`- ${f}`);
+  } else {
+    const pushed = Array.isArray(target.notes_pushed || target.pushed) ? (target.notes_pushed || target.pushed).map((x) => sanitizePromptText(x, 60)).filter(Boolean) : [];
+    lines.push(pushed.length ? `- Notes đã đẩy vào prompt: ${pushed.join(', ')}` : '- Chưa có harness_trace.referenced_files cho lượt này.');
+  }
+
+  // Workflow instructions
+  lines.push('');
+  lines.push('## Yêu cầu chẩn đoán & Quy trình sửa (team_git.sh)');
+  lines.push('1. Chỉ ra nguyên nhân gốc rễ làm mất điểm / phát sinh lỗi (prompt/skill, plugin/toolkit hay hạ tầng), đối chiếu đúng các tệp harness liệt kê ở trên.');
+  lines.push('2. Thiết kế bản sửa tổng quát cho cả họ bài cùng loại — tuyệt đối KHÔNG hard-code theo tên bài dev, KHÔNG rẽ nhánh theo task ID, KHÔNG đọc dữ liệu chấm điểm.');
+  lines.push('3. Thực hiện theo đúng quy trình chuẩn của đội:');
+  lines.push(`   edit source skills/prompts/plugins -> bash tools/team_git.sh commit "<mô tả ngắn>" -> bash tools/run_task.sh ${task}`);
+  lines.push('4. Kiểm tra Anti-AGY vẫn PASS CLEAN sau khi sửa.');
+
+  return lines.join('\n');
+}
+
+/**
+ * Normalize & pair deliverables from Run A and Run B for Tab 1 file-to-file visual diff.
+ * Fails open to final_message.md whenever a side has no deliverables.
+ */
+export function pairDeliverables(filesA, filesB, fallbackFinalA = '', fallbackFinalB = '') {
+  const norm = (list) => (Array.isArray(list) ? list : [])
+    .filter((f) => f && typeof f.name === 'string' && f.name.trim())
+    .map((f) => ({
+      name: String(f.name).trim(),
+      kind: String(f.kind || 'text'),
+      size: isNum(f.size) ? f.size : String(f.text ?? '').length,
+      is_preview: Boolean(f.is_preview),
+      text: typeof f.text === 'string' ? f.text : '',
+    }));
+
+  const A = norm(filesA);
+  const B = norm(filesB);
+  const finA = String(fallbackFinalA ?? '');
+  const finB = String(fallbackFinalB ?? '');
+
+  if (!A.length && finA.trim()) A.push({ name: 'final_message.md', kind: 'md', size: finA.length, is_preview: false, text: finA });
+  if (!B.length && finB.trim()) B.push({ name: 'final_message.md', kind: 'md', size: finB.length, is_preview: false, text: finB });
+
+  // If one side fell back to final_message.md and the other has a final_message too, include it so both sides match.
+  const hasFinalA = A.some((f) => f.name === 'final_message.md');
+  const hasFinalB = B.some((f) => f.name === 'final_message.md');
+  if (hasFinalB && !hasFinalA && finA.trim()) A.push({ name: 'final_message.md', kind: 'md', size: finA.length, is_preview: false, text: finA });
+  if (hasFinalA && !hasFinalB && finB.trim()) B.push({ name: 'final_message.md', kind: 'md', size: finB.length, is_preview: false, text: finB });
+
+  const mapB = new Map(B.map((f) => [f.name, f]));
+  const out = [];
+
+  for (const a of A) {
+    const b = mapB.get(a.name) || null;
+    if (b) mapB.delete(a.name);
+    if (!b) {
+      out.push({ name: a.name, status: 'onlyA', a, b: null, diff: null, stats: null, truncated: false });
+      continue;
+    }
+    const noText = !a.text && !b.text && (a.size > 0 || b.size > 0);
+    if (noText) {
+      out.push({ name: a.name, status: a.size === b.size ? 'same' : 'changed', a, b, diff: null, stats: null, truncated: false });
+      continue;
+    }
+    const diff = diffLines(a.text.split(/\r?\n/), b.text.split(/\r?\n/));
+    out.push({
+      name: a.name,
+      status: diff.stats.changed > 0 ? 'changed' : 'same',
+      a,
+      b,
+      diff,
+      stats: diff.stats,
+      truncated: diff.truncated,
+    });
+  }
+
+  for (const b of mapB.values()) {
+    out.push({ name: b.name, status: 'onlyB', a: null, b, diff: null, stats: null, truncated: false });
+  }
+  return out;
+}
+
+// ---------- Data caches & runtime state ----------
+
+const RUN_CACHE = new Map();
+function fetchRun(trace) {
+  if (!trace) return Promise.resolve(null);
+  if (S.runCache?.[trace]?.run) return Promise.resolve(S.runCache[trace].run);
+  if (!RUN_CACHE.has(trace)) {
+    const p = api(`/api/run/${encodeURIComponent(trace)}`).then((r) => r.run);
+    p.catch(() => RUN_CACHE.delete(trace));
+    RUN_CACHE.set(trace, p);
+  }
+  return RUN_CACHE.get(trace);
+}
+
+const DELIV_CACHE = new Map();
+function fetchDeliverables(runSummary) {
+  if (runSummary?.uploaded?.source !== 'ple-runs' || !runSummary?.task || !runSummary?.uploaded?.name) {
+    return Promise.resolve([]);
+  }
+  const task = runSummary.task;
+  const folder = runSummary.uploaded.name;
+  const key = `${task}/${folder}`;
+  if (!DELIV_CACHE.has(key)) {
+    const p = api(`/api/ple-run-deliverables?task=${encodeURIComponent(task)}&folder=${encodeURIComponent(folder)}`)
+      .then((res) => (Array.isArray(res?.files) ? res.files : []))
+      .catch(() => []);
+    DELIV_CACHE.set(key, p);
+  }
+  return DELIV_CACHE.get(key);
+}
+
+function ensureInsightsCss() {
+  if (typeof document === 'undefined' || !document.head) return;
+  if (document.querySelector('link[href="/insights.css"], link[href="./insights.css"]')) return;
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = '/insights.css';
+  document.head.appendChild(link);
+}
+
+const ST = {
+  task: '',          // default: latest run's task; '__all__' allows cross-task comparison
+  runA: '',
+  runB: '',
+  mode: 'log',       // 'log' | 'code'
+  branch: '',        // '' | 'main' | 'chau' | ...
+  activeRun: '',
+  snapSide: 'A',
+  wfTrace: '',
+  wfIdx: null,
+  wfOnlyErr: false,
+  delivKey: '',
+  delivFile: '',
+  delivOnlyDiff: true,
 };
-function shot(key, eager = false) {
-  const [file, w, hgt] = SHOTS[key];
-  const [bar, alt] = T().shots[key];
-  const src = `/kit/${file}.webp`;
-  return h`<a class="mo-win" href="${src}" target="_blank" rel="noopener" aria-label="${T().bigPic}: ${alt}">
-    <span class="mo-bar">localhost:8795 · ${bar}</span>
-    <span class="mo-pic"><img src="${src}" alt="${alt}" width="${w}" height="${hgt}" ${eager ? '' : 'loading="lazy" '}decoding="async"></span></a>`;
-}
-// GitHub's own mark (Octicons mark-github, MIT), drawn in the text colour.
-const GH = h`<svg class="ri-gh" viewBox="0 0 16 16" width="28" height="28" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>`;
 
-function repoCard(t) {
-  return h`<div class="ri-repo">
-    <div class="ri-repo-h">${GH}
-      <div class="stack" style="gap:2px;min-width:0"><a class="ri-repo-name" href="${RUN_INSIGHTS_REPO}" target="_blank" rel="noopener noreferrer">chau1912550 / <b>runinsights</b></a>
-        <span class="small muted">${t.repoNote}</span></div>
-      <a class="btn sm ri-repo-open" href="${RUN_INSIGHTS_REPO}" target="_blank" rel="noopener noreferrer">${t.open}</a></div>
-    <div class="ri-clone"><code class="mono">${RUN_INSIGHTS_CLONE}</code><button class="quiet-act" data-act="ri-copy-cmd" data-text="${RUN_INSIGHTS_CLONE}" aria-label="${t.copyClone}">${t.copy}</button></div>
-  </div>`;
-}
+let mountSeq = 0;
 
-function part(n, key) {
-  const t = T();
-  const [title, text, from, use] = t.parts[n - 1];
-  return h`<li class="card mo-part">
-    <div class="stack" style="gap:var(--s3)">
-      <div class="mo-pt"><span class="kit-no">${n}</span><h3>${title}</h3></div>
-      <p>${text}</p>
-      <dl class="mo-read"><div><dt>${t.readFrom}</dt><dd>${from}</dd></div><div><dt>${t.useFor}</dt><dd>${use}</dd></div></dl>
-    </div>
-    ${shot(key)}
-  </li>`;
-}
+const runLabel = (r, showTask = false) => `${showTask ? `${r.task} · ` : ''}${when(r.started)} · ${who(r.uploaded?.by || 'hoc')}${r.harness_commit ? ` @ ${r.harness_commit.slice(0, 7)}` : ''} · ${isNum(r.score) ? dec(r.score) : '—'}`;
+const here = () => typeof location !== 'undefined' && /^#\/harness\b/.test(location.hash || '') && new URLSearchParams((location.hash || '').split('?')[1] || '').get('tab') === 'run-insights';
 
-function step(n, extra = '') {
-  const [title, text] = T().steps[n - 1];
-  return h`<li class="mo-step"><span class="kit-no">${n}</span><h3>${title}</h3><p>${text}</p>${extra}</li>`;
+function kpiStrip(runs) {
+  const scored = runs.filter((r) => isNum(r.score));
+  const avgScore = scored.length ? scored.reduce((s, r) => s + r.score, 0) / scored.length : null;
+  const totalUsd = runs.reduce((s, r) => s + (isNum(r.uploaded?.cost_usd) ? r.uploaded.cost_usd : 0), 0);
+  const withCache = runs.filter((r) => isNum(r.input_tokens) && r.input_tokens > 0 && isNum(r.cache_tokens));
+  const cachePct = withCache.length
+    ? (100 * withCache.reduce((s, r) => s + r.cache_tokens, 0)) / withCache.reduce((s, r) => s + r.input_tokens, 0)
+    : null;
+  const audited = runs.filter((r) => typeof r.clean_no_agy === 'boolean');
+  const cleanCount = audited.filter((r) => r.clean_no_agy).length;
+  return h`<section class="kpi-strip" aria-label="Tổng quan Run Insights">
+    <div class="kpi"><span class="kl">Tổng số lượt</span><span class="kn">${runs.length}</span><span class="ks">${new Set(runs.map((r) => r.task)).size} bài dev</span></div>
+    <div class="kpi k-ok"><span class="kl">Điểm trung bình</span><span class="kn">${avgScore != null ? dec(avgScore) : '—'}</span><span class="ks">${scored.length} lượt có điểm</span></div>
+    <div class="kpi k-brass"><span class="kl">Tổng chi phí API</span><span class="kn">$${dec(totalUsd, 2)}</span><span class="ks">${cachePct != null ? `Cache ${dec(cachePct, 1)}%` : 'Chưa có cache'}</span></div>
+    <div class="kpi ${audited.length && cleanCount < audited.length ? 'k-bad' : 'k-ok'}"><span class="kl">Anti-AGY Audit</span><span class="kn">${audited.length ? `${cleanCount}/${audited.length}` : '—'}</span><span class="ks">${audited.length ? 'lượt sạch 0 AGY' : 'Chưa có audit'}</span></div>
+  </section>`;
 }
 
 export function tabRunInsights() {
-  const t = T();
-  return h`<div class="mo ri stack" lang="${LANG}" data-no-i18n>
-    <section class="mo-top" aria-labelledby="ri-h">
-      <div class="stack" style="gap:var(--s4)">
-        <h2 class="mo-h" id="ri-h">${t.h}</h2>
-        <p>${t.lead}</p>
-        ${repoCard(t)}
-        <div class="row"><button class="btn primary" data-act="ri-copy">${t.main}</button>
-          <span class="small muted">${t.mainNote}</span></div>
-        <dl class="mo-facts">${t.facts.map(([n, d]) => h`<div><dt>${n}</dt><dd>${d}</dd></div>`)}</dl>
-        <p class="small muted">${t.sample}</p>
-      </div>
-      ${shot('overview', true)}
+  ensureInsightsCss();
+  const allRuns = [...(S.d?.runs || [])].sort((a, b) => String(b.started || '').localeCompare(String(a.started || '')));
+  if (!allRuns.length) {
+    return h`<section class="card stack">
+      <h2>Run Insights</h2>
+      <p class="empty">Chưa có lượt chạy nào trong kho <span class="mono">kaggle-harness/ple-runs</span>. Chạy <span class="mono">bash tools/run_task.sh &lt;task-id&gt;</span> để tự động tạo báo cáo, kiểm tra Anti-AGY và upload lên đây.</p>
+    </section>`;
+  }
+
+  // Unique tasks that have runs (ordered by most recent run)
+  const taskCounts = new Map();
+  for (const r of allRuns) taskCounts.set(r.task, (taskCounts.get(r.task) || 0) + 1);
+  const taskIds = [...taskCounts.keys()];
+  if (!ST.task || (ST.task !== '__all__' && !taskCounts.has(ST.task))) ST.task = taskIds[0];
+
+  const isAll = ST.task === '__all__';
+  const runs = isAll ? allRuns : allRuns.filter((r) => r.task === ST.task);
+  const selectedTaskObj = !isAll ? taskOf(ST.task) : null;
+
+  if (!runs.some((r) => r.trace === ST.runA)) ST.runA = runs[0].trace;
+  if (!runs.some((r) => r.trace === ST.runB)) ST.runB = (runs[1] || runs[0]).trace;
+  if (!runs.some((r) => r.trace === ST.activeRun)) ST.activeRun = ST.runA;
+
+  const A = runs.find((r) => r.trace === ST.runA) || runs[0];
+  const B = runs.find((r) => r.trace === ST.runB) || runs[0];
+  const active = runs.find((r) => r.trace === ST.activeRun) || runs[0];
+
+  setTimeout(() => mountWorkbench(A, B, active, selectedTaskObj?.disc || ''), 0);
+
+  return h`<div class="stack" id="ri-root">
+    <section class="card row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
+      <label class="dz-so-pick" style="flex:1;min-width:260px"><span>Bài dev đang phân tích (lọc toàn trang)</span>
+        <select data-chg="ri-task" aria-label="Chọn bài dev để phân tích và so sánh">
+          ${taskIds.map((tid) => {
+            const t = taskOf(tid);
+            return h`<option value="${tid}" ${tid === ST.task ? 'selected' : ''}>${tid}${t ? ` (${DISC[t.disc] || t.disc})` : ''} · ${taskCounts.get(tid)} lượt</option>`;
+          })}
+          <option value="__all__" ${isAll ? 'selected' : ''}>— Tất cả ${taskIds.length} bài (${allRuns.length} lượt · cho phép so chéo bài) —</option>
+        </select>
+      </label>
+      ${selectedTaskObj ? h`<a class="btn sm" href="${taskHref(selectedTaskObj.id)}">Mở hồ sơ bài ${selectedTaskObj.id}</a>` : ''}
     </section>
 
-    <h2 class="sec-h">${t.showsH}</h2>
-    <ol class="mo-parts">
-      ${part(1, 'run')}
-      ${part(2, 'grade')}
-      ${part(3, 'incidents')}
-      ${part(4, 'compare')}
-    </ol>
+    ${kpiStrip(runs)}
 
-    <h2 class="sec-h">${t.fastH}</h2>
-    <ol class="mo-steps">
-      ${step(1, h`<button class="btn sm" data-act="ri-copy">${t.copyPrompt}</button>`)}
-      ${step(2)}
-      ${step(3)}
-      ${step(4)}
-    </ol>
-    <div class="ri-fast">
-      <div class="ri-term" role="group" aria-label="${t.termLabel}">
-        <div class="ri-term-bar"><span></span><span></span><span></span><b>${t.term}</b></div>
-        <pre class="ri-term-body">${agentRun(t).map(([p, cmd, note]) => h`<span class="ri-line">${p ? h`<span class="ri-ps">${p}</span> ` : ''}<span class="${p ? 'ri-cmd' : 'ri-out'}">${cmd}</span>${note ? h`<span class="ri-note">  # ${note}</span>` : ''}</span>`)}</pre>
+    <section class="card stack">
+      <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+        <div>
+          <h2>So sánh 2 lượt &amp; Code${!isAll ? h` · <span class="mono">${ST.task}</span>` : ' (Mọi bài)'}</h2>
+          <p class="small muted">${!isAll
+            ? 'Chỉ kéo các lượt của bài đang chọn ở trên (hoặc so với nhánh GitHub mới nhất).'
+            : 'Đang mở chế độ tất cả bài — có thể chọn 2 lượt khác bài hoặc so với nhánh GitHub.'}</p>
+        </div>
+        <div class="tabs page-tabs" role="tablist" aria-label="Chế độ so sánh Run Insights">
+          <button type="button" role="tab" class="btn sm" data-act="ri-mode" data-v="log" aria-selected="${ST.mode === 'log'}">1 · So sánh log &amp; điểm</button>
+          <button type="button" role="tab" class="btn sm" data-act="ri-mode" data-v="code" aria-selected="${ST.mode === 'code'}">2 · So sánh harness &amp; code (GitHub)</button>
+        </div>
       </div>
-      <section class="mo-prompt" aria-labelledby="ri-prompt-h">
-        <div class="mo-ph"><div class="stack" style="gap:2px"><h3 id="ri-prompt-h">${t.promptH}</h3><span class="small muted">${t.promptNote}</span></div>
-          <button class="btn sm" data-act="ri-copy">${t.copyPrompt}</button></div>
-        <pre class="mo-text ri-prompt" tabindex="0" aria-label="${t.promptLabel}">${prompt()}</pre>
-      </section>
-    </div>
 
-    <div class="ri-ways">
-      <section class="card stack"><h3>${t.handH}</h3>
-        <ol class="ri-cmds">${byHand(t).map(([what, cmd]) => h`<li><span class="small">${what}</span><span class="ri-clone"><code class="mono">${cmd}</code><button class="quiet-act" data-act="ri-copy-cmd" data-text="${cmd}" aria-label="${t.copyCmd}: ${what}">${t.copy}</button></span></li>`)}
-          <li><span class="small">${t.hand[3]}</span><span class="ri-clone"><code class="mono">${RUN_INSIGHTS_URL}</code></span></li></ol>
-        <p class="small muted">${t.handNote}</p></section>
-      <section class="card stack"><h3>${t.keepH}</h3>
-        <ul class="ri-list">${t.keep.map((x) => h`<li>${x}</li>`)}
-          <li>${t.keepGit[0]}<span class="mono">git status</span>${t.keepGit[1]}</li></ul></section>
-    </div>
+      <div class="row dz-so-head" style="flex-wrap:wrap;gap:10px">
+        <label class="dz-so-pick"><span>Lượt A</span>
+          <select data-chg="ri-a" aria-label="Chọn lượt A">
+            ${runs.map((r) => h`<option value="${r.trace}" ${r.trace === A.trace ? 'selected' : ''}>${runLabel(r, isAll)}</option>`)}
+          </select>
+        </label>
+        ${!ST.branch && runs.length >= 2 ? h`
+          <button type="button" class="btn sm" data-act="ri-swap" title="Đổi chỗ A và B">⇄ Đổi chỗ</button>
+          <label class="dz-so-pick"><span>Lượt B</span>
+            <select data-chg="ri-b" aria-label="Chọn lượt B">
+              ${runs.map((r) => h`<option value="${r.trace}" ${r.trace === B.trace ? 'selected' : ''}>${runLabel(r, isAll)}</option>`)}
+            </select>
+          </label>
+        ` : ''}
+        <label class="dz-so-pick"><span>Hoặc so với nhánh GitHub</span>
+          <select data-chg="ri-br" aria-label="So với nhánh GitHub">
+            <option value="" ${!ST.branch ? 'selected' : ''}>${runs.length >= 2 ? '— So với Lượt B —' : '— Chọn nhánh để so code —'}</option>
+            ${TEAM_BRANCHES.map((br) => h`<option value="${br}" ${ST.branch === br ? 'selected' : ''}>origin/${br} (mới nhất)</option>`)}
+          </select>
+        </label>
+      </div>
 
-    <h2 class="sec-h">${t.nextH}</h2>
-    <ul class="ri-next"><li><a href="#/bang-diem">${t.next[0]}</a></li><li><a href="${subHref('harness')}">${t.next[1]}</a></li></ul>
+      <div id="ri-compare-body"><p class="small muted" role="status">Đang tải dữ liệu so sánh…</p></div>
+    </section>
+
+    <section class="card stack">
+      <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+        <h2>Các lượt chạy${!isAll ? h` của <span class="mono">${ST.task}</span>` : ''} (${runs.length})</h2>
+        <span class="small muted">Bấm vào một dòng để xem Run Insights chi tiết bên dưới.</span>
+      </div>
+      <div style="overflow-x:auto"><table class="tbl">
+        <tr><th>Bài</th><th>Người chạy</th><th>Commit</th><th class="num">Điểm</th><th class="num">Chi phí</th><th class="num">Phút</th><th class="num">Bước</th><th>Anti-AGY</th><th>Nhật ký</th></tr>
+        ${runs.map((r) => h`<tr class="${r.trace === active.trace ? 'row-active' : ''}" data-act="ri-pick" data-trace="${r.trace}" style="cursor:pointer">
+          <td><a class="mono task-link" href="${taskHref(r.task)}">${r.task}</a><div class="small muted">${when(r.started)}</div></td>
+          <td>${who(r.uploaded?.by || 'hoc')}</td>
+          <td class="mono small">${r.harness_commit ? r.harness_commit.slice(0, 7) : '—'}</td>
+          <td class="num">${scoreHtml(r.score, r.valid)}</td>
+          <td class="num">${isNum(r.uploaded?.cost_usd) ? `$${dec(r.uploaded.cost_usd, 2)}` : '—'}</td>
+          <td class="num">${isNum(r.minutes) ? dec(r.minutes, 1) : '—'}</td>
+          <td class="num">${int(r.steps)}</td>
+          <td>${r.clean_no_agy === true ? h`<span class="tag-ok">CLEAN</span>` : r.clean_no_agy === false ? h`<span class="tag-bad">AGY!</span>` : h`<span class="muted">—</span>`}</td>
+          <td><a href="#/luot/${r.trace}">Mở</a></td>
+        </tr>`)}
+      </table></div>
+    </section>
+
+    <section class="card stack">
+      <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+        <h2>Chi tiết Run Insights · <span class="mono">${active.task}</span> (${when(active.started)})</h2>
+        <a class="btn sm" href="#/luot/${active.trace}">Mở trang nhật ký đầy đủ</a>
+      </div>
+      <div id="ri-detail-body"><p class="small muted" role="status">Đang tải chi tiết lượt chạy…</p></div>
+    </section>
   </div>`;
 }
-const prompt = () => (LANG === 'en' ? RUN_INSIGHTS_PROMPT_EN : RUN_INSIGHTS_PROMPT);
-actions['ri-copy'] = () => copy(prompt(), T().copiedPrompt);
-actions['ri-copy-cmd'] = (t) => copy(t.dataset.text || '', T().copied);
+
+// ---------- Interactive Step Waterfall Renderer (Single-Run Deep Dive) ----------
+
+function stepInspectorHtml(timeline, idx) {
+  const s = timeline[idx];
+  if (!s) {
+    return h`<div class="ri-insp"><p class="small muted">Bấm vào một bước trên thanh waterfall để xem lệnh, mã thoát và suy luận.</p></div>`;
+  }
+  const cls = classifyStep(s);
+  const meta = STEP_META[cls] || STEP_META.ok;
+  const exitText = s.exit !== null && s.exit !== undefined && s.exit !== '' ? `exit ${s.exit}` : '';
+  const stateLabel = `${s.state || 'DONE'}${exitText ? ` · ${exitText}` : ''}`;
+  const flags = Array.isArray(s.flags) ? s.flags : [];
+
+  return h`<div class="ri-insp" aria-live="polite">
+    <div class="ri-insp-head">
+      <div class="ri-insp-meta">
+        <span class="ri-insp-idx">#${s.i ?? idx + 1}</span>
+        <span class="ri-insp-time">${formatStepTime(s.t)}</span>
+        <span class="chip mono">${s.tool || s.kind || '—'}</span>
+        <span class="ri-wf-stat is-${cls}"><span class="ri-wf-dot" aria-hidden="true"></span>${meta.label}</span>
+        <span class="chip ${cls === 'err' ? 'out-miss' : 'out-ok'}">${stateLabel}</span>
+        ${isNum(s.secs) && s.secs > 0 ? h`<span class="small muted">${s.secs}s</span>` : ''}
+      </div>
+      <div class="ri-insp-nav">
+        <button type="button" class="btn sm" data-wf-step-nav="${idx - 1}" ${idx <= 0 ? 'disabled' : ''} aria-label="Bước trước">‹ Trước</button>
+        <button type="button" class="btn sm" data-wf-step-nav="${idx + 1}" ${idx >= timeline.length - 1 ? 'disabled' : ''} aria-label="Bước tiếp theo">Sau ›</button>
+      </div>
+    </div>
+    ${s.vi ? h`<div><span class="ri-insp-lbl">Diễn giải</span><p class="ri-insp-vi">${s.vi}</p></div>` : ''}
+    <div>
+      <span class="ri-insp-lbl">Lệnh / Đích tác động (what)</span>
+      <pre class="mono ri-insp-pre">${s.what || '—'}</pre>
+    </div>
+    ${s.think ? h`<div class="ri-insp-think"><span class="ri-insp-lbl">Suy luận (think)</span><span>${s.think}</span></div>` : ''}
+    ${flags.length ? h`<div class="row" style="gap:6px"><span class="ri-insp-lbl">Cờ gắn vào bước:</span>${flags.map((f) => h`<span class="chip mono">${f}</span>`)}</div>` : ''}
+    ${s.out ? h`<details class="small"><summary>Kết quả đầu ra (stdout/stderr)</summary><pre class="mono ri-insp-pre" style="margin-top:6px">${s.out}</pre></details>` : ''}
+  </div>`;
+}
+
+function renderWaterfall(container, timeline) {
+  if (!container?.isConnected) return;
+  const list = Array.isArray(timeline) ? timeline : [];
+  if (!list.length) {
+    container.innerHTML = h`<p class="small muted">Lượt này chưa có dữ liệu timeline từng bước.</p>`.s;
+    return;
+  }
+  const sum = summarizeSteps(list);
+  const shown = [];
+  for (let idx = 0; idx < list.length; idx++) {
+    const cls = classifyStep(list[idx]);
+    if (ST.wfOnlyErr && cls !== 'err') continue;
+    shown.push({ idx, s: list[idx], cls });
+  }
+
+  if (ST.wfIdx != null && (ST.wfIdx < 0 || ST.wfIdx >= list.length)) ST.wfIdx = null;
+  if (ST.wfOnlyErr && ST.wfIdx != null && classifyStep(list[ST.wfIdx]) !== 'err') {
+    ST.wfIdx = sum.firstErrIdx >= 0 ? sum.firstErrIdx : null;
+  }
+
+  container.innerHTML = h`<section class="ri-wf" aria-label="Biểu đồ waterfall từng bước chạy">
+    <div class="ri-wf-head">
+      <div class="row" style="gap:10px;align-items:center">
+        <h3>Step Waterfall (${sum.total} bước)</h3>
+        <div class="ri-wf-counters" aria-label="Thống kê phân loại bước">
+          <span class="ri-wf-stat is-ok"><span class="ri-wf-dot" aria-hidden="true"></span>OK ${sum.ok}</span>
+          <span class="ri-wf-stat is-err"><span class="ri-wf-dot" aria-hidden="true"></span>Lỗi ${sum.err}</span>
+          <span class="ri-wf-stat is-skill"><span class="ri-wf-dot" aria-hidden="true"></span>Skill ${sum.skill}</span>
+          <span class="ri-wf-stat is-toolkit"><span class="ri-wf-dot" aria-hidden="true"></span>Toolkit/Plugin ${sum.toolkit}</span>
+        </div>
+      </div>
+      <div class="ri-wf-controls" role="toolbar" aria-label="Bộ lọc waterfall">
+        <button type="button" class="btn sm ri-wf-toggle" data-wf-only-err aria-pressed="${ST.wfOnlyErr}">Chỉ bước lỗi</button>
+        <button type="button" class="btn sm" data-wf-first-err ${sum.firstErrIdx < 0 ? 'disabled' : ''}>Bước lỗi đầu tiên</button>
+      </div>
+    </div>
+    ${shown.length ? h`<div class="ri-wf-track" role="group" aria-label="Thanh từng bước chạy">
+      ${shown.map(({ idx, s, cls }) => {
+        const meta = STEP_META[cls] || STEP_META.ok;
+        const tip = `#${s.i ?? idx + 1} · ${formatStepTime(s.t)} · ${s.tool || s.kind || 'step'} · ${s.state || 'DONE'}${s.exit != null ? ` (exit ${s.exit})` : ''} — ${String(s.what || '').slice(0, 90)}`;
+        return h`<button type="button" class="ri-wf-step ri-wf-${cls}" data-wf-idx="${idx}" aria-pressed="${ST.wfIdx === idx}" title="${tip}">
+          <span>#${s.i ?? idx + 1}</span>
+          <span class="ri-wf-step-tag" aria-hidden="true">${meta.tag}</span>
+        </button>`;
+      })}
+    </div>` : h`<p class="small muted">Không có bước lỗi nào trong lượt chạy này.</p>`}
+    ${ST.wfIdx != null ? stepInspectorHtml(list, ST.wfIdx) : h`<p class="small muted">Bấm vào một ô bước bất kỳ ở trên để soi chi tiết lệnh, mã thoát và suy luận.</p>`}
+  </section>`.s;
+}
+
+// ---------- Deliverable File-to-File Diff Renderer (Tab 1) ----------
+
+const DELIV_STATUS = { changed: 'khác', same: 'giống', onlyA: 'chỉ A', onlyB: 'chỉ B' };
+
+function renderDeliverablePairHtml(pair, A, B) {
+  if (!pair) return h`<div class="ri-deliv-empty">Không có tệp bài nộp hay lời đáp cuối để so sánh.</div>`;
+  if (!pair.a || !pair.b) {
+    const side = pair.a ? 'A' : 'B';
+    const file = pair.a || pair.b;
+    const lines = file.text ? file.text.split(/\r?\n/) : [];
+    return h`<div class="ri-deliv-box">
+      <div class="ri-deliv-bar">
+        <span><b class="mono">${pair.name}</b> · chỉ có ở Lượt ${side} (${when((pair.a ? A : B).started)})${file.is_preview ? ' · bản preview văn bản' : ''}</span>
+        <span class="muted">${int(file.size)} byte</span>
+      </div>
+      ${lines.length ? h`<div class="ri-deliv-scroll"><table class="so-t so-one"><tbody>
+        ${lines.slice(0, 120).map((l, idx) => h`<tr><td class="so-n">${idx + 1}</td><td>${l}</td></tr>`)}
+      </tbody></table></div>${lines.length > 120 ? h`<p class="small muted" style="padding:6px 10px">Hiển thị 120/${lines.length} dòng đầu.</p>` : ''}`
+        : h`<div class="ri-deliv-empty">Tệp nhị phân hoặc chưa trích xuất được văn bản preview.</div>`}
+    </div>`;
+  }
+  if (!pair.diff) {
+    return h`<div class="ri-deliv-box">
+      <div class="ri-deliv-bar"><b class="mono">${pair.name}</b><span class="muted">A ${int(pair.a.size)} byte · B ${int(pair.b.size)} byte</span></div>
+      <div class="ri-deliv-empty">Tệp này không có bản văn bản preview để so từng dòng (${pair.status === 'same' ? 'cùng dung lượng' : 'khác dung lượng'}).</div>
+    </div>`;
+  }
+
+  const d = pair.diff;
+  const rows = ST.delivOnlyDiff ? foldSame(d.rows) : d.rows;
+  const cell = (r, side) => {
+    if (r.op === 'mod') {
+      const s = changedSpan(r.a, r.b);
+      const kept = s.pre.length + s.post.length;
+      if (kept < 0.3 * Math.max(r.a.length, r.b.length)) return side === 'a' ? r.a : r.b;
+      return side === 'a' ? h`${s.pre}<span class="so-x">${s.a}</span>${s.post}` : h`${s.pre}<span class="so-y">${s.b}</span>${s.post}`;
+    }
+    return side === 'a' ? r.a ?? '' : r.b ?? '';
+  };
+  const signA = (r) => (r.op === 'del' ? '−' : r.op === 'mod' ? '~' : '');
+  const signB = (r) => (r.op === 'add' ? '+' : r.op === 'mod' ? '~' : '');
+
+  return h`<div class="ri-deliv-box">
+    <div class="ri-deliv-bar">
+      <span><b class="mono">${pair.name}</b>${pair.a.is_preview || pair.b.is_preview ? ' · bản preview văn bản' : ''}</span>
+      <span class="muted">${d.stats.changed
+        ? h`<span class="ghd-add-t">+${d.stats.add}</span> / <span class="ghd-del-t">−${d.stats.del}</span> · ~${d.stats.mod} dòng đổi`
+        : 'Giống nhau từng dòng'} · A ${d.stats.aLines} dòng, B ${d.stats.bLines} dòng${d.truncated ? ' (600 dòng đầu)' : ''}</span>
+    </div>
+    ${d.stats.changed || !ST.delivOnlyDiff ? h`<div class="so-tw ri-deliv-scroll"><table class="so-t">
+      <thead><tr><th class="so-n">#</th><th>Lượt A · ${when(A.started)}</th><th class="so-n">#</th><th>Lượt B · ${when(B.started)}</th></tr></thead>
+      <tbody>${rows.map((r) => (r.op === 'skip'
+        ? h`<tr class="so-skip"><td colspan="4">… ${r.n} dòng giống nhau …</td></tr>`
+        : h`<tr class="so-${r.op}"><td class="so-n">${r.ia ?? ''}${signA(r) ? h`<span class="so-sign">${signA(r)}</span>` : ''}</td><td class="so-a">${r.ia ? cell(r, 'a') : ''}</td>
+            <td class="so-n">${r.ib ?? ''}${signB(r) ? h`<span class="so-sign">${signB(r)}</span>` : ''}</td><td class="so-b">${r.ib ? cell(r, 'b') : ''}</td></tr>`))}</tbody>
+    </table></div>` : h`<div class="ri-deliv-empty">Hai tệp giống nhau hoàn toàn từng dòng. Bỏ chọn "Chỉ hiện chỗ khác" để xem toàn văn.</div>`}
+  </div>`;
+}
+
+function mountDeliverablesDiff(container, pairs, A, B) {
+  if (!container?.isConnected) return;
+  const key = `${A.trace}|${B.trace}`;
+  if (ST.delivKey !== key) {
+    ST.delivKey = key;
+    const first = pairs.find((p) => p.status === 'changed' && p.diff) || pairs.find((p) => p.status !== 'same') || pairs[0];
+    ST.delivFile = first?.name || '';
+  }
+
+  const paint = () => {
+    if (!container.isConnected) return;
+    if (!pairs.length) {
+      container.innerHTML = h`<div class="ri-deliv-head"><h3>So sánh bài nộp (Deliverables · tệp đối tệp)</h3></div>
+        <p class="small muted">Cả hai lượt đều chưa có tệp bài nộp (deliverables) hoặc lời đáp cuối để đối chiếu.</p>`.s;
+      return;
+    }
+    const active = pairs.find((p) => p.name === ST.delivFile) || pairs[0];
+    ST.delivFile = active.name;
+    const diffCount = pairs.filter((p) => p.status !== 'same').length;
+
+    container.innerHTML = h`<div class="ri-deliv-head">
+      <div class="row" style="gap:8px;align-items:center">
+        <h3>So sánh bài nộp (Deliverables · tệp đối tệp)</h3>
+        <span class="chip">${diffCount ? `${diffCount}/${pairs.length} tệp khác` : `${pairs.length} tệp giống nhau`}</span>
+      </div>
+      <label class="wv-check small"><input type="checkbox" data-ri-deliv-only ${ST.delivOnlyDiff ? 'checked' : ''}> Chỉ hiện chỗ khác</label>
+    </div>
+    <div class="ri-deliv-files" role="group" aria-label="Chọn tệp bài nộp để so sánh">
+      ${pairs.map((p) => h`<button type="button" class="ri-deliv-file" data-ri-deliv-file="${p.name}" aria-pressed="${p.name === active.name}">
+        <span class="mono">${p.name}</span>
+        <span class="ri-deliv-st st-${p.status}">${DELIV_STATUS[p.status] || p.status}${p.stats?.changed ? ` · ${p.stats.changed} dòng` : ''}</span>
+      </button>`)}
+    </div>
+    ${renderDeliverablePairHtml(active, A, B)}`.s;
+  };
+
+  paint();
+  container.onclick = (e) => {
+    const btn = e.target.closest('[data-ri-deliv-file]');
+    if (!btn) return;
+    ST.delivFile = btn.dataset.riDelivFile;
+    paint();
+  };
+  container.onchange = (e) => {
+    if (e.target.matches('[data-ri-deliv-only]')) {
+      ST.delivOnlyDiff = e.target.checked;
+      paint();
+    }
+  };
+}
+
+// ---------- Copy button feedback helper ----------
+
+const copyTimers = new WeakMap();
+let lastCopyAnnouncement = '';
+async function handleCopyFixPrompt(btn, promptText, toastMsg) {
+  await copy(promptText, toastMsg);
+  if (!btn?.isConnected) return;
+  clearTimeout(copyTimers.get(btn));
+  btn.dataset.copied = 'true';
+  const statusEl = btn.parentElement?.querySelector('.ri-copy-status');
+  if (statusEl) {
+    let msg = 'Đã chép prompt sửa lỗi';
+    if (msg === lastCopyAnnouncement) msg += '\u00A0';
+    lastCopyAnnouncement = msg;
+    statusEl.textContent = msg;
+  }
+  copyTimers.set(btn, setTimeout(() => {
+    if (btn.isConnected) delete btn.dataset.copied;
+    if (statusEl?.isConnected) statusEl.textContent = '';
+  }, 2400));
+}
+
+// ---------- Main async workbench mounter ----------
+
+async function mountWorkbench(A, B, active, taskDisc = '') {
+  const seq = ++mountSeq;
+  const cmpBox = document.getElementById('ri-compare-body');
+  const detBox = document.getElementById('ri-detail-body');
+  if (!cmpBox || !detBox) return;
+
+  const [da, db, dAct] = await Promise.all([
+    fetchRun(A.trace).catch(() => null),
+    ST.branch ? Promise.resolve(null) : fetchRun(B.trace).catch(() => null),
+    active.trace === A.trace ? null : active.trace === B.trace ? null : fetchRun(active.trace).catch(() => null),
+  ]);
+  if (seq !== mountSeq) return;
+  const fullAct = active.trace === A.trace ? da : active.trace === B.trace ? db : dAct;
+
+  // 1. Render Compare section
+  if (cmpBox.isConnected) {
+    if (ST.mode === 'log' && !ST.branch) {
+      if (A.trace === B.trace) {
+        cmpBox.innerHTML = h`<p class="small muted">Bài <span class="mono">${A.task}</span> hiện mới có 1 lượt chạy. Hãy chạy thêm lượt thứ 2 để so điểm/log, hoặc chuyển sang <b>2 · So sánh harness &amp; code</b> và chọn một nhánh GitHub (vd: <span class="mono">origin/main</span> hoặc <span class="mono">origin/hoc</span>) để so diff code.</p>`.s;
+        cmpBox.onclick = null;
+      } else {
+        const L = diffRunLogs(da, db);
+        const sd = isNum(A.score) && isNum(B.score) ? B.score - A.score : null;
+        const cd = isNum(A.uploaded?.cost_usd) && isNum(B.uploaded?.cost_usd) ? B.uploaded.cost_usd - A.uploaded.cost_usd : null;
+        const md = isNum(A.minutes) && isNum(B.minutes) ? B.minutes - A.minutes : null;
+        const T = [['steps', 'Bước'], ['minutes', 'Phút'], ['tokens', 'Token'], ['errors', 'Bước lỗi'], ['flags', 'Cờ lỗi']];
+        const topTools = L.tools.slice(0, 12);
+        const mergedA = { ...A, ...(da || {}) };
+        const mergedB = { ...B, ...(db || {}) };
+
+        cmpBox.innerHTML = h`<div class="stack">
+          <div class="ri-action-bar">
+            <div class="ri-action-meta small muted">
+              <span>So sánh <b class="mono">${A.harness_commit ? A.harness_commit.slice(0, 7) : 'A'}</b> → <b class="mono">${B.harness_commit ? B.harness_commit.slice(0, 7) : 'B'}</b></span>
+              ${sd != null ? h`<span class="chip ${sd > 0 ? 'out-ok' : sd < 0 ? 'out-miss' : ''}">Δ điểm ${signed(sd, (x) => dec(x))}</span>` : ''}
+            </div>
+            <div class="ri-action-cta">
+              <span class="ri-copy-status small" role="status"></span>
+              <button type="button" class="btn sm primary ri-fix-btn" data-ri-copy-cmp>Chép prompt sửa lỗi cho AI</button>
+            </div>
+          </div>
+          <div class="dz-so-cards">
+            <div class="card dz-so-card"><span class="dz-so-k">Điểm</span><p class="dz-so-v">${scoreHtml(A.score, A.valid)} → ${scoreHtml(B.score, B.valid)}</p>${sd != null ? h`<p class="small ${sd > 0 ? 'tag-ok' : sd < 0 ? 'tag-bad' : 'muted'}">${signed(sd, (x) => dec(x))}</p>` : ''}</div>
+            <div class="card dz-so-card"><span class="dz-so-k">Chi phí · Thời gian</span><p class="dz-so-v">${isNum(A.uploaded?.cost_usd) ? `$${dec(A.uploaded.cost_usd, 2)}` : '—'} → ${isNum(B.uploaded?.cost_usd) ? `$${dec(B.uploaded.cost_usd, 2)}` : '—'}</p><p class="small muted">${isNum(A.minutes) ? `${dec(A.minutes, 1)}p` : '—'} → ${isNum(B.minutes) ? `${dec(B.minutes, 1)}p` : '—'}${cd != null ? ` (${signed(cd, (x) => `$${dec(x, 2)}`)})` : ''}${md != null ? ` · ${signed(md, (x) => `${dec(x, 1)}p`)}` : ''}</p></div>
+          </div>
+          <div style="overflow-x:auto"><table class="tbl so-num">
+            <thead><tr><th>Chỉ số</th><th class="num">Lượt A (${A.task})</th><th class="num">Lượt B (${B.task})</th><th class="num">B − A</th></tr></thead>
+            <tbody>${T.map(([k, lbl]) => {
+              const va = L.totals.a?.[k]; const vb = L.totals.b?.[k];
+              const fmt = (x) => (k === 'minutes' ? (isNum(x) ? dec(x, 1) : '—') : int(x));
+              return h`<tr><th scope="row">${lbl}</th><td class="num">${fmt(va)}</td><td class="num">${fmt(vb)}</td><td class="num">${isNum(va) && isNum(vb) ? signed(vb - va, fmt) : '—'}</td></tr>`;
+            })}</tbody>
+          </table></div>
+          ${topTools.length ? h`<h3>So sánh công cụ gọi</h3><div style="overflow-x:auto"><table class="tbl so-num">
+            <thead><tr><th>Tool</th><th class="num">A</th><th class="num">B</th><th class="num">B − A</th></tr></thead>
+            <tbody>${topTools.map((x) => h`<tr><td class="mono">${x.name}</td><td class="num">${int(x.a)}</td><td class="num">${int(x.b)}</td><td class="num">${signed(x.delta)}</td></tr>`)}</tbody>
+          </table></div>` : ''}
+          <section class="ri-deliv" id="ri-deliv-diff"><p class="small muted" role="status">Đang tải tệp bài nộp (deliverables) của 2 lượt…</p></section>
+        </div>`.s;
+
+        cmpBox.onclick = (e) => {
+          const btn = e.target.closest('[data-ri-copy-cmp]');
+          if (btn) {
+            const prompt = buildFixPrompt(mergedA, mergedB);
+            handleCopyFixPrompt(btn, prompt, 'Đã chép prompt chẩn đoán so sánh A → B. Dán vào AI để sửa harness.');
+          }
+        };
+
+        // Load deliverables for A and B in parallel (fail-open to final_message.md)
+        const delivBox = document.getElementById('ri-deliv-diff');
+        if (delivBox) {
+          Promise.all([fetchDeliverables(A), fetchDeliverables(B)]).then(([filesA, filesB]) => {
+            if (seq !== mountSeq || !delivBox.isConnected) return;
+            const pairs = pairDeliverables(filesA, filesB, da?.final_message || '', db?.final_message || '');
+            mountDeliverablesDiff(delivBox, pairs, A, B);
+          });
+        }
+      }
+    } else {
+      // Code & Snapshot mode (Run A vs Run B OR Run A vs Remote Branch)
+      const shaA = String(A.harness_commit || da?.harness_commit || da?.harness_version?.commit || '').trim();
+      const effectiveBr = ST.branch || (A.trace === B.trace ? 'main' : '');
+      const shaB = effectiveBr || String(B.harness_commit || db?.harness_commit || db?.harness_version?.commit || '').trim();
+      cmpBox.innerHTML = h`<div class="stack">
+        <div id="ri-code-diff"><p class="small muted" role="status">Đang tải diff code từ GitHub…</p></div>
+        <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:8px">
+          <h3>Snapshot tệp tại thời điểm chạy</h3>
+          <div class="row" style="gap:6px">
+            <button type="button" class="btn sm" data-ri-snap="A" aria-pressed="${ST.snapSide === 'A'}">Tệp lượt A</button>
+            ${!ST.branch && B.trace !== A.trace ? h`<button type="button" class="btn sm" data-ri-snap="B" aria-pressed="${ST.snapSide === 'B'}">Tệp lượt B</button>` : ''}
+            ${ST.branch ? h`<button type="button" class="btn sm" data-ri-snap="BR" aria-pressed="${ST.snapSide === 'BR'}">Tệp nhánh ${ST.branch}</button>` : ''}
+          </div>
+        </div>
+        <div id="ri-code-snap"></div>
+      </div>`.s;
+
+      const diffEl = document.getElementById('ri-code-diff');
+      const snapEl = document.getElementById('ri-code-snap');
+      if (diffEl) {
+        if (!shaA || !shaB) {
+          diffEl.innerHTML = h`<p class="small muted">Một hoặc cả hai lượt chưa gắn mã commit harness (<span class="mono">.harness-version.json</span>).</p>`.s;
+        } else if (shaA === shaB) {
+          diffEl.innerHTML = h`<p class="small muted">Hai bên dùng cùng một commit harness: <span class="mono">${shaA.slice(0, 7)}</span>.</p>`.s;
+        } else {
+          try {
+            const cmp = await api(`/api/github-compare?base=${encodeURIComponent(shaA)}&head=${encodeURIComponent(shaB)}`);
+            if (seq !== mountSeq) return;
+            const tracedFiles = new Set([
+              ...(da?.harness_trace?.referenced_files || []),
+              ...(db?.harness_trace?.referenced_files || []),
+            ]);
+            const disc = taskDisc || taskOf(A.task)?.disc || '';
+            const scope = (tracedFiles.size || disc) ? { taskDisc: disc, tracedFiles } : null;
+            mountMultiFileDiff(diffEl, cmp, scope);
+          } catch (e) {
+            if (diffEl.isConnected) diffEl.innerHTML = h`<p class="small muted">Không tải được diff: ${e.message}</p>`.s;
+          }
+        }
+      }
+      const openSnap = (which) => {
+        ST.snapSide = which;
+        for (const btn of cmpBox.querySelectorAll('[data-ri-snap]')) btn.setAttribute('aria-pressed', String(btn.dataset.riSnap === which));
+        if (which === 'A') mountSnapshotExplorer(snapEl, { ref: shaA, label: `Lượt A (${A.task})`, pleRun: A.uploaded?.source === 'ple-runs' ? { task: A.task, folder: A.uploaded.name } : null });
+        else if (which === 'B') mountSnapshotExplorer(snapEl, { ref: shaB, label: `Lượt B (${B.task})`, pleRun: B.uploaded?.source === 'ple-runs' ? { task: B.task, folder: B.uploaded.name } : null });
+        else if (which === 'BR' && ST.branch) mountSnapshotExplorer(snapEl, { ref: ST.branch, label: `Nhánh origin/${ST.branch}`, pleRun: null });
+      };
+      if (snapEl) {
+        openSnap(ST.snapSide === 'BR' && !ST.branch ? 'A' : ST.snapSide);
+        cmpBox.onclick = (e) => {
+          const b = e.target.closest('[data-ri-snap]');
+          if (b) openSnap(b.dataset.riSnap);
+        };
+      }
+    }
+  }
+
+  // 2. Render Single-Run Deep Dive
+  if (detBox.isConnected) {
+    if (!fullAct) {
+      detBox.innerHTML = h`<p class="small muted">Không đọc được chi tiết lượt <span class="mono">${active.trace}</span>.</p>`.s;
+      detBox.onclick = null;
+      return;
+    }
+    const mergedAct = { ...active, ...fullAct };
+    const u = fullAct.usage || {};
+    const ht = fullAct.harness_trace || {};
+    const aa = fullAct.api_audit || {};
+    const timeline = Array.isArray(fullAct.timeline) ? fullAct.timeline : [];
+    const tools = Object.entries(fullAct.tool_calls && typeof fullAct.tool_calls === 'object' ? fullAct.tool_calls : {}).sort((a, b) => b[1] - a[1]);
+    const maxTool = tools[0]?.[1] || 1;
+    const cachePct = u.input_tokens ? (100 * (u.cache_read_tokens || 0)) / u.input_tokens : null;
+
+    if (ST.wfTrace !== active.trace) {
+      ST.wfTrace = active.trace;
+      ST.wfOnlyErr = false;
+      const sum = summarizeSteps(timeline);
+      ST.wfIdx = sum.firstErrIdx >= 0 ? sum.firstErrIdx : (timeline.length ? 0 : null);
+    }
+
+    detBox.innerHTML = h`<div class="stack">
+      <div class="ri-action-bar">
+        <div class="ri-action-meta small muted">
+          <span class="mono">${active.trace}</span>
+          <span>· nhánh <b class="mono">${runBranchOf(mergedAct)}</b> @ <b class="mono">${runCommitOf(mergedAct)}</b></span>
+        </div>
+        <div class="ri-action-cta">
+          <span class="ri-copy-status small" role="status"></span>
+          <button type="button" class="btn sm primary ri-fix-btn" data-ri-copy-single>Chép prompt sửa lỗi cho AI</button>
+        </div>
+      </div>
+      <div class="dz-so-cards">
+        <div class="card dz-so-card"><span class="dz-so-k">Điểm &amp; Trạng thái</span><p class="dz-so-v">${scoreHtml(fullAct.score, active.valid)}</p><p class="small muted">${fullAct.ended || '—'} · ${fullAct.judge_model || 'checks'}</p></div>
+        <div class="card dz-so-card"><span class="dz-so-k">Chi phí &amp; Thời gian</span><p class="dz-so-v">${isNum(fullAct.cost_usd) ? `$${dec(fullAct.cost_usd, 2)}` : '—'}</p><p class="small muted">${dec(fullAct.minutes_used, 1)} phút · ${timeline.length} bước</p></div>
+        <div class="card dz-so-card"><span class="dz-so-k">Token &amp; Cache</span><p class="dz-so-v">${int(u.total_tokens)}</p><p class="small muted">Cache ${cachePct != null ? `${dec(cachePct, 1)}%` : '—'} · Thoughts ${int(u.thinking_tokens)}</p></div>
+        <div class="card dz-so-card"><span class="dz-so-k">API &amp; Anti-AGY</span><p class="dz-so-v">${aa.clean_no_agy === true ? h`<span class="tag-ok">PASS CLEAN</span>` : aa.clean_no_agy === false ? h`<span class="tag-bad">AGY LEAK</span>` : '—'}</p><p class="small muted">${aa.model || fullAct.model || '—'} · ${aa.total_api_calls ?? '—'} API calls</p></div>
+      </div>
+      <div id="ri-waterfall"></div>
+      ${ht.referenced_files?.length ? h`<details class="hz-diff" open><summary><b>Tệp harness thực sự được dùng (Ground-Truth Trace · ${ht.referenced_files.length} tệp)</b></summary>
+        <p class="small muted">Skills đẩy vào prompt: <span class="mono">${(ht.skills_pushed || []).join(', ') || '—'}</span> · Toolkit: <span class="mono">${(ht.toolkit_called || []).join(', ') || '—'}</span></p>
+        <ul class="small mono">${ht.referenced_files.map((f) => h`<li>${f}</li>`)}</ul></details>` : ''}
+      ${tools.length ? h`<h3>Tần suất gọi công cụ</h3><div class="stack" style="gap:4px">${tools.map(([name, cnt]) => h`
+        <div class="row" style="gap:8px;align-items:center">
+          <span class="mono small" style="width:130px;flex:0 0 auto">${name}</span>
+          <div class="ri-tool-bar-bg"><div class="ri-tool-bar-fill" style="width:${Math.round((100 * cnt) / maxTool)}%"></div></div>
+          <span class="small num" style="width:36px;text-align:right">${cnt}</span>
+        </div>`)}</div>` : ''}
+      ${(fullAct.flags || []).length ? h`<h3>Cờ sự cố (${fullAct.flags.length})</h3><ul class="small">${fullAct.flags.map((fl) => h`<li><span class="mono">${fl.id}</span> · <b>${fl.title}</b> ${fl.excerpt ? h`<span class="muted">— ${fl.excerpt}</span>` : ''}</li>`)}</ul>` : ''}
+    </div>`.s;
+
+    const wfHost = document.getElementById('ri-waterfall');
+    renderWaterfall(wfHost, timeline);
+
+    detBox.onclick = (e) => {
+      const copyBtn = e.target.closest('[data-ri-copy-single]');
+      if (copyBtn) {
+        const prompt = buildFixPrompt(mergedAct, null);
+        handleCopyFixPrompt(copyBtn, prompt, 'Đã chép prompt sửa lỗi cho AI.');
+        return;
+      }
+      const stepBtn = e.target.closest('[data-wf-idx]');
+      if (stepBtn) {
+        ST.wfIdx = Number(stepBtn.dataset.wfIdx);
+        renderWaterfall(wfHost, timeline);
+        return;
+      }
+      const navBtn = e.target.closest('[data-wf-step-nav]');
+      if (navBtn && !navBtn.disabled) {
+        const nextIdx = Number(navBtn.dataset.wfStepNav);
+        if (nextIdx >= 0 && nextIdx < timeline.length) {
+          ST.wfIdx = nextIdx;
+          if (ST.wfOnlyErr && classifyStep(timeline[nextIdx]) !== 'err') ST.wfOnlyErr = false;
+          renderWaterfall(wfHost, timeline);
+          wfHost?.querySelector(`[data-wf-idx="${nextIdx}"]`)?.scrollIntoView({ block: 'nearest', inline: 'center' });
+        }
+        return;
+      }
+      if (e.target.closest('[data-wf-only-err]')) {
+        ST.wfOnlyErr = !ST.wfOnlyErr;
+        renderWaterfall(wfHost, timeline);
+        return;
+      }
+      if (e.target.closest('[data-wf-first-err]')) {
+        const sum = summarizeSteps(timeline);
+        if (sum.firstErrIdx >= 0) {
+          ST.wfIdx = sum.firstErrIdx;
+          renderWaterfall(wfHost, timeline);
+          wfHost?.querySelector(`[data-wf-idx="${sum.firstErrIdx}"]`)?.scrollIntoView({ block: 'nearest', inline: 'center' });
+        }
+      }
+    };
+  }
+}
+
+function repaint() {
+  const host = document.getElementById('ri-root')?.parentElement;
+  if (host && here()) host.innerHTML = tabRunInsights().s;
+}
+
+actions['ri-mode'] = (t) => { ST.mode = t.dataset.v === 'code' ? 'code' : 'log'; repaint(); };
+actions['ri-swap'] = () => { const tmp = ST.runA; ST.runA = ST.runB; ST.runB = tmp; repaint(); };
+actions['ri-pick'] = (t, e) => { if (e.target.closest('a')) return; ST.activeRun = t.dataset.trace; repaint(); };
+changes['ri-task'] = (el) => { ST.task = el.value; ST.runA = ''; ST.runB = ''; ST.activeRun = ''; repaint(); };
+changes['ri-a'] = (el) => { ST.runA = el.value; ST.activeRun = el.value; repaint(); };
+changes['ri-b'] = (el) => { ST.runB = el.value; repaint(); };
+changes['ri-br'] = (el) => { ST.branch = el.value; if (ST.branch) ST.mode = 'code'; repaint(); };

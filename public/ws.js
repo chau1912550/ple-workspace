@@ -12,9 +12,7 @@ import { viewKanban, newKanbanDialog } from "./kanban.js";
 import { viewScoreboard, scoreboardFacts } from "./scoreboard.js";
 import { viewHarness, harnessFacts } from "./harness.js";
 import { enhancePage, openHelp, helpEntries } from "./reader.js";
-import { paintBell, startBell } from "./bell.js";
 import { viewDossier, workTarget } from "./dossier.js";
-import { startTweaks } from "./tweaks.js";
 import { legacyTarget, taskHref, workHref, worksHref, COMPARE_HREF, SUBNAV, SUB_ALWAYS, subHref, subOf } from "./routes.js";
 
 // ---------- zip, read in the browser without a library ----------
@@ -616,7 +614,7 @@ function deleteDialog(type, id) {
 const NAV = [['01', 'Tổng quan', [['ban', 'Bàn của tôi'], ['kanban', 'Bảng việc'], ['tai-lieu', 'Tài liệu']]],
   ['02', '29 bài dev', [['luot', '29 bài dev'], ['bang-diem', 'Bảng điểm & So sánh']]],
   ['03', 'Cải tiến', [['phieu', 'Phiếu lỗi'], ['don', 'Đơn & Duyệt']]],
-  ['04', 'Harness', [['harness', 'Harness']]]];
+  ['04', 'Harness', [['harness', 'GitHub & PRs'], ['run-insights', 'Run Insights']]]];
 // Pages with no menu entry and no palette entry since 2026-12-16. Their addresses still open (old links, old data), in
 // the stage they used to sit in; nothing on the menu points to them.
 const OFF_MENU = [['03', 'Cải tiến', [['bai-hoc', 'Bài học'], ['skill', 'Skill']]], ['04', 'Harness', [['agent', 'Agent thấy gì']]]];
@@ -629,18 +627,18 @@ const MORE_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circ
 // "02 · 29 bài dev": the stage a page sits in, said once (a page named like its stage does not repeat the name).
 const stageOf = (pg) => (pg.label === pg.grp ? `${pg.no} · ${pg.grp}` : `${pg.no} · ${pg.grp} · ${pg.label}`);
 // A task dossier (#/bai/<task>) belongs to 29 bài dev; old pages (#/do, #/thu) to where they moved.
-const ACTIVE_OF = { bai: 'luot', do: 'bang-diem', thu: 'don' };
+const ACTIVE_OF = { bai: 'luot', do: 'bang-diem', thu: 'don', 'run-insights': 'harness' };
 const routeOf = () => {
   const [path, query] = (location.hash || '#/ban').split('?');
   const parts = path.split('/');
   const page = parts[1] || 'ban';
+  if (page === 'run-insights') return { page: 'harness', sub: '', query: 'tab=run-insights', active: 'harness', part: 'run-insights' };
   const active = ACTIVE_OF[page] || (AREA[page] ? page : 'ban');
   // part: the sub-page shown (routes.js, SUBNAV), null when the page has none or a detail view is open.
   return { page, sub: parts[2] || '', query: query || '', active, part: page === active ? subOf(page, parts[2] || '', query || '') : null };
 };
 setRender(render);
 setNavPainter(() => paintNav());
-startBell();
 setFlowRunner((spec) => flow(spec));
 // Live numbers for the nav, the hero facts and the status bar.
 function counts() {
@@ -664,7 +662,7 @@ function counts() {
     },
     total: { kanban: kb.filter((k) => k.col !== 'done').length, luot: (S.d.tasks || []).length, phieu: openTickets.length, agent: (S.d.tasks || []).length,
       'tai-lieu': (st.files || []).length, 'bai-hoc': (st.lessons || []).length, skill: (S.d.notes || []).length,
-      don: props.filter((p) => !['trong_harness', 'da_gop'].includes(p.status)).length },
+      don: props.filter((p) => !['trong_harness', 'da_gop'].includes(p.status)).length, 'run-insights': (S.d.runs || []).length },
     runs: (S.d.runs || []).length,
     kbDoing: kb.filter((k) => k.col === 'doing').length,
     checkLater: openTickets.filter((t) => t.status === 'cho_do').length,
@@ -679,31 +677,37 @@ function paintNav() {
   const { active, sub, part } = routeOf();
   const c = counts();
   // An engineer's first sub-page of "29 bài dev" lists their own tasks.
-  const partLabel = (k, key, label) => (k === 'luot' && key === '' && PEOPLE[S.as]?.role === 'eng' ? 'Bài của tôi' : label);
+  const partLabel = (k, key, label) => (k === 'luot' && key === '' && PEOPLE[S.as]?.role === 'eng' ? 'Bài của tôi' : k === 'harness' && key === '' ? 'GitHub & PRs' : label);
+  const navHref = (k) => (k === 'run-insights' ? subHref('harness', 'run-insights') : `#/${k}`);
+  const navIcon = (k) => icon(k === 'run-insights' ? 'do' : k);
+  const isNavActive = (k) => (k === 'run-insights' ? active === 'harness' && part === 'run-insights' : k === 'harness' ? active === 'harness' && part !== 'run-insights' : active === k);
   // The sub-pages of the page that is open, right under it: seen at once, no tab strip to find, no menu to open. "Tài
   // liệu" lists its disciplines while it is open (SUB_ALWAYS is empty since it moved into 01 Tổng quan).
-  const subNav = (k, label) => ((active === k || SUB_ALWAYS.includes(k)) && SUBNAV[k] ? h`<div class="nav-sub" role="group" aria-label="Các phần của ${label}">${SUBNAV[k].map(([key, l]) => h`<a class="nav-sub-item" href="${subHref(k, key)}" ${active === k && part === key ? raw('aria-current="page"') : ''}>${partLabel(k, key, l)}</a>`)}</div>` : '');
+  // Harness shows both GitHub & PRs and Run Insights directly in 04 · Harness, so no duplicate nested subNav under it.
+  const subNav = (k, label) => (k !== 'harness' && (active === k || SUB_ALWAYS.includes(k)) && SUBNAV[k] ? h`<div class="nav-sub" role="group" aria-label="Các phần của ${label}">${SUBNAV[k].map(([key, l]) => h`<a class="nav-sub-item" href="${subHref(k, key)}" ${active === k && part === key ? raw('aria-current="page"') : ''}>${partLabel(k, key, l)}</a>`)}</div>` : '');
   document.body.style.setProperty('--area', `var(--${AREA[active]})`);
   // A page with no menu entry (OFF_MENU) has nowhere in the sidebar to list its parts: its own tab strip shows them on
   // every screen (ws.css, body[data-off-menu]).
   document.body.toggleAttribute('data-off-menu', !inMenu(active));
   $('#nav').innerHTML = NAV.map(([no, grp, list]) => h`<p class="grp"><span class="no">${no}</span> · ${grp}</p>${list.map(([k, label]) => {
     const b = c.badge[k]; const n = c.total[k];
+    const areaKey = AREA[k] ? k : 'harness';
     // With a sub-page marked as the page, its parent is the current section, not a second current page.
-    const cur = active !== k ? '' : part !== null && SUBNAV[k] ? raw('aria-current="true"') : raw('aria-current="page"');
-    return h`<a class="nav-item" href="#/${k}" style="--area: var(--${AREA[k]})" ${cur}><span class="tile">${raw(icon(k))}</span><span class="lbl">${label}</span>${b ? h`<span class="badge-n" title="${b} việc của bạn đang chờ" aria-label="${b} việc của bạn">${b}</span>` : n ? h`<span class="count" aria-label="${n} mục">${n}</span>` : ''}</a>${subNav(k, label)}`;
+    const cur = !isNavActive(k) ? '' : (k !== 'harness' && part !== null && SUBNAV[k]) ? raw('aria-current="true"') : raw('aria-current="page"');
+    return h`<a class="nav-item" href="${navHref(k)}" style="--area: var(--${AREA[areaKey]})" ${cur}><span class="tile">${raw(navIcon(k))}</span><span class="lbl">${label}</span>${b ? h`<span class="badge-n" title="${b} việc của bạn đang chờ" aria-label="${b} việc của bạn">${b}</span>` : n ? h`<span class="count" aria-label="${n} mục">${n}</span>` : ''}</a>${subNav(k, label)}`;
   })}`.s).join('');
   // Phone and narrow tablet: the four stages at the bottom (each opens the stage's first page), then "Thêm", which opens
   // the sidebar as a sheet with every page. The current stage is marked by ink, weight and a tinted pill, not by colour
   // alone; a stage carries the sum of its pages' badges, so work waiting is seen without opening the sheet.
   $('#tabbar').innerHTML = NAV.map(([no, grp, list], i) => {
     const k0 = list[0][0];
-    const here = list.some(([k]) => k === active);
+    const here = list.some(([k]) => k === active || (k === 'run-insights' && active === 'harness'));
     const b = list.reduce((s, [k]) => s + (c.badge[k] || 0), 0);
     return h`<a class="tab" href="#/${k0}" style="--area: var(--${AREA[k0]})" ${here ? raw('aria-current="true"') : ''} aria-label="${grp}${b ? `, ${b} việc của bạn` : ''}"><span class="tab-ico">${raw(icon(k0))}</span><span class="tab-l">${TAB_LABEL[i]}</span>${b ? h`<span class="badge-n" aria-hidden="true">${b}</span>` : ''}</a>`.s;
   }).join('') + h`<button class="tab" type="button" popovertarget="side" aria-label="Thêm: mọi trang và công cụ"><span class="tab-ico">${raw(MORE_ICON)}</span><span class="tab-l">Thêm</span></button>`.s;
-  const pg = PAGES.find((p) => p.k === active);
-  $('#crumb').innerHTML = h`${active !== 'ban' ? h`<a href="#/ban">← Bàn của tôi</a><span class="sep" aria-hidden="true"></span>` : ''}<span class="pos">${pg.no} ·${pg.label !== pg.grp ? ` ${pg.grp} ·` : ''}</span><b>${pg.label}</b>${part !== null && SUBNAV[active] ? h`<span aria-hidden="true">/</span><b>${partLabel(active, part, SUBNAV[active].find(([k]) => k === part)[1])}</b>` : ''}${sub ? h`<span aria-hidden="true">/</span><b class="mono">${(() => { try { return decodeURIComponent(sub); } catch { return sub; } })()}</b>` : ''}`.s;
+  const pg = (active === 'harness' && part === 'run-insights' ? PAGES.find((p) => p.k === 'run-insights') : null) || PAGES.find((p) => p.k === active);
+  const showPart = active !== 'harness' && part !== null && SUBNAV[active];
+  $('#crumb').innerHTML = h`${active !== 'ban' ? h`<a href="#/ban">← Bàn của tôi</a><span class="sep" aria-hidden="true"></span>` : ''}<span class="pos">${pg.no} ·${pg.label !== pg.grp ? ` ${pg.grp} ·` : ''}</span><b>${pg.label}</b>${showPart ? h`<span aria-hidden="true">/</span><b>${partLabel(active, part, SUBNAV[active].find(([k]) => k === part)[1])}</b>` : ''}${sub ? h`<span aria-hidden="true">/</span><b class="mono">${(() => { try { return decodeURIComponent(sub); } catch { return sub; } })()}</b>` : ''}`.s;
   // The knowledge version, and whether a harness pack carries it yet (the newest pack that does).
   const ver = S.d.state.published?.version;
   const pack = ver ? (S.d.builds || []).find((b) => (Number(b.knowledge_version) || 0) >= ver) : null;
@@ -711,7 +715,6 @@ function paintNav() {
   $('#statusbar').innerHTML = S.d.host?.hosted
     ? h`<span class="live">Trực tuyến · dữ liệu ở kho của web · không ghi skills/ thật</span><span>${kn}<a href="#/don">${c.waiting} chờ duyệt</a> · Đăng nhập: <b>${who(S.as)}</b></span>`.s
     : h`<span class="live">Máy chủ local${location.port ? ` :${location.port}` : ''} · chỉ ghi vào .data/ · không ghi skills/ thật</span><span>${kn}<a href="#/don">${c.waiting} chờ duyệt</a> · Xem như <b>${who(S.as)}</b></span>`.s;
-  paintBell();
 }
 // Page head: a hero on a page's main view, a compact head with the area tile on a detail view (an item open).
 const HERO_FACTS = {
@@ -740,7 +743,8 @@ function decorateHead() {
   ph.classList.add('hero');
   // On a wide screen the sub-pages are in the sidebar and the tab strip is not shown, so the title names the one open.
   if (part !== null && SUBNAV[active]) {
-    const label = SUBNAV[active].find(([k]) => k === part)[1];
+    const rawLabel = SUBNAV[active].find(([k]) => k === part)?.[1] || '';
+    const label = active === 'harness' && part === '' ? 'GitHub & PRs' : rawLabel;
     text.querySelector('h1')?.insertAdjacentHTML('beforeend', h`<span class="h-part"><span aria-hidden="true"> / </span><span class="sr">, phần </span>${active === 'luot' && part === '' && PEOPLE[S.as]?.role === 'eng' ? 'Bài của tôi' : label}</span>`.s);
   }
   const c = counts();
@@ -774,7 +778,7 @@ function render() {
   const page = parts[1] || 'ban';
   if (moveOld(hash)) return;
   paintNav();
-  const view = { ban: () => viewDesk(), kanban: () => viewKanban(query), luot: () => viewRuns(parts[2], query), bai: () => viewDossier(parts[2], query), 'bang-diem': () => viewScoreboard(query), harness: () => viewHarness(query), phieu: () => viewTickets(query), agent: () => viewAgent(query),
+  const view = { ban: () => viewDesk(), kanban: () => viewKanban(query), luot: () => viewRuns(parts[2], query), bai: () => viewDossier(parts[2], query), 'bang-diem': () => viewScoreboard(query), harness: () => viewHarness(query), 'run-insights': () => viewHarness('tab=run-insights'), phieu: () => viewTickets(query), agent: () => viewAgent(query),
     'tai-lieu': () => viewFiles(query), 'bai-hoc': () => viewLessons(parts[2], query), skill: () => viewSkill(parts[2]), don: () => viewProposals(parts[2], query), thu: () => viewProposals(null, mapLegacyThu(query)) }[page] || viewDesk;
   // The page a hash names: its first two parts, and for a task dossier the task too (each task is a page of its own,
   // with its own heading; a tab of the dossier is not).
@@ -787,7 +791,6 @@ function render() {
     $('#main').innerHTML = view().s;
     decorateHead();
     enhancePage(); // reader support, the same on every page: term hints and "Trên trang này"
-    startTweaks(); // "Chỉnh giao diện" on the local web: the pencil, and Châu's renames, hidden parts and tokens (tweaks.js)
     S.route = route;
     const drop = $('#drop');
     if (drop) {
@@ -922,8 +925,8 @@ function cmdEntries() {
     { grp: 'Trang', title: 'Bài làm đã chạy', sub: 'Lời đáp cuối và tệp nộp của các lượt dùng được', href: worksHref() },
     { grp: 'Trang', title: 'Bảng điểm & So sánh', sub: 'Cách chấm, bảng công khai ple-bench, chi phí từng lượt của đội', href: '#/bang-diem' },
     { grp: 'Trang', title: 'So sánh phiên bản', sub: 'Đối chiếu điểm giữa 2 mốc harness', href: COMPARE_HREF },
-    { grp: 'Trang', title: 'Harness', sub: 'Tải gói harness của đội', href: '#/harness' },
-    { grp: 'Trang', title: 'Run Insights', sub: 'Web phân tích lượt chạy, chạy trên máy bạn', href: subHref('harness', 'run-insights') },
+    { grp: 'Trang', title: 'Harness · GitHub & PRs', sub: 'Nhánh thành viên, Pull Requests & điểm test ple-runs', href: '#/harness' },
+    { grp: 'Trang', title: 'Run Insights', sub: 'Phân tích lượt chạy, so sánh 2 lượt & diff code GitHub', href: subHref('harness', 'run-insights') },
     { grp: 'Trang', title: 'Phiếu lỗi', sub: 'Danh sách lỗi và trạng thái đo lại', href: '#/phieu' },
     { grp: 'Trang', title: 'Tài liệu', sub: 'Kho PDF, bảng tra, script & file .zip', href: '#/tai-lieu' },
     ...SUBNAV['tai-lieu'].filter(([k]) => k).map(([k, l]) => ({ grp: 'Trang', title: `Tài liệu · ${l}`, sub: `Tài liệu ngành ${l}`, href: subHref('tai-lieu', k) })),
@@ -1003,7 +1006,7 @@ window.addEventListener('beforeunload', () => { flushLater(); });
 // popover sheet ("Thêm" in the tab bar opens it), the top bar's tools move into that sheet, and the top bar keeps the
 // page title, the search and the bell. Nothing is dropped, only moved; going wide puts every tool back in its place.
 const NARROW = window.matchMedia('(max-width: 860px)');
-const TOP_TOOLS = ['.top .pill-status', '#tweak-btn', '#help-btn', '#view-btn', '#theme-btn', '.top label.as, #side-tools label.as'];
+const TOP_TOOLS = ['.top .pill-status', '#help-btn', '#view-btn', '#theme-btn', '.top label.as, #side-tools label.as'];
 function narrowMode(on) {
   const side = $('#side'); const tools = $('#side-tools'); const top = $('.top');
   if (!side || !tools || !top) return;
@@ -1013,10 +1016,10 @@ function narrowMode(on) {
   } else {
     if (side.matches(':popover-open')) side.hidePopover();
     side.removeAttribute('popover');
-    // Back in the top bar in their old order: status, bell, help, display, theme, "Xem như", account.
-    const bell = $('#bell-btn'); const acct = $('#acct');
-    const status = tools.querySelector('.pill-status'); if (status) top.insertBefore(status, bell);
-    for (const sel of ['#tweak-btn', '#help-btn', '#view-btn', '#theme-btn', 'label.as']) { const el = tools.querySelector(sel); if (el) top.insertBefore(el, acct); }
+    // Back in the top bar in their old order: status, help, display, theme, "Xem như", account.
+    const lang = $('#lang-btn'); const acct = $('#acct');
+    const status = tools.querySelector('.pill-status'); if (status) top.insertBefore(status, lang || acct);
+    for (const sel of ['#help-btn', '#view-btn', '#theme-btn', 'label.as']) { const el = tools.querySelector(sel); if (el) top.insertBefore(el, acct); }
   }
 }
 narrowMode(NARROW.matches);
