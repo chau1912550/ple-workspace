@@ -82,12 +82,17 @@ const DISC_GROUPS = {
 const ALL_DISC_PREFIXES = ['electrical', 'mechanical', 'fire', 'civil', 'structural', 'ref-ee-', 'ref-me-', 'ref-fire-', 'ref-ce-', 'ref-st-'];
 
 /**
- * Determine whether a changed file in hermes-bundle can affect a given task/run.
- * Keeps: core harness, prompts, process skills, plugins/toolkit, skills actually pushed/opened in either run,
- * and skills/engtools matching the task's discipline. Filters out unrelated disciplines & repo docs/tools.
+ * Determine whether a changed file in hermes-bundle affects a given task/run.
+ * - Priority 1 (Exact Ground-Truth Trace): If `tracedFiles` (Set of exact repo paths from `harness_trace.referenced_files`
+ *   in Run A / Run B) is non-empty, match strictly against those exact traced files (zero guessing).
+ * - Priority 2 (Legacy fallback for older runs without `harness_trace`): keep core runtime, prompts, process skills,
+ *   plugins/toolkit, skills pushed/opened, and skills/engtools matching `taskDisc`.
  */
-export function isRelevantToTask(filename = '', { taskDisc = '', usedNotes = new Set(), usedTools = new Set() } = {}) {
+export function isRelevantToTask(filename = '', { taskDisc = '', usedNotes = new Set(), usedTools = new Set(), tracedFiles = null } = {}) {
   const f = String(filename || '').replace(/^\/+/, '');
+  if (tracedFiles && tracedFiles.size > 0) {
+    return tracedFiles.has(f);
+  }
   // Exclude non-runtime repo docs, team scripts, and tests
   if (/^(AGENTS|CLAUDE|HOW-TO-TEAM|README|LICENSE)\.md$/i.test(f) || /^(tools|tests|docs)\//i.test(f)) return false;
   // Core runtime & prompts always affect every task
@@ -129,8 +134,12 @@ export function mountMultiFileDiff(container, cmp, scope = null) {
     container.innerHTML = h`<p class="small muted">Không có thay đổi tệp nào giữa <span class="mono">${cmp.base}</span> và <span class="mono">${cmp.head}</span>.</p>`.s;
     return;
   }
-  const hasScope = !!(scope && (scope.taskDisc || scope.usedNotes?.size));
+  const hasExactTrace = !!(scope?.tracedFiles && scope.tracedFiles.size > 0);
+  const hasScope = !!(scope && (hasExactTrace || scope.taskDisc || scope.usedNotes?.size));
   const relevantFiles = hasScope ? allFiles.filter((f) => isRelevantToTask(f.filename, scope)) : allFiles;
+  const filterLabel = hasExactTrace
+    ? `Lọc chính xác theo log chạy (Ground-Truth Trace · ẩn ${allFiles.length - relevantFiles.length} tệp không dùng)`
+    : `Chỉ tệp ảnh hưởng bài này (lọc theo ngành · ẩn ${allFiles.length - relevantFiles.length} tệp ngành khác / docs)`;
   const st = { onlyRelevant: hasScope && relevantFiles.length > 0, cat: 'all', file: (relevantFiles[0] || allFiles[0]).filename, split: false };
   const paint = () => {
     const files = st.onlyRelevant ? relevantFiles : allFiles;
@@ -153,7 +162,7 @@ export function mountMultiFileDiff(container, cmp, scope = null) {
           ${cmp.htmlUrl ? h` · <a href="${cmp.htmlUrl}" target="_blank" rel="noopener noreferrer">Mở trên GitHub</a>` : ''}
         </div>
         <div class="row" style="gap:8px;flex-wrap:wrap">
-          ${hasScope && hiddenCount > 0 ? h`<label class="wv-check small"><input type="checkbox" data-ghd-rel ${st.onlyRelevant ? h`checked` : ''}> Chỉ tệp ảnh hưởng bài này (ẩn ${hiddenCount} tệp ngành khác / docs)</label>` : ''}
+          ${hasScope && hiddenCount > 0 ? h`<label class="wv-check small"><input type="checkbox" data-ghd-rel ${st.onlyRelevant ? h`checked` : ''}> ${filterLabel}</label>` : ''}
           <button type="button" class="btn sm" data-ghd-split="0" aria-pressed="${!st.split}">Nối dòng</button>
           <button type="button" class="btn sm" data-ghd-split="1" aria-pressed="${st.split}">2 cột (Side-by-Side)</button>
         </div>

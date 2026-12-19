@@ -184,7 +184,11 @@ async function mountCompare(A, B, targetBranch = '', viewMode = 'run', taskDisc 
           ...Object.keys(da?.tool_calls && typeof da.tool_calls === 'object' ? da.tool_calls : {}),
           ...Object.keys(db?.tool_calls && typeof db.tool_calls === 'object' ? db.tool_calls : {}),
         ]);
-        mountMultiFileDiff(hdBox, cmp, { taskDisc, usedNotes, usedTools });
+        const tracedFiles = new Set([
+          ...(da?.harness_trace?.referenced_files || []),
+          ...(db?.harness_trace?.referenced_files || []),
+        ]);
+        mountMultiFileDiff(hdBox, cmp, { taskDisc, usedNotes, usedTools, tracedFiles });
       } catch (e) {
         if (hdBox.isConnected) hdBox.innerHTML = h`<p class="small muted">Không tải được diff từ GitHub: ${e.message}</p>`.s;
       }
