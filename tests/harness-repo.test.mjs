@@ -2,7 +2,7 @@
 // member, and the warning for files that should not be in a public repo. A made-up tree; no network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { summarizeTree, summarizeBranches, summarizeCompare, summarizeRunsTree, PARTS, REPO } from '../lib/harnessrepo.mjs';
+import { summarizeTree, summarizeBranches, summarizeCompare, summarizeRunsTree, classifyHarnessFile, parseUnifiedPatch, pairPatchSideBySide, summarizeSnapshotTree, PARTS, REPO } from '../lib/harnessrepo.mjs';
 
 const USERS = ['chau', 'phuong', 'hoc', 'tuan', 'hung'];
 const NAMES = { chau: 'Châu', phuong: 'Phương', hoc: 'Học', tuan: 'Tuấn', hung: 'Hưng' };
@@ -134,4 +134,35 @@ test('summarizeRunsTree parses runs/<task>/<trace>-<member>-<sha7> folders', () 
   assert.equal(r.runs[0].member, 'hoc');
   assert.equal(r.runs[0].commit, 'd033e29');
   assert.equal(r.runs[0].files.length, 2);
+});
+
+test('classifyHarnessFile, parseUnifiedPatch, pairPatchSideBySide & summarizeSnapshotTree', () => {
+  assert.equal(classifyHarnessFile('hermes-harness/prompt-v2.md'), 'prompts');
+  assert.equal(classifyHarnessFile('skills/civil.md'), 'skills');
+  assert.equal(classifyHarnessFile('hermes-harness/plugins/tool_hints/__init__.py'), 'plugins');
+  assert.equal(classifyHarnessFile('hermes-harness/serve.py'), 'core');
+
+  const rows = parseUnifiedPatch('@@ -10,3 +10,3 @@\n ctx\n-old line\n+new line\n+extra line');
+  assert.equal(rows[0].type, 'hunk');
+  assert.equal(rows[1].oldLine, 10);
+  assert.equal(rows[2].type, 'del');
+  assert.equal(rows[3].type, 'add');
+  const split = pairPatchSideBySide(rows);
+  assert.equal(split[0].hunk.startsWith('@@'), true);
+  assert.equal(split[2].left.text, 'old line');
+  assert.equal(split[2].right.text, 'new line');
+  assert.equal(split[3].left, null);
+  assert.equal(split[3].right.text, 'extra line');
+
+  const snap = summarizeSnapshotTree({
+    sha: 'abcdef1234',
+    tree: [
+      blob('hermes-harness/prompt-v2.md', 'a', 7000),
+      blob('hermes-harness/serve.py', 'b', 5000),
+      blob('hermes-harness/skills/civil/civil/SKILL.md', 'c', 3000),
+      blob('hermes-harness/skills/civil/civil/.from-team-notes', 'd', 50),
+    ],
+  }, { ref: 'hoc' });
+  assert.equal(snap.total, 3);
+  assert.deepEqual(snap.keyFiles.map((f) => f.path), ['hermes-harness/prompt-v2.md', 'hermes-harness/serve.py']);
 });

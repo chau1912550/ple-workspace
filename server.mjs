@@ -15,7 +15,7 @@ import { zipEntries, zipRead } from './lib/zip.mjs';
 import { workViews, workPdf, workAsset, workDocxMedia } from './lib/workview.mjs';
 import { lintWork } from './lib/worklint.mjs';
 import { readHarnessZip, canFile, compareHarness, harnessFile, HC_ZIP_MAX, cleanAbout } from './lib/harnesscheck.mjs';
-import { summarizeTree, TREE_URL, HARNESS_REPO, RUNS_REPO, REF_RE, summarizeBranches, summarizeCompare, summarizeRunsTree } from './lib/harnessrepo.mjs';
+import { summarizeTree, TREE_URL, HARNESS_REPO, RUNS_REPO, REF_RE, summarizeBranches, summarizeCompare, summarizeRunsTree, summarizeSnapshotTree } from './lib/harnessrepo.mjs';
 import { normalizeText, textHash, diffHunks, threeWayMerge, resolveBlocks, lessonSnapshot, lessonHash, mergeLessonFields, createWriteQueue } from './lib/merge3.mjs';
 import { fileBackend, redisBackend, redisEnv, storeEnvNames, DIST_ID } from './lib/backend.mjs';
 import { authRoute, sessionUser } from './lib/auth.mjs';
@@ -1291,6 +1291,56 @@ export async function handle(req, res) {
           return send(res, 200, { ...summarizeRunsTree(got.data, { repo: RUNS_REPO, branch: 'main' }), at: new Date(got.at).toISOString(), cached: got.cached });
         } catch (e) {
           return send(res, 502, { error: `Không đọc được kho kết quả (${RUNS_REPO}): ${e.message}` });
+        }
+      }
+      // Point-in-time file tree at a specific commit/branch on kaggle-harness/hermes-bundle (Snapshot Explorer).
+      if (path === '/api/github-tree') {
+        const ref = String(url.searchParams.get('ref') || 'main').trim();
+        if (!REF_RE.test(ref) || ref.includes('..')) return send(res, 400, { error: 'Sai định dạng commit/nhánh' });
+        try {
+          const got = await ghJson(`https://api.github.com/repos/${HARNESS_REPO}/git/trees/${encodeURIComponent(ref)}?recursive=1`, url.searchParams.get('fresh') === '1');
+          return send(res, 200, { ...summarizeSnapshotTree(got.data, { repo: HARNESS_REPO, ref }), at: new Date(got.at).toISOString(), cached: got.cached });
+        } catch (e) {
+          return send(res, 502, { error: `Không đọc được cây tệp tại ${ref}: ${e.message}` });
+        }
+      }
+      // Point-in-time file content at a specific commit/branch on kaggle-harness/hermes-bundle.
+      if (path === '/api/github-file') {
+        const ref = String(url.searchParams.get('ref') || 'main').trim();
+        const rel = String(url.searchParams.get('path') || '').trim().replace(/^\/+/, '');
+        if (!REF_RE.test(ref) || ref.includes('..') || !rel || rel.includes('..') || /[^\w./@+-]/.test(rel)) {
+          return send(res, 400, { error: 'Thiếu hoặc sai định dạng ref/path' });
+        }
+        try {
+          const encPath = rel.split('/').map(encodeURIComponent).join('/');
+          const got = await ghJson(`https://api.github.com/repos/${HARNESS_REPO}/contents/${encPath}?ref=${encodeURIComponent(ref)}`, url.searchParams.get('fresh') === '1');
+          const rawText = got?.data?.content ? Buffer.from(got.data.content, 'base64').toString('utf8') : '';
+          return send(res, 200, {
+            repo: HARNESS_REPO, ref, path: rel,
+            size: Number(got?.data?.size) || rawText.length,
+            truncated: rawText.length > 120000,
+            content: rawText.slice(0, 120000),
+            htmlUrl: got?.data?.html_url || `https://github.com/${HARNESS_REPO}/blob/${encodeURIComponent(ref)}/${encPath}`,
+          });
+        } catch (e) {
+          return send(res, 502, { error: `Không đọc được tệp ${rel} tại ${ref}: ${e.message}` });
+        }
+      }
+      // Read a sanitized audit/report file from private kaggle-harness/ple-runs (e.g. api-request-audit.log).
+      if (path === '/api/ple-run-file') {
+        const task = String(url.searchParams.get('task') || '').trim();
+        const folder = String(url.searchParams.get('folder') || '').trim();
+        const file = String(url.searchParams.get('file') || '').trim();
+        const ALLOW = new Set(['api-request-audit.log', 'bao-cao-log.md', 'final_message.md', 'harness-version.json', 'summary.json']);
+        if (!/^[\w-]+$/.test(task) || !/^[\w.-]+$/.test(folder) || !ALLOW.has(file)) {
+          return send(res, 400, { error: 'Tham số task/folder/file không hợp lệ' });
+        }
+        try {
+          const got = await ghJson(`https://api.github.com/repos/${RUNS_REPO}/contents/runs/${encodeURIComponent(task)}/${encodeURIComponent(folder)}/${encodeURIComponent(file)}`);
+          const rawText = got?.data?.content ? Buffer.from(got.data.content, 'base64').toString('utf8') : '';
+          return send(res, 200, { repo: RUNS_REPO, task, folder, file, size: Number(got?.data?.size) || rawText.length, content: rawText.slice(0, 120000) });
+        } catch (e) {
+          return send(res, 404, { error: `Không tìm thấy ${file} trong lượt này (${e.message})` });
         }
       }
       // What the hackathon project packed for the team (Harness & Tool page): harness versions, tool groups, the work

@@ -129,15 +129,16 @@ test('which two runs: the run in view and the one before it; a bad ?so= falls ba
 
 test('the page: the compare view from the dossier, escaped, no HTML from the work, the work cache shared', async () => {
   const dz = await readFile(join(ROOT, 'public', 'dossier.js'), 'utf8');
-  assert.match(dz, /if \(q\.has\('so'\) && works\.length >= 2\) return compareView\(t, works, q\.get\('so'\)\)/);
+  assert.match(dz, /if \(q\.has\('so'\) \|\| q\.has\('br'\)\) return compareView\(t, all,/);
   assert.match(dz, />So sánh 2 lượt</);
+  assert.match(dz, />So với nhánh GitHub</);
   const wd = await readFile(join(ROOT, 'public', 'workdiff.js'), 'utf8');
   assert.match(wd, />Quay lại xem 1 lượt</);
   assert.match(wd, /Chỉ hiện chỗ khác/);
   assert.ok(!/raw\(/.test(wd), 'no raw(): every value through h``');
   assert.ok(!/innerHTML\s*=(?!\s*h`)/.test(wd), 'innerHTML only from h`` results');
-  assert.match(wd, /workData\(A\.id\), workData\(B\.id\)/, 'the work panel\'s cache, not a second fetch');
-  assert.match(wd, /logOfWork\(A\)/);
+  assert.match(wd, /workData\(w\.id\)/, 'the work panel\'s cache, not a second fetch');
+  assert.match(wd, /logOfWork\(w\)/);
   const rd = await readFile(join(ROOT, 'public', 'rundiff.js'), 'utf8');
   assert.ok(!/^\s*import\s/m.test(rd) && !/\bdocument\.|\bwindow\./.test(rd), 'rundiff.js: no import, no DOM');
 });

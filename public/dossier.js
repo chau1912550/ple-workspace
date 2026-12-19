@@ -10,9 +10,10 @@
 import { S, h, DISC, OWNER_OF, who, hhmm, when, taskOf, lessonTitle, st, actions, toast, render } from './core.js';
 import { taskStage, lessonsByTask, ticketsByTask } from './progress.js';
 import { runKit, kitRuns, scoresTable, ticketTable, newTicketDialog } from './runs.js';
-import { packState, briefOf, briefHtml, workHtml, workActions, mountWork, ROUTE, blindOn, workScore } from './harness.js';
+import { packState, briefOf, briefHtml, workHtml, workActions, mountWork, ROUTE, blindOn, workScore, logOfWork } from './harness.js';
 import { DOSSIER_TABS, taskHref, workHref, worksHref, runPairHref } from './routes.js';
 import { compareView } from './workdiff.js';
+import { mountSnapshotExplorer } from './codediff.js';
 import { pickDefaultPair } from './rundiff.js';
 
 const TAB_LABEL = { de: 'Đề & Chạy bài', 'bai-lam': 'Bài làm & Soát', 'nhat-ky': 'Nhật ký từng bước', phieu: 'Phiếu lỗi' };
@@ -102,39 +103,77 @@ function fillBrief(task) {
 // Where the reader was in the panel (side panel, file), kept while the same run stays open: a repaint after a ticket
 // was saved opens the panel as it was. A new address (another run, ?o=) starts from the address.
 const PANEL = { key: '', at: {} };
+function unifiedRuns(t, works) {
+  const out = [...works];
+  const logRuns = (S.d.runs || []).filter((r) => r.task === t.id);
+  for (const r of logRuns) {
+    if (works.some((w) => logOfWork(w)?.trace === r.trace)) continue;
+    out.push({
+      id: `run:${r.trace}`,
+      _isLogRun: true,
+      trace: r.trace,
+      task: t.id,
+      date: r.started || '',
+      route: 'api',
+      harness: r.harness || 'hermes-harness',
+      model: r.model || '',
+      score: typeof r.score === 'number' ? r.score : null,
+      measured: typeof r.valid === 'boolean' ? r.valid : typeof r.score === 'number',
+      minutes: typeof r.minutes === 'number' ? r.minutes : null,
+      usd: typeof r.uploaded?.cost_usd === 'number' ? r.uploaded.cost_usd : null,
+      harness_commit: r.harness_commit || '',
+      pleRun: r.uploaded?.source === 'ple-runs' ? { task: t.id, folder: r.uploaded.name } : null,
+    });
+  }
+  return out.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+}
+
 function tabWork(t, q, ps, works, stage) {
   if (!ps || ps.loading) return h`<p class="empty" role="status">Đang tải danh sách bài làm…</p>`;
   if (ps.error) return h`<div class="empty stack"><p>Không tải được danh sách bài làm: ${ps.error}</p><div><button class="btn" data-act="hz-reload">Tải lại</button></div></div>`;
-  if (!works.length) {
-    return h`<section class="card stack"><h2>Chưa có bài làm của bài này</h2>
-      ${stage.ran ? h`<p>Bài đã có lượt hợp lệ${stage.best != null ? h`, điểm tốt nhất <b>${dec(stage.best)}</b>` : ''}, nhưng không lượt nào của bài có trong gói bài làm trên web. Gói chỉ nhận lượt chạy xong trên harness đội còn dùng, có bài làm thật và điểm trên 0.</p>
-          <p class="small muted">Việc cần làm: chạy lại bài theo 4 bước ở tab <a href="${taskHref(t.id, 'de')}">Đề &amp; Chạy bài</a>. Nếu đã có lượt đủ điều kiện mà chưa hiện ở đây, Châu chạy <span class="mono">python tools/pack_for_team.py</span> ở dự án hackathon rồi đồng bộ lên web.${stage.log ? h` Log từng bước của bài xem được ở tab <a href="${taskHref(t.id, 'nhat-ky')}">Nhật ký từng bước</a>.` : ''}</p>`
-        : h`<p>Bài chưa có lượt nào chạy ra kết quả, nên chưa có bài làm để soát.</p>
-          <p class="small muted">Việc cần làm: nhận chạy bài và làm theo 4 bước ở tab <a href="${taskHref(t.id, 'de')}">Đề &amp; Chạy bài</a>.</p>`}</section>`;
+  const all = unifiedRuns(t, works);
+  if (!all.length) {
+    return h`<section class="card stack"><h2>Chưa có lượt chạy nào của bài này</h2>
+      <p>Bài chưa có lượt chạy nào trên web hay trong kho <span class="mono">kaggle-harness/ple-runs</span>.</p>
+      <p class="small muted">Chạy <span class="mono">bash tools/run_task.sh ${t.id}</span> ở tab <a href="${taskHref(t.id, 'de')}">Đề &amp; Chạy bài</a> — kết quả sẽ tự động hiện ở đây.</p></section>`;
   }
-  // &so=<A>,<B>: two runs side by side (workdiff.js), from "So sánh 2 lượt".
-  if (q.has('so') && works.length >= 2) return compareView(t, works, q.get('so'));
-  const w = works.find((x) => x.id === q.get('xem')) || works[0];
-  const pair = pickDefaultPair(works, w.id);
+  // &so=<A>,<B> or &br=<branch>: unified comparator (workdiff.js) — supports Run vs Run AND Run vs Remote Branch.
+  if (q.has('so') || q.has('br')) return compareView(t, all, q.get('so') || '', q.get('br') || '');
+  const w = all.find((x) => x.id === q.get('xem')) || all[0];
+  const pair = all.length >= 2 ? pickDefaultPair(all, w.id) : null;
   const o = ['nx', 'de'].includes(q.get('o')) ? q.get('o') : '';
   const key = `${w.id}|${location.hash}`;
   if (PANEL.key !== key) Object.assign(PANEL, { key, at: { side: o } });
+  const runCommit = w.harness_commit || w.commit || logOfWork(w)?.harness_commit || '';
   setTimeout(() => {
     const root = document.getElementById('dz-work');
-    if (!root || root.dataset.id !== w.id) return;
-    const at = PANEL.at;
-    mountWork(root, w, { side: at.front ? (at.front === 'side' ? at.cur : '') : at.side || '', cur: at.cur || '', part: at.part || '',
-      onState: (x) => { if (PANEL.key === key) PANEL.at = { ...x }; }, onRemark: () => paintFacts(t), onBlind: () => render() });
+    if (root && root.dataset.id === w.id && !w._isLogRun) {
+      const at = PANEL.at;
+      mountWork(root, w, { side: at.front ? (at.front === 'side' ? at.cur : '') : at.side || '', cur: at.cur || '', part: at.part || '',
+        onState: (x) => { if (PANEL.key === key) PANEL.at = { ...x }; }, onRemark: () => paintFacts(t), onBlind: () => render() });
+    }
+    const snap = document.getElementById('dz-snap-box');
+    if (snap && snap.dataset.id === w.id) {
+      mountSnapshotExplorer(snap, { ref: runCommit, label: `${when(w.date)} · ${w.harness}`, pleRun: w.pleRun || null });
+    }
   }, 0);
-  // "Soát mù": one switch for this browser (the same as the panel's); while on, every score of this tab stays hidden
-  // until the reader has judged that run's work.
+  const branchCmpHref = `${taskHref(t.id, 'bai-lam')}&so=${encodeURIComponent(w.id)},${encodeURIComponent(w.id)}&br=main`;
   return h`<div class="row dz-blind"><button class="btn sm" data-act="wv-blind" aria-pressed="${blindOn()}">${blindOn() ? 'Soát mù: đang bật' : 'Bật soát mù'}</button>
       <span class="small muted">${blindOn() ? 'Điểm của mỗi lượt ẩn tới khi bạn tự đánh giá bài làm của lượt đó.' : 'Ẩn điểm tới khi bạn tự đánh giá bài làm, để mắt kỹ sư không bị điểm dẫn.'}</span></div>
-    <section class="stack"><div class="row dz-runs-head"><h2>Các lượt có bài làm · ${works.length}</h2>${pair ? h`<a class="btn sm" href="${runPairHref(t.id, pair.a, pair.b)}">So sánh 2 lượt</a>` : ''}</div>
-      <ul class="dz-runs">${works.map((x) => h`<li><a class="dz-run" href="${workHref(x.id, t.id)}" ${x.id === w.id ? h`aria-current="true"` : ''}>
-        <span class="dz-run-t">${when(x.date)}</span><span class="small muted">${ROUTE[x.route] || x.route} · ${x.harness}</span><span class="small">Điểm ${workScore(x)}</span></a></li>`)}</ul></section>
-    <section class="stack"><h2>Đọc bài làm · ${when(w.date)}</h2>
-      <div class="dz-work" id="dz-work" data-id="${w.id}">${workHtml(w)}<div class="row dz-acts">${workActions(w)}</div></div></section>`;
+    <section class="stack"><div class="row dz-runs-head" style="flex-wrap:wrap;gap:8px"><h2>Các lượt của bài này · ${all.length}</h2>
+      <div class="row" style="gap:6px">
+        ${pair ? h`<a class="btn sm primary" href="${runPairHref(t.id, pair.a, pair.b)}">So sánh 2 lượt</a>` : ''}
+        <a class="btn sm" href="${branchCmpHref}">So với nhánh GitHub</a>
+      </div></div>
+      <ul class="dz-runs">${all.map((x) => h`<li><a class="dz-run" href="${workHref(x.id, t.id)}" ${x.id === w.id ? h`aria-current="true"` : ''}>
+        <span class="dz-run-t">${when(x.date)}</span><span class="small muted">${x._isLogRun ? 'ple-runs' : (ROUTE[x.route] || x.route)} · ${x.harness}${x.harness_commit ? ` @ ${x.harness_commit.slice(0, 7)}` : ''}</span><span class="small">Điểm ${workScore(x)}</span></a></li>`)}</ul></section>
+    ${w._isLogRun
+      ? h`<section class="card stack"><h2>Lượt trên ple-runs · ${when(w.date)}</h2>
+          <p class="small">Model: <span class="mono">${w.model || '—'}</span> · Harness: <span class="mono">${w.harness}</span>${runCommit ? h` @ <span class="mono">${runCommit.slice(0, 7)}</span>` : ''} · Điểm: <b>${workScore(w)}</b> · <a href="#/luot/${w.trace}">Mở nhật ký chi tiết</a></p></section>`
+      : h`<section class="stack"><h2>Đọc bài làm · ${when(w.date)}</h2>
+          <div class="dz-work" id="dz-work" data-id="${w.id}">${workHtml(w)}<div class="row dz-acts">${workActions(w)}</div></div></section>`}
+    <section class="card stack"><h2>Snapshot tệp harness tại thời điểm chạy${runCommit ? h` (<span class="mono">${runCommit.slice(0, 7)}</span>)` : ''}</h2>
+      <div id="dz-snap-box" data-id="${w.id}"></div></section>`;
 }
 
 // ---------- 3 · Nhật ký từng bước ----------
