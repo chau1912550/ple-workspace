@@ -1441,7 +1441,7 @@ div.drop.chat-drop:focus-visible { outline: 2px solid var(--accent); outline-off
 /* Harness › GitHub: one card per member, the state in plain words (harness.js, memberCard). The colour of the dot repeats
    the headline; the words carry the meaning. */
 .gb-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--s3); }
-.gb-card { display: grid; gap: 8px; align-content: start; }
+.gb-card { display: grid; gap: 8px; align-content: start; min-width: 0; }
 .gb-top { display: flex; justify-content: space-between; align-items: center; }
 .gb-top h3 { margin: 0; font-size: 17px; }
 .gb-head { margin: 0; font-size: 16px; font-weight: 750; }
@@ -1461,6 +1461,11 @@ div.drop.chat-drop:focus-visible { outline: 2px solid var(--accent); outline-off
 .gb-legend li { display: inline-flex; align-items: center; gap: 6px; }
 .gb-files summary { cursor: pointer; font-size: 13px; }
 .gb-files ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 2px; overflow-wrap: anywhere; }
-.gb-runs { display: grid; gap: 4px; }
+.gb-runs { display: grid; gap: 4px; min-width: 0; }
+/* A score chip keeps to the card: the task name shortens with "…" (its full name is in the chip's title), the score stays. */
+.gb-runs .row { display: grid !important; gap: 4px !important; min-width: 0; }
+.gb-runs .chip { display: flex; align-items: baseline; gap: 4px; max-width: 100%; min-width: 0; overflow: hidden; white-space: nowrap; }
+.gb-runs .chip .mono { overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto; }
+.gb-runs .chip b { flex: none; }
 .gb-acts { gap: 10px; flex-wrap: wrap; align-items: center; }
 @media (max-width: 640px) { .gb-cards { grid-template-columns: 1fr; } }

@@ -309,7 +309,7 @@ function memberRunBadgesHtml(m) {
     const deltaStr = delta != null ? ` (${delta >= 0 ? '+' : '-'}${Math.abs(delta).toFixed(3)})` : '';
     const cleanTag = r.clean_no_agy === true ? ' ✓CLEAN' : r.clean_no_agy === false ? ' !AGY' : '';
     const tone = r.clean_no_agy === false ? 'out-miss' : (delta != null && delta > 0) || (isNum(r.score) && r.score >= 0.7) ? 'out-ok' : '';
-    return h`<a class="chip small ${tone}" href="#/luot/${encodeURIComponent(r.trace)}" title="Mở nhật ký lượt ${r.task} (${when(r.started)})" style="text-decoration:none;white-space:nowrap"><span class="mono">${r.task}</span>: <b>${scoreStr}</b>${deltaStr}${cleanTag}</a>`;
+    return h`<a class="chip small ${tone}" href="#/luot/${encodeURIComponent(r.trace)}" title="${r.task}: ${scoreStr}${deltaStr} · mở nhật ký lượt (${when(r.started)})" style="text-decoration:none"><span class="mono">${r.task}</span><b>${scoreStr}</b>${deltaStr || cleanTag ? h`<span class="small muted">${deltaStr.trim()}${cleanTag}</span>` : ''}</a>`;
   })}</div>`;
 }
 // Each member's copy of the harness, said in plain words (Châu, 2026-12-19: "khó nhìn quá để hiểu"): one card per member
