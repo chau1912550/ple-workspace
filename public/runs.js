@@ -286,10 +286,25 @@ function kitPackPrompt(t) {
 4. Kiểm tệp .zip không quá 3 MB, rồi báo tôi đường dẫn tệp.
 Sau đó tôi mở web đội, vào 29 bài dev → ${t.id} (hồ sơ bài, tab Đề & Chạy bài) → bước 4, và kéo tệp .zip vào.`;
 }
+function kitOneShotPrompt(t) {
+  return `Hãy chạy bài dev "${t.id}" (ngành ${DISC[t.disc]}, kiểu chấm: ${t.grading}) bằng lệnh tự động một bước trong thư mục hermes-bundle:
+
+\`\`\`bash
+bash tools/run_task.sh ${t.id}
+\`\`\`
+
+Lệnh này tự làm trọn gói 4 bước (không cần tạo .zip hay tải tay lên web):
+1. Đồng bộ nhánh của tôi với origin/main (team_git.sh sync) và gắn mã commit harness (.harness-version.json).
+2. Chạy eval/run.py với trace_proxy (trần mặc định $15) — tự cấu hình Docker cho macOS Apple Silicon / Linux / WSL.
+3. Tạo ple-run.json và bao-cao-log.md ngay lập tức (<1 giây, $0) bằng tools/hermes_digest.py.
+4. Tự động mở PR và auto-merge kết quả sạch (không có grader/, artifacts/, tests/, khóa bí mật) vào kho riêng tư kaggle-harness/ple-runs.
+
+Chạy xong hãy báo lại cho tôi: thời gian chạy, chi phí thật ($), điểm số và link thư mục kết quả trên ple-runs.`;
+}
 const KIT_PROMPTS = {
-  run: ['Prompt lấy đề và chạy bài', 'Dán vào Hermes Agent hay AI agent chạy được lệnh trên máy bạn. Agent kéo bộ đề về thành thư mục 29 bài chia theo ngành, cài bộ kit và Hermes, báo chi phí rồi chạy bài. Agent dừng lại khi cần bạn đăng nhập, dán khóa hay đồng ý chi phí.', kitRunPrompt],
-  log: ['Prompt đọc log và biên dịch', 'Dán vào AI agent trên máy bạn sau khi chạy xong. Agent đọc log, làm báo cáo (bảng thông tin, bảng log cạnh bảng biên dịch, giai đoạn, hồ sơ, đầu ra, hành vi) và tệp ple-run.json theo mẫu chung để web đọc thẳng.', kitLogPrompt],
-  pack: ['Prompt đóng gói', 'Dán vào AI agent trên máy bạn. Agent gói ple-run.json, báo cáo, điểm và log thành một tệp .zip để tải lên ở bước 4.', kitPackPrompt],
+  run: ['Prompt chạy bài (1 lệnh tự động)', 'Dán vào AI agent đang mở ở thư mục hermes-bundle. Agent chạy bash tools/run_task.sh để tự sync main, chạy bài, tạo báo cáo và tự động upload lên kaggle-harness/ple-runs (không cần tạo .zip hay kéo thả lên web).', kitOneShotPrompt],
+  log: ['Prompt đọc log và biên dịch', 'Dán vào AI agent trên máy bạn nếu muốn viết thêm nhận xét chi tiết từ log.', kitLogPrompt],
+  pack: ['Prompt đóng gói', 'Chỉ dùng nếu cần đóng gói .zip ngoại tuyến.', kitPackPrompt],
 };
 // Bộ chạy bài of one task, the first tab of its dossier (dossier.js): what the task is, then the 4 steps on the
 // member's machine, then the public bar to hold a run against. brief: the task's own text, placed after the facts.
@@ -309,21 +324,19 @@ export function runKit(t, brief = '') {
         <dt>Lượt của đội</dt><dd>${e.n ? h`${fmtN(e.tokens)} token · ${fmtN(e.steps)} bước · ${e.rounds} vòng · ${minText(e.minutes)} phút <span class="small muted">(${expectFrom(e)})</span>` : 'Đội chưa có lượt nào để so.'}</dd></dl>
     </section>
     ${brief}
-    <h2 class="sec-h">Bộ chạy bài · 4 bước</h2>
-    <ol class="kit-steps">
-      ${step(1, 'Lấy đề và chạy bài bằng Hermes', 'Nhận chạy bài trước để người khác không chạy trùng (mỗi lượt khoảng 13 USD). Agent trên máy bạn kéo bộ đề về thành thư mục 29 bài chia theo ngành, cài bộ kit và Hermes, báo chi phí, rồi chạy bài bằng Gemini 4 Neon khi bạn đồng ý. Muốn xem agent đang làm gì trong lúc lượt chạy: dựng bảng theo dõi ở Harness & Tool.',
-        h`<button class="btn primary" data-act="kit-prompt" data-k="run" data-task="${t.id}">Chép prompt chạy bài</button><a class="btn" href="${subHref('harness', 'run-insights')}">Run Insights</a>${mine ? h`<span class="row kit-claim">${claimHtml(t)}</span>` : notMine}`)}
-      ${step(2, 'Đọc log và biên dịch', 'Agent đọc log, làm báo cáo: bảng thông tin (ngày, agent, model, bài), bảng log đặt cạnh bảng biên dịch, giai đoạn, hồ sơ, đầu ra, hành vi đáng chú ý. Agent cũng tạo tệp ple-run.json theo mẫu chung để web đọc thẳng.',
-        h`<button class="btn" data-act="kit-prompt" data-k="log" data-task="${t.id}">Chép prompt đọc log</button>`)}
-      ${step(3, 'Đóng gói', 'Gói ple-run.json, báo cáo, summary.json (điểm) và log thành một tệp .zip, tối đa 3 MB, không có grader/, artifacts/ hay tests/.',
-        h`<button class="btn" data-act="kit-prompt" data-k="pack" data-task="${t.id}">Chép prompt đóng gói</button>`)}
-      <li class="kit-step"><span class="kit-no">4</span><div class="stack" style="gap:6px"><h3>Tải lên để Châu duyệt</h3>
-        <p class="small muted">Web đọc thẳng ple-run.json (hay bản tóm tắt của run_digest.py): tải lên là thấy ngay ở trang lượt chạy, đủ tab Diễn giải, Hồ sơ, Thời gian (log và biên dịch cạnh nhau). <a href="/kit/run-room.png" target="_blank" rel="noopener">Xem ảnh mẫu trang lượt chạy</a></p>
-        ${mine ? h`<div class="drop" id="kit-drop" tabindex="0" role="button" aria-label="Chọn hoặc kéo thả gói .zip của lượt chạy">
-          <p><b>Kéo thả gói .zip của lượt chạy vào đây</b></p><p class="small">hoặc bấm để chọn tệp · tối đa 3 MB</p>
-          <input type="file" id="kit-pick" accept=".zip,application/zip" hidden></div>
-        <p class="small" id="kit-msg" role="status"></p>` : notMine}</div></li>
-    </ol>
+    <h2 class="sec-h">Chạy bài · 1 lệnh tự động (GitHub Workflow v2)</h2>
+    <section class="card stack kit-steps">
+      <p class="small">Không cần tải gói .zip hay kéo thả kết quả lên web. Mở AI agent trong thư mục <span class="mono">hermes-bundle</span> (trên nhánh riêng của bạn) và chạy đúng một lệnh — tự động sync <span class="mono">main</span>, chạy <span class="mono">eval/run.py</span> (trần $15), tạo <span class="mono">ple-run.json</span> + <span class="mono">bao-cao-log.md</span> (&lt;1 giây, $0), và tự động merge vào kho riêng tư <span class="mono">kaggle-harness/ple-runs</span> để hiện ngay trên web này.</p>
+      <div class="row" style="gap:8px;flex-wrap:wrap">
+        <code class="mono" style="padding:6px 10px;border-radius:6px;background:var(--bg2,#f4f4f5)">bash tools/run_task.sh ${t.id}</code>
+        <button class="btn sm" data-act="kit-copy-cmd" data-cmd="bash tools/run_task.sh ${t.id}">Chép lệnh</button>
+      </div>
+      <div class="row" style="gap:8px;flex-wrap:wrap">
+        <button class="btn primary" data-act="kit-prompt" data-k="run" data-task="${t.id}">Chép prompt chạy bài (1 bước)</button>
+        <a class="btn" href="${subHref('harness', 'run-insights')}">Run Insights</a>
+        ${mine ? h`<span class="row kit-claim">${claimHtml(t)}</span>` : notMine}
+      </div>
+    </section>
     ${benchCard(t)}
   </div>`;
 }
@@ -331,10 +344,11 @@ export function runKit(t, brief = '') {
 export function kitRuns(t) {
   const runs = S.d.runs.filter((r) => r.task === t.id);
   return h`<section class="stack"><h2>Lượt đã có của bài này · ${runs.length}</h2>
-      ${runs.length ? h`<div class="runs">${runs.map((r) => h`<div class="kit-run">${runCard(r)}${r.uploaded ? h`<div class="row small muted" style="padding:4px 4px 0">Tải lên bởi ${who(r.uploaded.by)} · ${when(r.uploaded.at)} · <a href="/api/run-zip/${r.trace}" download>Tải gói (.zip)</a>${r.uploaded.by === S.as || S.as === 'chau' ? h` · <button class="quiet-act danger" data-act="run-up-del" data-trace="${r.trace}">Xóa lượt tải lên</button>` : ''}</div>` : ''}</div>`)}</div>`
-        : h`<p class="empty">Chưa có lượt nào có log. Làm theo 4 bước ở tab <a href="${taskHref(t.id, 'de')}">Đề &amp; Chạy bài</a> rồi tải gói lên ở bước 4.</p>`}
+      ${runs.length ? h`<div class="runs">${runs.map((r) => h`<div class="kit-run">${runCard(r)}${r.uploaded ? h`<div class="row small muted" style="padding:4px 4px 0">Tải lên bởi ${who(r.uploaded.by)} · ${when(r.uploaded.at)}${r.uploaded.source === 'ple-runs' && r.uploaded.url ? h` · <a href="${r.uploaded.url}" target="_blank" rel="noopener noreferrer">Mở trên ple-runs (GitHub)</a>` : h` · <a href="/api/run-zip/${r.trace}" download>Tải gói (.zip)</a>${r.uploaded.by === S.as || S.as === 'chau' ? h` · <button class="quiet-act danger" data-act="run-up-del" data-trace="${r.trace}">Xóa lượt tải lên</button>` : ''}`}</div>` : ''}</div>`)}</div>`
+        : h`<p class="empty">Chưa có lượt nào có log. Chạy <span class="mono">bash tools/run_task.sh ${t.id}</span> ở tab <a href="${taskHref(t.id, 'de')}">Đề &amp; Chạy bài</a> — kết quả sẽ tự động hiện ở đây.</p>`}
     </section>`;
 }
+actions['kit-copy-cmd'] = (t) => copy(t.dataset.cmd || '', 'Đã chép lệnh chạy bài.');
 actions['kit-prompt'] = (t) => {
   const task = taskOf(t.dataset.task); const k = KIT_PROMPTS[t.dataset.k]; if (!task || !k) return;
   showPrompt(`${k[0]} · ${task.id}`, k[1], k[2](task));

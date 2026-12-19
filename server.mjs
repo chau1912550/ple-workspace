@@ -697,12 +697,63 @@ export function normalizeRun(d) {
 // store): one read is shared for a few seconds, and an upload or a delete on this server drops it at once.
 let UPLOADED = null;
 const UPLOADED_TTL = 3000;
+// Fetch and cache ple-run.json digests from private kaggle-harness/ple-runs (active when GITHUB_TOKEN is set).
+let PLE_RUNS_DIGESTS = null;
+const PLE_RUNS_TTL = 60e3;
+async function pleRunsDigests() {
+  if (!process.env.GITHUB_TOKEN) return [];
+  if (PLE_RUNS_DIGESTS && Date.now() - PLE_RUNS_DIGESTS.at < PLE_RUNS_TTL) return PLE_RUNS_DIGESTS.list;
+  try {
+    const got = await ghJson(`https://api.github.com/repos/${RUNS_REPO}/git/trees/main?recursive=1`);
+    const sum = summarizeRunsTree(got.data, { repo: RUNS_REPO, branch: 'main' });
+    const list = [];
+    await Promise.all(sum.runs.slice(0, 40).map(async (r) => {
+      if (!r.files.includes('ple-run.json')) return;
+      try {
+        const rawUrl = `https://api.github.com/repos/${RUNS_REPO}/contents/runs/${encodeURIComponent(r.task)}/${encodeURIComponent(r.folder)}/ple-run.json`;
+        const c = await ghJson(rawUrl);
+        if (!c?.data?.content) return;
+        const d = JSON.parse(Buffer.from(c.data.content, 'base64').toString('utf8'));
+        if (!d?.trace || !Array.isArray(d.timeline)) return;
+        const secs = (Number(d.minutes_used) || 0) * 60;
+        d.harness_commit ||= r.commit || '';
+        d.upload = {
+          by: r.member || 'hoc',
+          at: d.started || new Date().toISOString(),
+          name: r.folder,
+          bytes: Number(c.data.size) || 0,
+          source: 'ple-runs',
+          url: r.url,
+          summary: {
+            score: typeof d.score === 'number' ? d.score : null,
+            status: d.ended === 'answered' ? 'ok' : String(d.ended || 'ok'),
+            harness: String(d.harness || 'hermes-harness'),
+            measured: typeof d.measured === 'boolean' ? d.measured : typeof d.score === 'number',
+            model: String(d.model || ''),
+            judge: String(d.judge_model || ''),
+            date: String(d.started || ''),
+            seconds: secs,
+          },
+        };
+        list.push(d);
+      } catch { /* skip single unreadable run file */ }
+    }));
+    PLE_RUNS_DIGESTS = { at: Date.now(), list };
+    return list;
+  } catch {
+    return PLE_RUNS_DIGESTS?.list || [];
+  }
+}
 function uploadedDigests() {
   if (!UPLOADED || Date.now() - UPLOADED.at > UPLOADED_TTL) {
     const p = (async () => {
       const out = [];
+      const seen = new Set();
       for (const d of await BE.runs()) {
-        if (d?.trace && d.upload && Array.isArray(d.timeline)) out.push(d);
+        if (d?.trace && d.upload && Array.isArray(d.timeline)) { out.push(d); seen.add(d.trace); }
+      }
+      for (const d of await pleRunsDigests()) {
+        if (d?.trace && !seen.has(d.trace)) { out.push(d); seen.add(d.trace); }
       }
       return out;
     })();
@@ -753,7 +804,8 @@ async function runsNotes(all) {
         excerpt: String(fl.excerpt || '').slice(0, 400), source: fl.source || '' })) };
     r.tokens = d.usage?.total_tokens ?? null; r.steps = d.tool_calls ?? (d.timeline || []).length;
     if (d.upload) {
-      r.uploaded = { by: d.upload.by, at: d.upload.at, name: d.upload.name, bytes: d.upload.bytes, ...uploadFacts(d) };
+      r.uploaded = { by: d.upload.by, at: d.upload.at, name: d.upload.name, bytes: d.upload.bytes, ...(d.upload.source ? { source: d.upload.source, url: d.upload.url } : {}), ...uploadFacts(d) };
+      if (d.harness_commit) r.harness_commit = d.harness_commit;
       const sc = uploadScore(d); if (sc) Object.assign(r, sc);
       r.harness ||= r.uploaded.harness;
     } else {
@@ -1378,7 +1430,8 @@ export async function handle(req, res) {
       if (rm) {
         const f = (await BE.digestNames()).find((x) => x === `${rm[1]}.json`);
         if (!f) {
-          const d = await BE.getRun(rm[1]);
+          let d = await BE.getRun(rm[1]);
+          if (!d?.upload) d = (await pleRunsDigests()).find((x) => x.trace === rm[1]) || null;
           if (!d?.upload) return send(res, 404, { error: 'Không có bản tóm tắt log này' });
           return send(res, 200, { run: { ...d, opened: openedNotes(d) }, score: uploadScore(d), catalog: await flagCatalog() });
         }
