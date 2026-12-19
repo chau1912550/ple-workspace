@@ -41,7 +41,8 @@ export function workTarget(id, o = '') {
 function factsHtml(t) {
   const stage = taskStage(S.d, t.id);
   const owner = OWNER_OF[t.disc];
-  const state = stage.k === 'running' ? h`<b>${stage.label}</b>: ${stage.by === S.as ? 'bạn' : who(stage.by)} giữ tới ${hhmm(stage.until)}`
+  const holders = (stage.holders && stage.holders.length ? stage.holders : (stage.by ? [stage.by] : [])).map((u) => (u === S.as ? 'bạn' : who(u))).join(', ');
+  const state = stage.k === 'running' ? h`<b>${stage.label}</b>: ${holders} giữ tới ${hhmm(stage.until)}`
     : stage.k === 'done' ? h`<b>${stage.label}</b>${stage.lessons ? ` · ${stage.lessons} bài học rút ra` : ''}` : h`<b>${stage.label}</b>`;
   // The score the map's cell shows: the best valid Hermes score, or the best on another harness when Hermes has none.
   // "Soát mù" on the tab of the work: the scores stay out of sight there, this line's included.

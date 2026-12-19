@@ -7,9 +7,10 @@ export const DEADLINE = Date.UTC(2027, 0, 5, 23, 59);
 export const DEADLINE_TEXT = '05/01/2027';
 export const TASK_DISCS = ['E', 'M', 'C', 'S'];
 
-// "Tôi nhận chạy bài này": the claims that still hold.
+// "Tôi nhận chạy bài này": the claims that still hold (supports parallel co-claims when confirmed via CLI).
 export const liveClaims = (d, now = Date.now()) => (d.state.claims || []).filter((c) => Date.parse(c.until) > now);
-export const claimOf = (d, task, now = Date.now()) => liveClaims(d, now).find((c) => c.task === task);
+export const claimsOf = (d, task, now = Date.now()) => liveClaims(d, now).filter((c) => c.task === task);
+export const claimOf = (d, task, now = Date.now()) => claimsOf(d, task, now)[0];
 
 // A run of the team's main harness, by its harness name.
 const isHermes = (r) => /hermes/i.test(r.harness || '');
@@ -54,7 +55,7 @@ export function progressFacts(d, now = Date.now()) {
   const ran = ranTasks(d);
   const left = DEADLINE - now;
   return { total: d.tasks.length, left, days: Math.floor(left / 864e5), hours: Math.floor(left / 36e5),
-    hermes: ran.hermes.size, ran: ran.any.size, reviewed: reviewedTasks(d).size, busy: liveClaims(d, now).length,
+    hermes: ran.hermes.size, ran: ran.any.size, reviewed: reviewedTasks(d).size, busy: new Set(liveClaims(d, now).map((c) => c.task)).size,
     spend: d.spend || { usd: 0, runs: 0, credit: 300 } };
 }
 
@@ -83,18 +84,20 @@ export function taskStages(d, now = Date.now()) {
   const best = bestScores(d); const bestH = bestScores(d, isHermes);
   const out = {};
   for (const t of d.tasks) {
-    const claim = claimOf(d, t.id, now);
+    const taskClaims = claimsOf(d, t.id, now);
+    const claim = taskClaims[0];
     const work = works ? works.has(t.id) : ran.any.has(t.id);
     const readable = work || (works ? logs.has(t.id) : false);
     const k = claim ? 'running' : seen.has(t.id) ? 'done' : readable ? 'wait' : ran.any.has(t.id) ? 'nowork' : 'none';
-    out[t.id] = { k, label: STAGE_LABEL[k], by: claim?.by || '', until: claim?.until || '', hermes: ran.hermes.has(t.id), ran: ran.any.has(t.id), reviewed: seen.has(t.id),
+    const maxUntil = taskClaims.reduce((m, c) => (c.until > m ? c.until : m), '');
+    out[t.id] = { k, label: STAGE_LABEL[k], by: claim?.by || '', holders: taskClaims.map((c) => c.by), until: maxUntil, hermes: ran.hermes.has(t.id), ran: ran.any.has(t.id), reviewed: seen.has(t.id),
       work, log: logs.has(t.id), best: t.id in best ? best[t.id] : null, bestHermes: t.id in bestH ? bestH[t.id] : null,
       lessons: (lessons[t.id] || []).length, tickets: (tickets[t.id] || []).filter((x) => x.status !== 'dong').length };
   }
   return out;
 }
 export const taskStage = (d, task, now = Date.now()) => taskStages(d, now)[task]
-  || { k: 'none', label: STAGE_LABEL.none, by: '', until: '', hermes: false, ran: false, reviewed: false, work: false, log: false, best: null, bestHermes: null, lessons: 0, tickets: 0 };
+  || { k: 'none', label: STAGE_LABEL.none, by: '', holders: [], until: '', hermes: false, ran: false, reviewed: false, work: false, log: false, best: null, bestHermes: null, lessons: 0, tickets: 0 };
 
 // ---------- Bản đồ dự án (map.js) ----------
 // The rules of the project map live here so the tests run them; map.js only paints. A link to one task is returned as

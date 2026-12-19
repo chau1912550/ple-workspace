@@ -37,7 +37,7 @@ test('claims: one live claim per task, the holder or Châu lets it go, an expire
   const { req, dir, stop } = await boot();
   try {
     const st = (await req('/api/state')).json;
-    assert.equal(st.limits.claimHours, 4);
+    assert.equal(st.limits.claimHours, 24);
     const task = st.tasks[0];
     if (!task) return t.skip('the project has no task list on this machine');
     const before = Date.now();
@@ -46,8 +46,8 @@ test('claims: one live claim per task, the holder or Châu lets it go, an expire
     const mine = a.json.claims.find((c) => c.task === task.id);
     assert.equal(mine.by, 'chau');
     const hours = (Date.parse(mine.until) - before) / 3600e3;
-    assert.ok(hours > 3.9 && hours < 4.1, `held for about 4 hours, got ${hours}`);
-    // Someone else: told who holds it, and cannot take it away.
+    assert.ok(hours > 23.9 && hours < 24.1, `held for about 24 hours, got ${hours}`);
+    // Someone else: told who holds it, and cannot take it away on the web.
     const b = await req('/api/claim', { task: task.id }, 'phuong');
     assert.equal(b.status, 409);
     assert.equal(b.json.claim.by, 'chau');
@@ -56,12 +56,23 @@ test('claims: one live claim per task, the holder or Châu lets it go, an expire
     const again = await req('/api/claim', { task: task.id }, 'chau');
     assert.equal(again.json.claims.filter((c) => c.task === task.id).length, 1);
     assert.equal((await req('/api/claim', { task: 'no-such-task' }, 'chau')).status, 404);
+    // Parallel co-claim (e.g. from CLI --force-claim): each runner can renew/release only their own claim without touching the teammate's.
+    const file = join(dir, 'state.json');
+    const seeded = JSON.parse(await readFile(file, 'utf8'));
+    seeded.claims.push({ task: task.id, by: 'phuong', at: new Date().toISOString(), until: new Date(Date.now() + 24 * 3600e3).toISOString() });
+    await writeFile(file, JSON.stringify(seeded));
+    const renewCo = await req('/api/claim', { task: task.id }, 'phuong');
+    assert.equal(renewCo.status, 200);
+    assert.equal(renewCo.json.claims.filter((c) => c.task === task.id).length, 2, 'renewing own co-claim keeps teammate claim');
+    const dropOwn = await req('/api/claim', { task: task.id, action: 'release' }, 'phuong');
+    assert.equal(dropOwn.status, 200);
+    assert.equal(dropOwn.json.claims.filter((c) => c.task === task.id).length, 1, 'releasing own co-claim leaves teammate intact');
+    assert.equal(dropOwn.json.claims.find((c) => c.task === task.id).by, 'chau');
     // A member takes only a task of a discipline they hold.
     const other = st.tasks.find((x) => x.disc === 'E');
     if (other) assert.equal((await req('/api/claim', { task: other.id }, 'hung')).status, 403);
     assert.ok((await req('/api/state')).json.state.claims.some((c) => c.task === task.id), 'the page gets the live claim');
     // Past its hours the claim is gone from the page without anyone releasing it.
-    const file = join(dir, 'state.json');
     const raw = JSON.parse(await readFile(file, 'utf8'));
     for (const c of raw.claims) c.until = new Date(Date.now() - 1000).toISOString();
     await writeFile(file, JSON.stringify(raw));

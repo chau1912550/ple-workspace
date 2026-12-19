@@ -182,3 +182,25 @@ test('parseClaimIssues separates active (<24h) and expired (>24h) GitHub claims'
   assert.equal(expired.length, 1);
   assert.equal(expired[0].task, 'frame-extension-method');
 });
+
+test('progress.js claimsOf, taskStages.holders, and busy count support parallel co-claims', async () => {
+  const { claimsOf, taskStages, progressFacts } = await import('../public/progress.js');
+  const now = Date.parse('2026-12-19T12:00:00Z');
+  const d = {
+    tasks: [{ id: 'fire-solve-convergence', disc: 'M' }, { id: 'lv-cable-sizing', disc: 'E' }],
+    scores: [],
+    runs: [],
+    state: {
+      claims: [
+        { task: 'fire-solve-convergence', by: 'hung', at: '2026-12-19T10:00:00Z', until: '2026-12-20T10:00:00Z', number: 21 },
+        { task: 'fire-solve-convergence', by: 'hoc', at: '2026-12-19T11:00:00Z', until: '2026-12-20T11:00:00Z', number: 22 },
+      ],
+      verdicts: {}, engChecks: {}, comments: [], annotations: [], blindReviews: [], lessons: [], tickets: [],
+    },
+  };
+  assert.equal(claimsOf(d, 'fire-solve-convergence', now).length, 2);
+  const stages = taskStages(d, now);
+  assert.deepEqual(stages['fire-solve-convergence'].holders, ['hung', 'hoc']);
+  assert.equal(stages['fire-solve-convergence'].until, '2026-12-20T11:00:00Z');
+  assert.equal(progressFacts(d, now).busy, 1, '2 parallel runners on 1 task counts as 1 busy task');
+});

@@ -449,8 +449,22 @@ async function ghClaims(fresh = false) {
   if (!process.env.GITHUB_TOKEN) return null;
   if (GH_CLAIMS && !fresh && Date.now() - GH_CLAIMS.at < GH_CLAIMS_TTL) return GH_CLAIMS.data;
   try {
-    const got = await ghJson(`https://api.github.com/repos/${RUNS_REPO}/issues?state=open&per_page=100`, true);
-    const parsed = parseClaimIssues(got.data, Date.now(), CLAIM_HOURS);
+    // Use GraphQL to avoid GitHub REST edge-cache read-after-write lag.
+    const [owner, name] = RUNS_REPO.split('/');
+    const gql = await ghWrite('POST', 'https://api.github.com/graphql', {
+      query: 'query($o:String!,$n:String!){repository(owner:$o,name:$n){issues(states:OPEN,first:100,orderBy:{field:CREATED_AT,direction:DESC}){nodes{number title body url createdAt labels(first:10){nodes{name}}}}}}',
+      variables: { o: owner, n: name },
+    });
+    const nodes = gql?.data?.repository?.issues?.nodes || [];
+    const normalized = nodes.map((x) => ({
+      number: x.number,
+      title: x.title,
+      body: x.body,
+      html_url: x.url,
+      created_at: x.createdAt,
+      labels: (x.labels?.nodes || []).map((l) => ({ name: l.name })),
+    }));
+    const parsed = parseClaimIssues(normalized, Date.now(), CLAIM_HOURS);
     // Lazy sweep: close expired (>24h) claim issues asynchronously without blocking the response
     for (const ex of parsed.expired) {
       ghWrite('PATCH', `https://api.github.com/repos/${RUNS_REPO}/issues/${ex.number}`, { state: 'closed' }).catch(() => {});
@@ -1921,7 +1935,9 @@ export async function handle(req, res) {
       for (const k of [p.file, ...(p.history || []).map((x) => x.file).filter(Boolean)]) await BE.delFile(k).catch(() => {});
       return send(res, 200, { deleted: true });
     }
-    // "Tôi nhận chạy bài này" on the task list: one live 24h claim per task, synced 2-way with GitHub Issues (ple-runs).
+    // "Tôi nhận chạy bài này" on the task list: 24h claims synced 2-way with GitHub Issues (ple-runs).
+    // Web UI stays 1-claimer per task (returns 409 if taken); parallel co-claims from CLI (--force-claim) are preserved
+    // as separate issues so each runner only renews/releases their own claim.
     if (path === '/api/claim') {
       if (!USERS.includes(b.by)) return send(res, 400, { error: 'Chọn người ở ô "Xem như" trước' });
       const task = (await briefs()).tasks.find((t) => t.id === b.task);
@@ -1929,36 +1945,57 @@ export async function handle(req, res) {
       const now = Date.now();
       const ghLive = await ghClaims(true);
       const claims = ghLive ? [...ghLive] : liveClaims(state, now);
-      const cur = claims.find((c) => c.task === task.id);
+      const taskClaims = claims.filter((c) => c.task === task.id);
+      const mine = taskClaims.find((c) => c.by === b.by);
+      const others = taskClaims.filter((c) => c.by !== b.by);
       if (b.action === 'release') {
-        if (cur && cur.by !== b.by && b.by !== 'chau') return send(res, 403, { error: `Chỉ ${NAME[cur.by]} hay Châu bỏ nhận được bài này` });
-        if (cur) {
-          if (ghLive && cur.number) {
-            await ghWrite('PATCH', `https://api.github.com/repos/${RUNS_REPO}/issues/${cur.number}`, { state: 'closed' }).catch(() => {});
+        const targetBy = b.target ? String(b.target) : '';
+        if (targetBy && targetBy !== b.by && b.by !== 'chau') {
+          return send(res, 403, { error: `Chỉ ${NAME[targetBy] || targetBy} hay Châu bỏ nhận được lượt này` });
+        }
+        let targets = [];
+        if (targetBy) targets = taskClaims.filter((c) => c.by === targetBy);
+        else if (mine) targets = [mine];
+        else if (b.by === 'chau') targets = taskClaims;
+        else if (others.length) {
+          const names = others.map((c) => NAME[c.by] || c.by).join(', ');
+          return send(res, 403, { error: `Chỉ ${names} hay Châu bỏ nhận được bài này` });
+        }
+        if (targets.length) {
+          const dropSet = new Set(targets);
+          if (ghLive) {
+            for (const t of targets) {
+              if (t.number) await ghWrite('PATCH', `https://api.github.com/repos/${RUNS_REPO}/issues/${t.number}`, { state: 'closed' }).catch(() => {});
+            }
             GH_CLAIMS = null;
           }
-          state.claims = claims.filter((c) => c.task !== task.id);
-          log(state, b.by, `bỏ nhận chạy bài ${task.id}${cur.by !== b.by ? ` của ${NAME[cur.by]}` : ''}`, `#/bai/${encodeURIComponent(task.id)}`);
+          state.claims = claims.filter((c) => !dropSet.has(c));
+          for (const t of targets) {
+            log(state, b.by, `bỏ nhận chạy bài ${task.id}${t.by !== b.by ? ` của ${NAME[t.by] || t.by}` : ''}`, `#/bai/${encodeURIComponent(task.id)}`);
+          }
         }
       } else {
         if (!SEES_ALL.has(b.by) && !(USER_DISCS[b.by] || []).includes(task.disc)) return send(res, 403, { error: `Bài ${task.id} không thuộc ngành của bạn` });
-        if (cur && cur.by !== b.by) return send(res, 409, { error: `${NAME[cur.by]} đã nhận chạy bài này tới ${cur.until || '24h'}. Chọn bài khác, hoặc nhắn ${NAME[cur.by]} nếu cần chạy cùng.`, claim: cur });
+        if (others.length && !mine) {
+          const names = others.map((c) => NAME[c.by] || c.by).join(', ');
+          return send(res, 409, { error: `${names} đã nhận chạy bài này tới ${others[0].until || '24h'}. Chọn bài khác, hoặc nhắn ${names} nếu cần chạy cùng.`, claim: others[0], claims: others });
+        }
         const at = new Date(now).toISOString();
         const until = new Date(now + CLAIM_HOURS * 3600e3).toISOString();
         let row = { task: task.id, by: b.by, at, until };
         if (ghLive !== null) {
           const body = formatClaimBody({ task: task.id, by: b.by, at, until, hours: CLAIM_HOURS });
-          if (cur?.number) {
-            const upd = await ghWrite('PATCH', `https://api.github.com/repos/${RUNS_REPO}/issues/${cur.number}`, { title: `[claim] ${task.id} (${b.by})`, body });
-            row = { ...row, number: upd.number, url: upd.html_url || cur.url, source: 'github' };
+          if (mine?.number) {
+            const upd = await ghWrite('PATCH', `https://api.github.com/repos/${RUNS_REPO}/issues/${mine.number}`, { title: `[claim] ${task.id} (${b.by})`, body });
+            row = { ...row, number: upd.number, url: upd.html_url || mine.url, source: 'github' };
           } else {
             const created = await ghWrite('POST', `https://api.github.com/repos/${RUNS_REPO}/issues`, { title: `[claim] ${task.id} (${b.by})`, body, labels: ['ple-claim'] });
             row = { ...row, number: created.number, url: created.html_url || '', source: 'github' };
           }
           GH_CLAIMS = null;
         }
-        state.claims = [...claims.filter((c) => c.task !== task.id), row];
-        if (!cur) log(state, b.by, `nhận chạy bài ${task.id} (24h)`, `#/bai/${encodeURIComponent(task.id)}`);
+        state.claims = [...claims.filter((c) => !(c.task === task.id && c.by === b.by)), row];
+        if (!mine) log(state, b.by, `nhận chạy bài ${task.id} (24h)`, `#/bai/${encodeURIComponent(task.id)}`);
       }
       await save(state);
       return send(res, 200, { claims: state.claims });

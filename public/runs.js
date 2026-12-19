@@ -3,7 +3,7 @@
 // Data: run_digest.py digests and results summaries through server.mjs. Never grader output.
 import { S, $, h, raw, api, toast, refresh, render, openDialog, copy, avatar, DISC, PEOPLE, OWNER_OF, TSTATUS, JUDGE, who, when, ago, hhmm, scoreHtml, taskOf, myTaskDiscs,
   flagMeta, clsName, clsChip, verdictOf, ticketOfFlag, actions, changes, md, itemOf, st, later, commentsHtml, sendComment, insertMention, allItems, taskHref, taskLink, workHref } from './core.js';
-import { claimOf as claimIn, progressFacts, DEADLINE_TEXT } from './progress.js';
+import { claimsOf as claimsIn, progressFacts, DEADLINE_TEXT } from './progress.js';
 import { packState, tabWorks, workOfLog } from './harness.js';
 import { subHref } from './routes.js';
 
@@ -113,19 +113,28 @@ function assignment() {
     <div class="assign-rows">${rows.map((x) => h`<div class="assign-row ${x.u === S.as ? 'me' : ''}">${avatar(x.u, 'lg')}<span><b>${who(x.u)}</b><span class="small muted"> · ${x.ds.map((d) => DISC[d]).join(', ')}</span></span><span class="num"><b>${x.n}</b> bài · ${x.ran} đã có lượt · ${x.n - x.ran} chưa chạy</span></div>`)}
       <div class="assign-row ${['phuong', 'hoc'].includes(S.as) ? 'me' : ''}">${avatar('phuong', 'lg')}${avatar('hoc', 'lg')}<span><b>Phương, Học</b><span class="small muted"> · harness, máy chạy bài</span></span><span class="small">xem và tải lượt chạy của mọi bài</span></div></div></section>`;
 }
-// "Tôi nhận chạy bài này": one live claim per task, kept for limits.claimHours, so two people do not pay for the same
-// run. The claim ends when its holder uploads a run of the task, lets it go, or the hours pass.
-const claimOf = (task) => claimIn(S.d, task);
+// "Tôi nhận chạy bài này": 24h claims synced with GitHub Issues (ple-runs). Shows all active runners if someone
+// confirmed a parallel co-run via CLI (--force-claim); web never adds a co-claim button.
+const claimsOf = (task) => claimsIn(S.d, task);
 function claimHtml(t) {
-  const c = claimOf(t.id);
-  if (!c) return h`<button class="btn sm" data-act="claim-take" data-task="${t.id}">Tôi nhận chạy bài này</button>`;
-  const me = c.by === S.as;
-  return h`<span class="kit-busy"><span class="dot dot-new" aria-hidden="true"></span><span>${me ? h`<b>Bạn đang chạy</b>` : h`Đang chạy bởi <b>${who(c.by)}</b>`} · ${hhmm(c.at)}<span class="muted"> · giữ tới ${hhmm(c.until)}</span></span></span>
-    ${me ? h`<button class="quiet-act" data-act="claim-take" data-task="${t.id}">Giữ thêm ${S.d.limits.claimHours} giờ</button>` : ''}
-    ${me || S.as === 'chau' ? h`<button class="quiet-act" data-act="claim-drop" data-task="${t.id}">Bỏ nhận</button>` : ''}`;
+  const list = claimsOf(t.id);
+  if (!list.length) return h`<button class="btn sm" data-act="claim-take" data-task="${t.id}">Tôi nhận chạy bài này</button>`;
+  const mine = list.find((c) => c.by === S.as);
+  if (list.length === 1) {
+    const c = list[0];
+    const me = Boolean(mine);
+    return h`<span class="kit-busy"><span class="dot dot-new" aria-hidden="true"></span><span>${me ? h`<b>Bạn đang chạy</b>` : h`Đang chạy bởi <b>${who(c.by)}</b>`} · ${hhmm(c.at)}<span class="muted"> · giữ tới ${hhmm(c.until)}</span></span></span>
+      ${me ? h`<button class="quiet-act" data-act="claim-take" data-task="${t.id}">Giữ thêm ${S.d.limits.claimHours} giờ</button>` : ''}
+      ${me || S.as === 'chau' ? h`<button class="quiet-act" data-act="claim-drop" data-task="${t.id}">Bỏ nhận</button>` : ''}`;
+  }
+  const names = list.map((c) => (c.by === S.as ? 'Bạn' : who(c.by))).join(', ');
+  const latestUntil = list.reduce((m, c) => (c.until > m ? c.until : m), '');
+  return h`<span class="kit-busy"><span class="dot dot-new" aria-hidden="true"></span><span>Đang chạy bởi <b>${names}</b><span class="muted"> · giữ tới ${hhmm(latestUntil)}</span></span></span>
+    ${mine ? h`<button class="quiet-act" data-act="claim-take" data-task="${t.id}">Giữ thêm ${S.d.limits.claimHours} giờ</button><button class="quiet-act" data-act="claim-drop" data-task="${t.id}" data-target="${S.as}">Bỏ nhận</button>` : ''}
+    ${S.as === 'chau' ? list.filter((c) => c.by !== S.as).map((c) => h`<button class="quiet-act" data-act="claim-drop" data-task="${t.id}" data-target="${c.by}">Bỏ nhận (${who(c.by)})</button>`) : ''}`;
 }
 actions['claim-take'] = async (el) => {
-  const mine = claimOf(el.dataset.task)?.by === S.as;
+  const mine = claimsOf(el.dataset.task).some((c) => c.by === S.as);
   try {
     S.d.state.claims = (await api('/api/claim', { task: el.dataset.task })).claims;
     toast(mine ? `Giữ chỗ ${el.dataset.task} thêm ${S.d.limits.claimHours} giờ` : `Đã nhận chạy ${el.dataset.task}. Chỗ tự trả khi bạn tải lượt lên, hoặc sau ${S.d.limits.claimHours} giờ.`);
@@ -133,7 +142,9 @@ actions['claim-take'] = async (el) => {
   } catch (e) { toast(e.message, 'bad'); if (e.status === 409) await refresh(); } // someone took it first: show who
 };
 actions['claim-drop'] = async (el) => {
-  S.d.state.claims = (await api('/api/claim', { task: el.dataset.task, action: 'release' })).claims;
+  const payload = { task: el.dataset.task, action: 'release' };
+  if (el.dataset.target) payload.target = el.dataset.target;
+  S.d.state.claims = (await api('/api/claim', payload)).claims;
   toast(`Đã bỏ nhận ${el.dataset.task}`); render();
 };
 // "Tiến độ đội": one line above the task list, counted from the data on the page each time it paints (progress.js).
