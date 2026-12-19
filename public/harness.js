@@ -264,18 +264,6 @@ function loadPleRuns(fresh = false) {
     .then((d) => { PRUNS = { data: d }; }, (e) => { PRUNS = PRUNS?.data ? { data: PRUNS.data, error: e.message } : { error: e.message }; })
     .then(() => { if (here()) render(); });
 }
-function branchStatusHtml(m) {
-  if (!m.exists) return h`<span class="muted">chưa tạo nhánh</span>`;
-  if (!m.ahead && !m.behind) return h`<span class="tag-ok">đồng bộ với main</span>`;
-  const parts = [];
-  if (m.ahead) parts.push(`+${m.ahead} commit mới`);
-  if (m.behind) parts.push(`chậm ${m.behind} commit so với main`);
-  return h`<span>${parts.join(' · ')}</span>`;
-}
-function branchFilesHtml(m) {
-  if (!m.files?.length) return h`<span class="muted">—</span>`;
-  return h`<details class="hz-diff"><summary>${m.files.length} tệp khác main</summary><ul class="small mono">${m.files.map((f) => h`<li>${f.filename} <span class="muted">(+${f.additions}/-${f.deletions})</span></li>`)}</ul></details>`;
-}
 function baselineDeltaFor(r) {
   if (!isNum(r.score)) return null;
   const rDate = String(r.started || '');
@@ -303,7 +291,7 @@ function memberRunBadgesHtml(m) {
   const all = S.d?.runs || [];
   const commit = String(m.commit || '').trim();
   const matched = all.filter((r) => r.uploaded?.by === m.id || (commit.length >= 6 && r.harness_commit && String(r.harness_commit).startsWith(commit)));
-  if (!matched.length) return h`<span class="muted">—</span>`;
+  if (!matched.length) return '';
   const ordered = [...matched].sort((a, b) =>
     Number(b.uploaded?.by === m.id) - Number(a.uploaded?.by === m.id)
     || String(b.started || '').localeCompare(String(a.started || '')));
@@ -324,37 +312,69 @@ function memberRunBadgesHtml(m) {
     return h`<a class="chip small ${tone}" href="#/luot/${encodeURIComponent(r.trace)}" title="Mở nhật ký lượt ${r.task} (${when(r.started)})" style="text-decoration:none;white-space:nowrap"><span class="mono">${r.task}</span>: <b>${scoreStr}</b>${deltaStr}${cleanTag}</a>`;
   })}</div>`;
 }
+// Each member's copy of the harness, said in plain words (Châu, 2026-12-19: "khó nhìn quá để hiểu"): one card per member
+// with what their copy is compared with the team's copy (main), and the one thing to do next. No git words in the
+// headline; the commit and the file list stay below for whoever wants them.
+const PART_OF = (f) => (String(f).split('/').length > 1 ? String(f).split('/')[0] : 'gốc');
+function branchState(m) {
+  if (!m.exists) return { tone: 'idle', head: 'Chưa có bản riêng', next: 'Bảo AI agent chạy bước 1 bên dưới để tạo bản riêng.' };
+  if (m.pr) return { tone: 'wait', head: `Đang chờ duyệt: ${m.ahead} thay đổi`, next: 'Châu hoặc người được giao mở yêu cầu duyệt, xem rồi gộp vào bản chung.' };
+  if (m.ahead) return { tone: 'todo', head: `Có ${m.ahead} thay đổi chưa gửi duyệt`, next: 'Bảo AI agent chạy bước 3 (gửi bản sửa lên đội).' };
+  if (m.behind) return { tone: 'old', head: 'Đang dùng bản cũ', next: 'Bảo AI agent chạy bước 2 (kéo bản mới nhất).' };
+  return { tone: 'ok', head: 'Giống bản chung', next: '' };
+}
+function memberCard(m) {
+  const st = branchState(m);
+  const parts = {};
+  for (const f of m.files || []) parts[PART_OF(f.filename)] = (parts[PART_OF(f.filename)] || 0) + 1;
+  return h`<article class="card gb-card gb-${st.tone}" aria-labelledby="gb-${m.id}">
+    <div class="gb-top"><h3 id="gb-${m.id}">${m.name}</h3><span class="gb-dot" aria-hidden="true"></span></div>
+    <p class="gb-head">${st.head}</p>
+    ${m.exists && m.behind && st.tone !== 'old' ? h`<p class="small gb-warn">Thiếu ${m.behind} cập nhật mới của bản chung.</p>` : ''}
+    ${st.next ? h`<p class="small muted">${st.next}</p>` : ''}
+    ${m.files?.length ? h`<details class="gb-files"><summary>Sửa ${m.files.length} tệp: ${Object.entries(parts).map(([k, n]) => `${k} ${n}`).join(', ')}</summary>
+      <ul class="small mono">${m.files.map((f) => h`<li>${f.filename} <span class="muted">(+${f.additions}/-${f.deletions})</span></li>`)}</ul></details>` : ''}
+    ${(() => { const runs = memberRunBadgesHtml(m); return runs ? h`<div class="gb-runs"><span class="small muted">Điểm test gần nhất</span>${runs}</div>` : ''; })()}
+    <div class="row gb-acts">
+      ${m.pr ? h`<a class="btn sm primary" href="${m.pr.url}" target="_blank" rel="noopener noreferrer">Mở yêu cầu duyệt #${m.pr.number}</a>`
+        : m.ahead && m.compareUrl ? h`<a class="btn sm" href="${m.compareUrl}" target="_blank" rel="noopener noreferrer">Xem thay đổi</a>` : ''}
+      ${m.exists ? h`<a class="quiet-act" href="${m.url}" target="_blank" rel="noopener noreferrer">Bản của ${m.name} trên GitHub</a>` : ''}
+    </div>
+  </article>`;
+}
+function teamSentence(d) {
+  const ms = d.members;
+  const same = ms.filter((m) => branchState(m).tone === 'ok').length;
+  const wait = ms.filter((m) => m.pr).length;
+  const todo = ms.filter((m) => !m.pr && m.ahead).length;
+  const old = ms.filter((m) => m.exists && m.behind).length;
+  const none = ms.filter((m) => !m.exists).length;
+  const bits = [wait && `${wait} bản sửa đang chờ duyệt`, todo && `${todo} người có thay đổi chưa gửi`, old && `${old} người đang dùng bản cũ`, none && `${none} người chưa có bản riêng`].filter(Boolean);
+  return { same, total: ms.length, text: bits.length ? bits.join(' · ') : 'Cả đội đang dùng đúng bản chung.' };
+}
 function tabGithubHarness() {
   if (!BR || (!BR.busy && !BR.data && !BR.error)) loadBranches();
   if (!PRUNS || (!PRUNS.busy && !PRUNS.data && !PRUNS.error)) loadPleRuns();
   const me = S.as || 'hoc';
-  const openPrCount = BR?.data ? BR.data.openPrs : null;
   const archivedRunsCount = PRUNS?.data ? PRUNS.data.count : (S.d?.runs || []).filter((r) => r.uploaded?.source === 'ple-runs').length;
+  const ts = BR?.data ? teamSentence(BR.data) : null;
   const summaryBar = h`<div class="prop-bar" style="gap:10px">
-    <span><b>${openPrCount != null ? openPrCount : '…'} PR đang mở</b> trên <span class="mono">hermes-bundle</span> · <b>${archivedRunsCount} lượt chạy</b> lưu trữ trong <span class="mono">ple-runs</span></span>
+    <span>${ts ? h`<b>${ts.same}/${ts.total}</b> người giống bản chung · ${ts.text}` : 'Đang đọc bản của từng người…'} · <b>${archivedRunsCount}</b> lượt chạy đã lưu</span>
     <a class="btn sm primary" href="${subHref('harness', 'run-insights')}">Mở Run Insights &amp; So sánh</a>
   </div>`;
   const brBody = !BR?.data
     ? (BR?.error ? h`<div class="empty stack"><p>${BR.error}</p><p class="small muted">Đảm bảo đã đặt biến môi trường <span class="mono">GITHUB_TOKEN</span> (quyền đọc repo riêng tư <span class="mono">kaggle-harness/hermes-bundle</span> và <span class="mono">kaggle-harness/ple-runs</span>).</p><div><button class="btn" data-act="hb-reload">Thử lại</button></div></div>`
-      : h`<p class="empty" role="status">Đang đọc các nhánh từ GitHub…</p>`)
-    : h`<section class="card stack">
-        <div class="row" style="justify-content:space-between;gap:12px">
-          <div><h2>Nhánh của đội · <span class="mono">${BR.data.repo}</span></h2>
-            <p class="small muted">Nhánh chính ${ext(BR.data.main.url, h`<span class="mono">main</span>`)} đang ở <span class="mono">${BR.data.main.commit || '—'}</span> · ${BR.data.openPrs} PR đang mở · cập nhật ${when(BR.data.at)}</p></div>
-          <button class="btn sm" data-act="hb-reload">Đọc lại từ GitHub</button>
+      : h`<p class="empty" role="status">Đang đọc bản của từng người từ GitHub…</p>`)
+    : h`<section class="stack">
+        <div class="row" style="justify-content:space-between;gap:12px;align-items:flex-end">
+          <div><h2>Bản harness của từng người</h2>
+            <p class="small muted"><b>Bản chung</b> là bản cả đội dùng để nộp (${ext(BR.data.main.url, h`<span class="mono">main</span>`)}, cập nhật ${when(BR.data.at)}). Mỗi người sửa trên <b>bản riêng</b> mang tên mình, rồi gửi duyệt để gộp vào bản chung.</p></div>
+          <button class="btn sm" data-act="hb-reload">Đọc lại</button>
         </div>
-        <div style="overflow-x:auto"><table class="tbl">
-          <tr><th>Thành viên</th><th>Nhánh</th><th>Commit</th><th>So với main</th><th>Tệp thay đổi</th><th>Pull Request</th><th>Điểm test (ple-runs)</th></tr>
-          ${BR.data.members.map((m) => h`<tr>
-            <td><b>${m.name}</b></td>
-            <td class="mono">${ext(m.url, m.id)}</td>
-            <td class="mono">${m.commit || '—'}</td>
-            <td>${branchStatusHtml(m)}</td>
-            <td>${branchFilesHtml(m)}</td>
-            <td>${m.pr ? ext(m.pr.url, `#${m.pr.number} ${m.pr.title}`) : m.ahead && m.compareUrl ? ext(m.compareUrl, 'So sánh / mở PR') : h`<span class="muted">—</span>`}</td>
-            <td>${memberRunBadgesHtml(m)}</td>
-          </tr>`)}
-        </table></div>
+        <ul class="gb-legend small" aria-label="Chú giải">
+          <li><span class="gb-dot gb-ok"></span>Giống bản chung</li><li><span class="gb-dot gb-todo"></span>Có thay đổi chưa gửi</li>
+          <li><span class="gb-dot gb-wait"></span>Đang chờ duyệt</li><li><span class="gb-dot gb-old"></span>Đang dùng bản cũ</li><li><span class="gb-dot gb-idle"></span>Chưa có bản riêng</li></ul>
+        <div class="gb-cards">${BR.data.members.map(memberCard)}</div>
       </section>`;
   const runsBody = !PRUNS?.data
     ? (PRUNS?.error ? h`<section class="card stack"><h2>Kho kết quả chạy · <span class="mono">kaggle-harness/ple-runs</span></h2><p class="small muted">${PRUNS.error}</p></section>`
@@ -384,14 +404,14 @@ function tabGithubHarness() {
     ${brBody}
     ${runsBody}
     <section class="card stack">
-      <h2>Quy trình không cần biết Git (AI agent tự chạy)</h2>
+      <h2>Cách làm: chỉ cần nói với AI agent</h2>
       <p class="small muted">Kỹ sư chỉ cần nói chuyện với AI agent trong thư mục <span class="mono">hermes-bundle</span>. Agent tự commit trên nhánh riêng, tự merge <span class="mono">origin/main</span>, chỉ mở PR (không bao giờ tự merge vào <span class="mono">main</span>), và tự động upload + merge kết quả chạy vào <span class="mono">ple-runs</span>.</p>
       <div style="overflow-x:auto"><table class="tbl">
-        <tr><th>Khi nào</th><th>Lệnh AI agent chạy</th><th></th></tr>
-        <tr><td>Lần đầu vào nhánh riêng (${PEOPLE[me]?.name || me})</td><td class="mono small">${cmdInit}</td><td><button class="quiet-act" data-act="hz-copy" data-text="${cmdInit}">Chép</button></td></tr>
-        <tr><td>Kéo bản mới nhất từ main</td><td class="mono small">${cmdSync}</td><td><button class="quiet-act" data-act="hz-copy" data-text="${cmdSync}">Chép</button></td></tr>
-        <tr><td>Gửi bản sửa lên team (mở PR, không tự merge)</td><td class="mono small">${cmdPr}</td><td><button class="quiet-act" data-act="hz-copy" data-text="${cmdPr}">Chép</button></td></tr>
-        <tr><td>Upload kết quả test (tự tạo PR &amp; tự merge vào ple-runs)</td><td class="mono small">${cmdUpload}</td><td><button class="quiet-act" data-act="hz-copy" data-text="${cmdUpload}">Chép</button></td></tr>
+        <tr><th>Bước</th><th>Khi nào</th><th>Lệnh AI agent chạy</th><th></th></tr>
+        <tr><td class="num">1</td><td>Lần đầu: tạo bản riêng của ${PEOPLE[me]?.name || me}</td><td class="mono small">${cmdInit}</td><td><button class="quiet-act" data-act="hz-copy" data-text="${cmdInit}">Chép</button></td></tr>
+        <tr><td class="num">2</td><td>Lấy bản chung mới nhất về máy</td><td class="mono small">${cmdSync}</td><td><button class="quiet-act" data-act="hz-copy" data-text="${cmdSync}">Chép</button></td></tr>
+        <tr><td class="num">3</td><td>Gửi bản sửa lên đội để duyệt</td><td class="mono small">${cmdPr}</td><td><button class="quiet-act" data-act="hz-copy" data-text="${cmdPr}">Chép</button></td></tr>
+        <tr><td class="num">4</td><td>Lưu kết quả một lượt chạy</td><td class="mono small">${cmdUpload}</td><td><button class="quiet-act" data-act="hz-copy" data-text="${cmdUpload}">Chép</button></td></tr>
       </table></div>
     </section>
   </div>`;

@@ -1437,3 +1437,30 @@ div.drop.chat-drop:focus-visible { outline: 2px solid var(--accent); outline-off
 .ghd-mid { border-left: 1px solid var(--line); }
 .ghd-wadd { background: rgba(46, 160, 67, .35); color: inherit; border-radius: 2px; padding: 0 1px; }
 .ghd-wdel { background: rgba(248, 81, 73, .35); color: inherit; border-radius: 2px; padding: 0 1px; }
+
+/* Harness › GitHub: one card per member, the state in plain words (harness.js, memberCard). The colour of the dot repeats
+   the headline; the words carry the meaning. */
+.gb-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--s3); }
+.gb-card { display: grid; gap: 8px; align-content: start; }
+.gb-top { display: flex; justify-content: space-between; align-items: center; }
+.gb-top h3 { margin: 0; font-size: 17px; }
+.gb-head { margin: 0; font-size: 16px; font-weight: 750; }
+.gb-warn { margin: 0; color: var(--warn); font-weight: 650; }
+.gb-card p.muted { margin: 0; }
+.gb-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--muted); flex: none; }
+.gb-ok .gb-dot, .gb-dot.gb-ok { background: var(--ok); }
+.gb-todo .gb-dot, .gb-dot.gb-todo { background: var(--warn); }
+.gb-wait .gb-dot, .gb-dot.gb-wait { background: var(--accent); }
+.gb-old .gb-dot, .gb-dot.gb-old { background: var(--bad); }
+.gb-idle .gb-dot, .gb-dot.gb-idle { background: var(--edge-strong); }
+.gb-ok { background: color-mix(in oklab, var(--ok) 8%, var(--surface)); }
+.gb-todo { background: color-mix(in oklab, var(--warn) 9%, var(--surface)); }
+.gb-wait { background: color-mix(in oklab, var(--accent) 9%, var(--surface)); }
+.gb-old { background: color-mix(in oklab, var(--bad) 8%, var(--surface)); }
+.gb-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 0; color: var(--muted); }
+.gb-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.gb-files summary { cursor: pointer; font-size: 13px; }
+.gb-files ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.gb-runs { display: grid; gap: 4px; }
+.gb-acts { gap: 10px; flex-wrap: wrap; align-items: center; }
+@media (max-width: 640px) { .gb-cards { grid-template-columns: 1fr; } }
