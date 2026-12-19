@@ -2,7 +2,7 @@
 // Merged directly into ple-workspace (eliminates the separate chau1912550/runinsights repo).
 // Reads runs from S.d.runs (which includes private kaggle-harness/ple-runs), fetches full run digests
 // via GET /api/run/<trace>, and reuses codediff.js + rundiff.js for visual diffs & Snapshot Explorer.
-import { S, h, api, who, when, scoreHtml, actions, changes, taskHref } from './core.js';
+import { S, h, api, who, when, scoreHtml, actions, changes, taskHref, taskOf, DISC } from './core.js';
 import { lang } from './i18n.js';
 import { diffRunLogs } from './rundiff.js';
 import { mountMultiFileDiff, mountSnapshotExplorer } from './codediff.js';
@@ -28,6 +28,7 @@ function fetchRun(trace) {
 }
 
 const ST = {
+  task: '',    // default: latest run's task; '__all__' allows cross-task comparison
   runA: '',
   runB: '',
   mode: 'log', // 'log' | 'code'
@@ -36,7 +37,7 @@ const ST = {
   snapSide: 'A',
 };
 
-const runLabel = (r) => `${r.task} · ${when(r.started)} · ${who(r.uploaded?.by || 'hoc')}${r.harness_commit ? ` @ ${r.harness_commit.slice(0, 7)}` : ''} · ${isNum(r.score) ? dec(r.score) : '—'}`;
+const runLabel = (r, showTask = false) => `${showTask ? `${r.task} · ` : ''}${when(r.started)} · ${who(r.uploaded?.by || 'hoc')}${r.harness_commit ? ` @ ${r.harness_commit.slice(0, 7)}` : ''} · ${isNum(r.score) ? dec(r.score) : '—'}`;
 const here = () => /^#\/harness\b/.test(location.hash || '') && new URLSearchParams((location.hash || '').split('?')[1] || '').get('tab') === 'run-insights';
 
 function kpiStrip(runs) {
@@ -58,13 +59,23 @@ function kpiStrip(runs) {
 }
 
 export function tabRunInsights() {
-  const runs = [...(S.d?.runs || [])].sort((a, b) => String(b.started || '').localeCompare(String(a.started || '')));
-  if (!runs.length) {
+  const allRuns = [...(S.d?.runs || [])].sort((a, b) => String(b.started || '').localeCompare(String(a.started || '')));
+  if (!allRuns.length) {
     return h`<section class="card stack">
       <h2>Run Insights</h2>
       <p class="empty">Chưa có lượt chạy nào trong kho <span class="mono">kaggle-harness/ple-runs</span>. Chạy <span class="mono">bash tools/run_task.sh &lt;task-id&gt;</span> để tự động tạo báo cáo, kiểm tra Anti-AGY và upload lên đây.</p>
     </section>`;
   }
+
+  // Unique tasks that have runs (ordered by most recent run)
+  const taskCounts = new Map();
+  for (const r of allRuns) taskCounts.set(r.task, (taskCounts.get(r.task) || 0) + 1);
+  const taskIds = [...taskCounts.keys()];
+  if (!ST.task || (ST.task !== '__all__' && !taskCounts.has(ST.task))) ST.task = taskIds[0];
+
+  const isAll = ST.task === '__all__';
+  const runs = isAll ? allRuns : allRuns.filter((r) => r.task === ST.task);
+  const selectedTaskObj = !isAll ? taskOf(ST.task) : null;
 
   if (!runs.some((r) => r.trace === ST.runA)) ST.runA = runs[0].trace;
   if (!runs.some((r) => r.trace === ST.runB)) ST.runB = (runs[1] || runs[0]).trace;
@@ -74,16 +85,31 @@ export function tabRunInsights() {
   const B = runs.find((r) => r.trace === ST.runB) || runs[0];
   const active = runs.find((r) => r.trace === ST.activeRun) || runs[0];
 
-  setTimeout(() => mountWorkbench(A, B, active), 0);
+  setTimeout(() => mountWorkbench(A, B, active, selectedTaskObj?.disc || ''), 0);
 
   return h`<div class="stack" id="ri-root">
+    <section class="card row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px">
+      <label class="dz-so-pick" style="flex:1;min-width:260px"><span>Bài dev đang phân tích (lọc toàn trang)</span>
+        <select data-chg="ri-task" aria-label="Chọn bài dev để phân tích và so sánh">
+          ${taskIds.map((tid) => {
+            const t = taskOf(tid);
+            return h`<option value="${tid}" ${tid === ST.task ? 'selected' : ''}>${tid}${t ? ` (${DISC[t.disc] || t.disc})` : ''} · ${taskCounts.get(tid)} lượt</option>`;
+          })}
+          <option value="__all__" ${isAll ? 'selected' : ''}>— Tất cả ${taskIds.length} bài (${allRuns.length} lượt · cho phép so chéo bài) —</option>
+        </select>
+      </label>
+      ${selectedTaskObj ? h`<a class="btn sm" href="${taskHref(selectedTaskObj.id)}">Mở hồ sơ bài ${selectedTaskObj.id}</a>` : ''}
+    </section>
+
     ${kpiStrip(runs)}
 
     <section class="card stack">
       <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
         <div>
-          <h2>So sánh 2 lượt &amp; Code (Global Comparator)</h2>
-          <p class="small muted">Chọn bất kỳ 2 lượt nào (cùng bài hoặc khác bài) hoặc so 1 lượt với nhánh mới nhất trên GitHub.</p>
+          <h2>So sánh 2 lượt &amp; Code${!isAll ? h` · <span class="mono">${ST.task}</span>` : ' (Mọi bài)'}</h2>
+          <p class="small muted">${!isAll
+            ? 'Chỉ kéo các lượt của bài đang chọn ở trên (hoặc so với nhánh GitHub mới nhất).'
+            : 'Đang mở chế độ tất cả bài — có thể chọn 2 lượt khác bài hoặc so với nhánh GitHub.'}</p>
         </div>
         <div class="tabs page-tabs" role="tablist" aria-label="Chế độ so sánh Run Insights">
           <button type="button" role="tab" class="btn sm" data-act="ri-mode" data-v="log" aria-selected="${ST.mode === 'log'}">1 · So sánh log &amp; điểm</button>
@@ -94,20 +120,20 @@ export function tabRunInsights() {
       <div class="row dz-so-head" style="flex-wrap:wrap;gap:10px">
         <label class="dz-so-pick"><span>Lượt A</span>
           <select data-chg="ri-a" aria-label="Chọn lượt A">
-            ${runs.map((r) => h`<option value="${r.trace}" ${r.trace === A.trace ? 'selected' : ''}>${runLabel(r)}</option>`)}
+            ${runs.map((r) => h`<option value="${r.trace}" ${r.trace === A.trace ? 'selected' : ''}>${runLabel(r, isAll)}</option>`)}
           </select>
         </label>
-        ${!ST.branch ? h`
+        ${!ST.branch && runs.length >= 2 ? h`
           <button type="button" class="btn sm" data-act="ri-swap" title="Đổi chỗ A và B">⇄ Đổi chỗ</button>
           <label class="dz-so-pick"><span>Lượt B</span>
             <select data-chg="ri-b" aria-label="Chọn lượt B">
-              ${runs.map((r) => h`<option value="${r.trace}" ${r.trace === B.trace ? 'selected' : ''}>${runLabel(r)}</option>`)}
+              ${runs.map((r) => h`<option value="${r.trace}" ${r.trace === B.trace ? 'selected' : ''}>${runLabel(r, isAll)}</option>`)}
             </select>
           </label>
         ` : ''}
         <label class="dz-so-pick"><span>Hoặc so với nhánh GitHub</span>
           <select data-chg="ri-br" aria-label="So với nhánh GitHub">
-            <option value="" ${!ST.branch ? 'selected' : ''}>— So với Lượt B —</option>
+            <option value="" ${!ST.branch ? 'selected' : ''}>${runs.length >= 2 ? '— So với Lượt B —' : '— Chọn nhánh để so code —'}</option>
             ${TEAM_BRANCHES.map((br) => h`<option value="${br}" ${ST.branch === br ? 'selected' : ''}>origin/${br} (mới nhất)</option>`)}
           </select>
         </label>
@@ -118,7 +144,7 @@ export function tabRunInsights() {
 
     <section class="card stack">
       <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
-        <h2>Tất cả lượt chạy (${runs.length})</h2>
+        <h2>Các lượt chạy${!isAll ? h` của <span class="mono">${ST.task}</span>` : ''} (${runs.length})</h2>
         <span class="small muted">Bấm vào một dòng để xem Run Insights chi tiết bên dưới.</span>
       </div>
       <div style="overflow-x:auto"><table class="tbl">
@@ -147,7 +173,7 @@ export function tabRunInsights() {
   </div>`;
 }
 
-async function mountWorkbench(A, B, active) {
+async function mountWorkbench(A, B, active, taskDisc = '') {
   const cmpBox = document.getElementById('ri-compare-body');
   const detBox = document.getElementById('ri-detail-body');
   if (!cmpBox || !detBox) return;
@@ -162,7 +188,10 @@ async function mountWorkbench(A, B, active) {
   // 1. Render Compare section
   if (cmpBox.isConnected) {
     if (ST.mode === 'log' && !ST.branch) {
-      const L = diffRunLogs(da, db);
+      if (A.trace === B.trace) {
+        cmpBox.innerHTML = h`<p class="small muted">Bài <span class="mono">${A.task}</span> hiện mới có 1 lượt chạy. Hãy chạy thêm lượt thứ 2 để so điểm/log, hoặc chuyển sang <b>2 · So sánh harness &amp; code</b> và chọn một nhánh GitHub (vd: <span class="mono">origin/main</span> hoặc <span class="mono">origin/hoc</span>) để so diff code.</p>`.s;
+      } else {
+        const L = diffRunLogs(da, db);
       const sd = isNum(A.score) && isNum(B.score) ? B.score - A.score : null;
       const cd = isNum(A.uploaded?.cost_usd) && isNum(B.uploaded?.cost_usd) ? B.uploaded.cost_usd - A.uploaded.cost_usd : null;
       const md = isNum(A.minutes) && isNum(B.minutes) ? B.minutes - A.minutes : null;
@@ -186,10 +215,12 @@ async function mountWorkbench(A, B, active) {
           <tbody>${topTools.map((x) => h`<tr><td class="mono">${x.name}</td><td class="num">${int(x.a)}</td><td class="num">${int(x.b)}</td><td class="num">${signed(x.delta)}</td></tr>`)}</tbody>
         </table></div>` : ''}
       </div>`.s;
+      }
     } else {
       // Code & Snapshot mode (Run A vs Run B OR Run A vs Remote Branch)
       const shaA = String(A.harness_commit || da?.harness_commit || da?.harness_version?.commit || '').trim();
-      const shaB = ST.branch || String(B.harness_commit || db?.harness_commit || db?.harness_version?.commit || '').trim();
+      const effectiveBr = ST.branch || (A.trace === B.trace ? 'main' : '');
+      const shaB = effectiveBr || String(B.harness_commit || db?.harness_commit || db?.harness_version?.commit || '').trim();
       cmpBox.innerHTML = h`<div class="stack">
         <div id="ri-code-diff"><p class="small muted" role="status">Đang tải diff code từ GitHub…</p></div>
         <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:8px">
@@ -217,8 +248,9 @@ async function mountWorkbench(A, B, active) {
               ...(da?.harness_trace?.referenced_files || []),
               ...(db?.harness_trace?.referenced_files || []),
             ]);
-            const sameTask = !ST.branch && A.task === B.task;
-            mountMultiFileDiff(diffEl, cmp, sameTask ? { taskDisc: '', tracedFiles } : (tracedFiles.size ? { tracedFiles } : null));
+            const disc = taskDisc || taskOf(A.task)?.disc || '';
+            const scope = (tracedFiles.size || disc) ? { taskDisc: disc, tracedFiles } : null;
+            mountMultiFileDiff(diffEl, cmp, scope);
           } catch (e) {
             if (diffEl.isConnected) diffEl.innerHTML = h`<p class="small muted">Không tải được diff: ${e.message}</p>`.s;
           }
@@ -283,6 +315,7 @@ function repaint() {
 actions['ri-mode'] = (t) => { ST.mode = t.dataset.v === 'code' ? 'code' : 'log'; repaint(); };
 actions['ri-swap'] = () => { const tmp = ST.runA; ST.runA = ST.runB; ST.runB = tmp; repaint(); };
 actions['ri-pick'] = (t, e) => { if (e.target.closest('a')) return; ST.activeRun = t.dataset.trace; repaint(); };
+changes['ri-task'] = (el) => { ST.task = el.value; ST.runA = ''; ST.runB = ''; ST.activeRun = ''; repaint(); };
 changes['ri-a'] = (el) => { ST.runA = el.value; ST.activeRun = el.value; repaint(); };
 changes['ri-b'] = (el) => { ST.runB = el.value; repaint(); };
 changes['ri-br'] = (el) => { ST.branch = el.value; if (ST.branch) ST.mode = 'code'; repaint(); };

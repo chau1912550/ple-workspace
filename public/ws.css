@@ -1433,3 +1433,7 @@ div.drop.chat-drop:focus-visible { outline: 2px solid var(--accent); outline-off
 .ghd-del { background: rgba(248, 81, 73, .15); }
 .ghd-empty { background: rgba(127, 127, 127, .05); }
 .ghd-split td.ghd-code { width: 46%; white-space: pre-wrap; word-break: break-word; }
+.ghd-colh th { position: sticky; top: 0; z-index: 1; background: var(--bg2, #f4f4f5); border-bottom: 1px solid var(--line); padding: 4px 6px; font-size: 11px; text-align: left; color: var(--muted); }
+.ghd-mid { border-left: 1px solid var(--line); }
+.ghd-wadd { background: rgba(46, 160, 67, .35); color: inherit; border-radius: 2px; padding: 0 1px; }
+.ghd-wdel { background: rgba(248, 81, 73, .35); color: inherit; border-radius: 2px; padding: 0 1px; }

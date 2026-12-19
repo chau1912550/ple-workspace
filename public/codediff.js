@@ -47,27 +47,50 @@ function pairSideBySide(rows = []) {
   return out;
 }
 
-function patchTableHtml(file, splitMode) {
+function inlineDiffPair(a = '', b = '') {
+  const s1 = String(a); const s2 = String(b);
+  if (s1 === s2) return { left: h`${s1}`, right: h`${s2}` };
+  let pre = 0;
+  const maxPre = Math.min(s1.length, s2.length);
+  while (pre < maxPre && s1[pre] === s2[pre]) pre++;
+  let suf = 0;
+  while (suf < maxPre - pre && s1[s1.length - 1 - suf] === s2[s2.length - 1 - suf]) suf++;
+  const aMid = s1.slice(pre, s1.length - suf);
+  const bMid = s2.slice(pre, s2.length - suf);
+  return {
+    left: h`${s1.slice(0, pre)}${aMid ? h`<mark class="ghd-wdel">${aMid}</mark>` : ''}${suf ? s1.slice(s1.length - suf) : ''}`,
+    right: h`${s2.slice(0, pre)}${bMid ? h`<mark class="ghd-wadd">${bMid}</mark>` : ''}${suf ? s2.slice(s2.length - suf) : ''}`,
+  };
+}
+
+function patchTableHtml(file, splitMode, baseLabel = 'Bản cũ (A)', headLabel = 'Bản mới (B)') {
   if (!file) return h`<p class="small muted">Chọn một tệp để xem diff.</p>`;
   if (!file.patch) return h`<p class="small muted">Tệp nhị phân hoặc diff quá lớn không có bản xem trực tiếp.</p>`;
   const rows = parsePatch(file.patch);
   if (!splitMode) {
-    return h`<div class="ghd-wrap"><table class="ghd-tbl"><tbody>
+    return h`<div class="ghd-wrap"><table class="ghd-tbl"><thead><tr class="ghd-colh"><th class="ghd-ln">A</th><th class="ghd-ln">B</th><th class="ghd-sg"></th><th>Nối dòng (+ thêm / − xóa)</th></tr></thead><tbody>
       ${rows.map((r) => (r.type === 'hunk' || r.type === 'meta'
         ? h`<tr class="ghd-hunk"><td colspan="4">${r.text}</td></tr>`
         : h`<tr class="ghd-${r.type}"><td class="ghd-ln">${r.oldLine ?? ''}</td><td class="ghd-ln">${r.newLine ?? ''}</td><td class="ghd-sg">${r.type === 'add' ? '+' : r.type === 'del' ? '−' : ' '}</td><td class="ghd-code">${r.text}</td></tr>`))}
     </tbody></table></div>`;
   }
   const pairs = pairSideBySide(rows);
-  return h`<div class="ghd-wrap"><table class="ghd-tbl ghd-split"><tbody>
-    ${pairs.map((p) => (p.hunk
-      ? h`<tr class="ghd-hunk"><td colspan="4">${p.hunk}</td></tr>`
-      : h`<tr>
+  return h`<div class="ghd-wrap"><table class="ghd-tbl ghd-split">
+    <thead><tr class="ghd-colh"><th class="ghd-ln">A</th><th class="ghd-sg"></th><th>${baseLabel}</th><th class="ghd-ln ghd-mid">B</th><th class="ghd-sg"></th><th>${headLabel}</th></tr></thead>
+    <tbody>
+    ${pairs.map((p) => {
+      if (p.hunk) return h`<tr class="ghd-hunk"><td colspan="6">${p.hunk}</td></tr>`;
+      const mod = p.left?.type === 'del' && p.right?.type === 'add';
+      const inl = mod ? inlineDiffPair(p.left.text, p.right.text) : null;
+      return h`<tr>
           <td class="ghd-ln ${p.left ? `ghd-${p.left.type}` : 'ghd-empty'}">${p.left?.oldLine ?? ''}</td>
-          <td class="ghd-code ${p.left ? `ghd-${p.left.type}` : 'ghd-empty'}">${p.left?.text ?? ''}</td>
-          <td class="ghd-ln ${p.right ? `ghd-${p.right.type}` : 'ghd-empty'}">${p.right?.newLine ?? ''}</td>
-          <td class="ghd-code ${p.right ? `ghd-${p.right.type}` : 'ghd-empty'}">${p.right?.text ?? ''}</td>
-        </tr>`))}
+          <td class="ghd-sg ${p.left ? `ghd-${p.left.type}` : 'ghd-empty'}">${p.left?.type === 'del' ? '−' : ' '}</td>
+          <td class="ghd-code ${p.left ? `ghd-${p.left.type}` : 'ghd-empty'}">${inl ? inl.left : (p.left?.text ?? '')}</td>
+          <td class="ghd-ln ghd-mid ${p.right ? `ghd-${p.right.type}` : 'ghd-empty'}">${p.right?.newLine ?? ''}</td>
+          <td class="ghd-sg ${p.right ? `ghd-${p.right.type}` : 'ghd-empty'}">${p.right?.type === 'add' ? '+' : ' '}</td>
+          <td class="ghd-code ${p.right ? `ghd-${p.right.type}` : 'ghd-empty'}">${inl ? inl.right : (p.right?.text ?? '')}</td>
+        </tr>`;
+    })}
   </tbody></table></div>`;
 }
 
@@ -140,7 +163,10 @@ export function mountMultiFileDiff(container, cmp, scope = null) {
   const filterLabel = hasExactTrace
     ? `Lọc chính xác theo log chạy (Ground-Truth Trace · ẩn ${allFiles.length - relevantFiles.length} tệp không dùng)`
     : `Chỉ tệp ảnh hưởng bài này (lọc theo ngành · ẩn ${allFiles.length - relevantFiles.length} tệp ngành khác / docs)`;
-  const st = { onlyRelevant: hasScope && relevantFiles.length > 0, cat: 'all', file: (relevantFiles[0] || allFiles[0]).filename, split: false };
+  const st = { onlyRelevant: hasScope && relevantFiles.length > 0, cat: 'all', file: (relevantFiles[0] || allFiles[0]).filename, split: true };
+  const commits = Array.isArray(cmp?.commits) ? cmp.commits : [];
+  const baseShort = String(cmp.base || '').slice(0, 12);
+  const headShort = String(cmp.head || '').slice(0, 12);
   const paint = () => {
     const files = st.onlyRelevant ? relevantFiles : allFiles;
     const hiddenCount = allFiles.length - relevantFiles.length;
@@ -156,17 +182,19 @@ export function mountMultiFileDiff(container, cmp, scope = null) {
     container.innerHTML = h`<div class="ghd stack">
       <div class="row ghd-bar" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
         <div class="small">
-          <span class="mono">${cmp.base.slice(0, 12)} → ${cmp.head.slice(0, 12)}</span>
+          <span class="mono"><b>${baseShort}</b> → <b>${headShort}</b></span>
           · <b>${cmp.totalCommits}</b> commit · <b>${files.length}</b>${st.onlyRelevant && hiddenCount > 0 ? `/${allFiles.length}` : ''} tệp
           (<span class="ghd-add-t">+${totalAdd}</span> / <span class="ghd-del-t">−${totalDel}</span>)
-          ${cmp.htmlUrl ? h` · <a href="${cmp.htmlUrl}" target="_blank" rel="noopener noreferrer">Mở trên GitHub</a>` : ''}
         </div>
         <div class="row" style="gap:8px;flex-wrap:wrap">
-          ${hasScope && hiddenCount > 0 ? h`<label class="wv-check small"><input type="checkbox" data-ghd-rel ${st.onlyRelevant ? h`checked` : ''}> ${filterLabel}</label>` : ''}
-          <button type="button" class="btn sm" data-ghd-split="0" aria-pressed="${!st.split}">Nối dòng</button>
+          ${cmp.htmlUrl ? h`<a class="btn sm primary" href="${cmp.htmlUrl}" target="_blank" rel="noopener noreferrer">Mở so sánh trên GitHub ↗</a>` : ''}
           <button type="button" class="btn sm" data-ghd-split="1" aria-pressed="${st.split}">2 cột (Side-by-Side)</button>
+          <button type="button" class="btn sm" data-ghd-split="0" aria-pressed="${!st.split}">Nối dòng (+ / −)</button>
         </div>
       </div>
+      ${hasScope && hiddenCount > 0 ? h`<div class="row"><label class="wv-check small"><input type="checkbox" data-ghd-rel ${st.onlyRelevant ? h`checked` : ''}> ${filterLabel}</label></div>` : ''}
+      ${commits.length ? h`<details class="hz-diff"><summary class="small"><b>Lịch sử commit &amp; ghi chú (${commits.length})</b> — bấm để xem lý do thay đổi</summary>
+        <ul class="small">${commits.map((c) => h`<li><span class="mono">${c.sha}</span> · <b>${c.message}</b> <span class="muted">(${c.author})</span></li>`)}</ul></details>` : ''}
       <div class="row ghd-cats" role="group" aria-label="Lọc theo nhóm tệp">
         ${CAT_LABELS.filter(([k]) => k === 'all' || counts[k]).map(([k, label]) =>
           h`<button type="button" class="kb-pill all" data-ghd-cat="${k}" aria-pressed="${st.cat === k}">${label} <span class="cnt">${counts[k] || 0}</span></button>`)}
@@ -179,8 +207,8 @@ export function mountMultiFileDiff(container, cmp, scope = null) {
           </button>`)}
         </div>
         <div class="ghd-pane">
-          ${active ? h`<div class="row ghd-pane-h"><span class="mono small"><b>${active.filename}</b></span><span class="chip">${active.status}</span></div>` : ''}
-          ${patchTableHtml(active, st.split)}
+          ${active ? h`<div class="row ghd-pane-h"><span class="mono small"><b>${active.filename}</b></span><div class="row" style="gap:6px"><span class="chip">${active.status}</span><span class="small"><span class="ghd-add-t">+${active.additions}</span> <span class="ghd-del-t">−${active.deletions}</span></span></div></div>` : ''}
+          ${patchTableHtml(active, st.split, `Bản gốc (${baseShort})`, `Bản mới (${headShort})`)}
         </div>
       </div>
     </div>`.s;

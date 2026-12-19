@@ -98,7 +98,8 @@ test('the Harness page has two sub-pages, Tải harness and Run Insights; the re
   const ri = await readFile(join(ROOT, 'public', 'runinsights.js'), 'utf8');
   assert.ok(!ri.includes('raw('), 'every text through h``');
   assert.ok(!ri.includes('chau1912550/runinsights'), 'no external runinsights repo guide');
-  assert.match(ri, /So sánh 2 lượt &amp; Code \(Global Comparator\)/);
+  assert.match(ri, /data-chg="ri-task"/);
+  assert.match(ri, /So sánh 2 lượt &amp; Code/);
   assert.match(ri, /1 · So sánh log &amp; điểm/);
   assert.match(ri, /2 · So sánh harness &amp; code \(GitHub\)/);
   assert.match(ri, /mountMultiFileDiff/);
