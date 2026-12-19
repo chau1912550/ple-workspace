@@ -408,7 +408,7 @@ async function ghJson(apiUrl, fresh = false) {
   const headers = { accept: 'application/vnd.github+json', 'user-agent': 'ple-workspace' };
   if (process.env.GITHUB_TOKEN) headers.authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
   const r = await fetch(apiUrl, { headers, signal: AbortSignal.timeout(10e3) });
-  if (!r.ok) throw new Error(`GitHub trả ${r.status}${r.status === 404 && !process.env.GITHUB_TOKEN ? ' (thiếu GITHUB_TOKEN cho repo riêng tư)' : ''}`);
+  if (!r.ok) throw Object.assign(new Error(`GitHub trả ${r.status}${r.status === 404 && !process.env.GITHUB_TOKEN ? ' (thiếu GITHUB_TOKEN cho repo riêng tư)' : ''}`), { status: r.status });
   const data = await r.json();
   const entry = { at: Date.now(), data };
   GH_CACHE.set(apiUrl, entry);
@@ -1346,6 +1346,68 @@ export async function handle(req, res) {
         } catch (e) {
           return send(res, 404, { error: `Không tìm thấy ${file} trong lượt này (${e.message})` });
         }
+      }
+      // Read deliverable text/preview files listed in runs/<task>/<folder>/deliverables/manifest.json on kaggle-harness/ple-runs.
+      if (path === '/api/ple-run-deliverables') {
+        const task = String(url.searchParams.get('task') || '').trim();
+        const folder = String(url.searchParams.get('folder') || '').trim();
+        const fresh = url.searchParams.get('fresh') === '1';
+        if (!/^[A-Za-z0-9-]+$/.test(task) || !/^[A-Za-z0-9_.-]+$/.test(folder) || folder.includes('..')) {
+          return send(res, 400, { error: 'Tham số task/folder không hợp lệ' });
+        }
+        const baseUrl = `https://api.github.com/repos/${RUNS_REPO}/contents/runs/${encodeURIComponent(task)}/${encodeURIComponent(folder)}/deliverables`;
+        let manifestRes;
+        try {
+          manifestRes = await ghJson(`${baseUrl}/manifest.json`, fresh);
+        } catch (e) {
+          if (e?.status === 404 || /\b404\b/.test(String(e?.message || ''))) {
+            return send(res, 200, { repo: RUNS_REPO, task, folder, files: [] });
+          }
+          return send(res, 502, { error: `Không đọc được deliverables/manifest.json (${e.message})` });
+        }
+        let manifest = null;
+        try {
+          const rawManifest = manifestRes?.data?.content
+            ? Buffer.from(manifestRes.data.content, 'base64').toString('utf8')
+            : '';
+          manifest = JSON.parse(rawManifest || '{}');
+        } catch {
+          return send(res, 200, { repo: RUNS_REPO, task, folder, files: [] });
+        }
+        const entries = Array.isArray(manifest) ? manifest : (Array.isArray(manifest?.files) ? manifest.files : []);
+        const TEXT_DELIV_RE = /\.(?:preview\.md|md|markdown|txt|csv|tsv|json|ya?ml|py|sh|js|mjs|ts|html?|css|xml|sql|toml|ini|cfg|log|rst|tex|fds|inp|idf|r|m)$/i;
+        const BIN_DELIV_RE = /\.(?:pdf|docx?|xlsx?|pptx?|zip|tar|gz|7z|rar|png|jpe?g|gif|webp|bmp|ico|svg|ifc|dwg|rvt|bin|exe|dll|so|dylib|wasm)$/i;
+        const eligible = [];
+        for (const entry of entries) {
+          const rawPath = String(entry?.path || '').trim().replace(/\\/g, '/').replace(/^\/+/, '');
+          if (!rawPath || rawPath.includes('..') || /[\x00-\x1f]/.test(rawPath) || /grader|artifacts|tests/i.test(rawPath)) continue;
+          const subPath = rawPath.startsWith('deliverables/') ? rawPath.slice('deliverables/'.length) : rawPath;
+          if (!subPath || subPath.includes('..') || /grader|artifacts|tests/i.test(subPath)) continue;
+          const isPreview = Boolean(entry?.is_preview) || /\.preview\.md$/i.test(subPath);
+          const kindStr = String(entry?.kind || '').toLowerCase();
+          const isTextOk = isPreview || TEXT_DELIV_RE.test(subPath) || (['text', 'md', 'markdown', 'preview', 'csv', 'json', 'code'].includes(kindStr) && !BIN_DELIV_RE.test(subPath));
+          if (!isTextOk) continue;
+          eligible.push({ entry, subPath, isPreview });
+          if (eligible.length >= 10) break;
+        }
+        const fetched = await Promise.all(eligible.map(async ({ entry, subPath, isPreview }) => {
+          try {
+            const encPath = subPath.split('/').map(encodeURIComponent).join('/');
+            const got = await ghJson(`${baseUrl}/${encPath}`, fresh);
+            if (!got?.data?.content) return null;
+            const decoded = Buffer.from(got.data.content, 'base64').toString('utf8');
+            return {
+              name: String(entry?.name || subPath.replace(/\.preview\.md$/i, '') || subPath),
+              kind: String(entry?.kind || (isPreview || /\.md$/i.test(subPath) ? 'md' : 'text')),
+              size: Number(entry?.size ?? got.data.size) || decoded.length,
+              is_preview: isPreview,
+              text: decoded.slice(0, 60000),
+            };
+          } catch {
+            return null;
+          }
+        }));
+        return send(res, 200, { repo: RUNS_REPO, task, folder, files: fetched.filter(Boolean) });
       }
       // What the hackathon project packed for the team (Harness & Tool page): harness versions, tool groups, the work
       // of each run. Read-only project data; shape and limits are set in lib/backend.mjs (distIndex).

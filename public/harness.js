@@ -71,7 +71,7 @@ export function viewHarness(query) {
   const body = tab === 'run-insights' ? tabRunInsights() : tabGithubHarness();
   return h`<div class="ph"><div><h1 tabindex="-1">Harness</h1><p>${lead}</p></div>${main}</div>
   <div class="tabs page-tabs in-nav" role="tablist" style="margin-bottom:16px">
-    <a role="tab" href="${subHref('harness')}" aria-selected="${tab === 'github'}">GitHub &amp; Nhánh</a>
+    <a role="tab" href="${subHref('harness')}" aria-selected="${tab === 'github'}">GitHub &amp; PRs</a>
     <a role="tab" href="${subHref('harness', 'run-insights')}" aria-selected="${tab === 'run-insights'}">Run Insights</a>
   </div>${body}`;
 }
@@ -276,10 +276,64 @@ function branchFilesHtml(m) {
   if (!m.files?.length) return h`<span class="muted">—</span>`;
   return h`<details class="hz-diff"><summary>${m.files.length} tệp khác main</summary><ul class="small mono">${m.files.map((f) => h`<li>${f.filename} <span class="muted">(+${f.additions}/-${f.deletions})</span></li>`)}</ul></details>`;
 }
+function baselineDeltaFor(r) {
+  if (!isNum(r.score)) return null;
+  const rDate = String(r.started || '');
+  const seen = new Set([r.trace]);
+  const prev = [];
+  for (const x of (S.d?.runs || [])) {
+    if (x.task !== r.task || seen.has(x.trace) || !isNum(x.score)) continue;
+    seen.add(x.trace);
+    if (rDate && x.started && String(x.started) < rDate) {
+      prev.push({ score: x.score, date: String(x.started), mine: Boolean(r.uploaded?.by && x.uploaded?.by === r.uploaded.by) });
+    }
+  }
+  for (const x of (S.d?.scores || [])) {
+    if (x.task !== r.task || seen.has(x.run) || !isNum(x.score)) continue;
+    seen.add(x.run);
+    if (rDate && x.date && String(x.date) < rDate) {
+      prev.push({ score: x.score, date: String(x.date), mine: Boolean(r.uploaded?.by && x.uploaded === r.uploaded.by) });
+    }
+  }
+  if (!prev.length) return null;
+  prev.sort((a, b) => Number(b.mine) - Number(a.mine) || b.date.localeCompare(a.date));
+  return r.score - prev[0].score;
+}
+function memberRunBadgesHtml(m) {
+  const all = S.d?.runs || [];
+  const commit = String(m.commit || '').trim();
+  const matched = all.filter((r) => r.uploaded?.by === m.id || (commit.length >= 6 && r.harness_commit && String(r.harness_commit).startsWith(commit)));
+  if (!matched.length) return h`<span class="muted">—</span>`;
+  const ordered = [...matched].sort((a, b) =>
+    Number(b.uploaded?.by === m.id) - Number(a.uploaded?.by === m.id)
+    || String(b.started || '').localeCompare(String(a.started || '')));
+  const picked = [];
+  const seenTasks = new Set();
+  for (const r of ordered) {
+    if (seenTasks.has(r.task)) continue;
+    seenTasks.add(r.task);
+    picked.push(r);
+    if (picked.length >= 3) break;
+  }
+  return h`<div class="row" style="gap:4px;flex-wrap:wrap">${picked.map((r) => {
+    const delta = baselineDeltaFor(r);
+    const scoreStr = isNum(r.score) ? r.score.toFixed(3) : '—';
+    const deltaStr = delta != null ? ` (${delta >= 0 ? '+' : '-'}${Math.abs(delta).toFixed(3)})` : '';
+    const cleanTag = r.clean_no_agy === true ? ' ✓CLEAN' : r.clean_no_agy === false ? ' !AGY' : '';
+    const tone = r.clean_no_agy === false ? 'out-miss' : (delta != null && delta > 0) || (isNum(r.score) && r.score >= 0.7) ? 'out-ok' : '';
+    return h`<a class="chip small ${tone}" href="#/luot/${encodeURIComponent(r.trace)}" title="Mở nhật ký lượt ${r.task} (${when(r.started)})" style="text-decoration:none;white-space:nowrap"><span class="mono">${r.task}</span>: <b>${scoreStr}</b>${deltaStr}${cleanTag}</a>`;
+  })}</div>`;
+}
 function tabGithubHarness() {
   if (!BR || (!BR.busy && !BR.data && !BR.error)) loadBranches();
   if (!PRUNS || (!PRUNS.busy && !PRUNS.data && !PRUNS.error)) loadPleRuns();
   const me = S.as || 'hoc';
+  const openPrCount = BR?.data ? BR.data.openPrs : null;
+  const archivedRunsCount = PRUNS?.data ? PRUNS.data.count : (S.d?.runs || []).filter((r) => r.uploaded?.source === 'ple-runs').length;
+  const summaryBar = h`<div class="prop-bar" style="gap:10px">
+    <span><b>${openPrCount != null ? openPrCount : '…'} PR đang mở</b> trên <span class="mono">hermes-bundle</span> · <b>${archivedRunsCount} lượt chạy</b> lưu trữ trong <span class="mono">ple-runs</span></span>
+    <a class="btn sm primary" href="${subHref('harness', 'run-insights')}">Mở Run Insights &amp; So sánh</a>
+  </div>`;
   const brBody = !BR?.data
     ? (BR?.error ? h`<div class="empty stack"><p>${BR.error}</p><p class="small muted">Đảm bảo đã đặt biến môi trường <span class="mono">GITHUB_TOKEN</span> (quyền đọc repo riêng tư <span class="mono">kaggle-harness/hermes-bundle</span> và <span class="mono">kaggle-harness/ple-runs</span>).</p><div><button class="btn" data-act="hb-reload">Thử lại</button></div></div>`
       : h`<p class="empty" role="status">Đang đọc các nhánh từ GitHub…</p>`)
@@ -290,7 +344,7 @@ function tabGithubHarness() {
           <button class="btn sm" data-act="hb-reload">Đọc lại từ GitHub</button>
         </div>
         <div style="overflow-x:auto"><table class="tbl">
-          <tr><th>Thành viên</th><th>Nhánh</th><th>Commit</th><th>So với main</th><th>Tệp thay đổi</th><th>Pull Request</th></tr>
+          <tr><th>Thành viên</th><th>Nhánh</th><th>Commit</th><th>So với main</th><th>Tệp thay đổi</th><th>Pull Request</th><th>Điểm test (ple-runs)</th></tr>
           ${BR.data.members.map((m) => h`<tr>
             <td><b>${m.name}</b></td>
             <td class="mono">${ext(m.url, m.id)}</td>
@@ -298,6 +352,7 @@ function tabGithubHarness() {
             <td>${branchStatusHtml(m)}</td>
             <td>${branchFilesHtml(m)}</td>
             <td>${m.pr ? ext(m.pr.url, `#${m.pr.number} ${m.pr.title}`) : m.ahead && m.compareUrl ? ext(m.compareUrl, 'So sánh / mở PR') : h`<span class="muted">—</span>`}</td>
+            <td>${memberRunBadgesHtml(m)}</td>
           </tr>`)}
         </table></div>
       </section>`;
@@ -325,6 +380,7 @@ function tabGithubHarness() {
   const cmdPr = 'bash tools/team_git.sh pr "Mô tả ngắn thay đổi"';
   const cmdUpload = `bash tools/upload_run_gh.sh <thư_mục_lượt> --member ${me}`;
   return h`<div class="hz stack">
+    ${summaryBar}
     ${brBody}
     ${runsBody}
     <section class="card stack">

@@ -20,10 +20,21 @@ const TEXTY = ['doc', 'md', 'text', 'sheets'];
 // switch "Chỉ hiện chỗ khác").
 const VIEW = { key: '', file: '', onlyDiff: true };
 const LOGS = new Map();
+const DELIV = new Map();
 const runLog = (trace) => {
   if (S.runCache?.[trace]?.run) return Promise.resolve(S.runCache[trace].run);
   if (!LOGS.has(trace)) { const p = api(`/api/run/${trace}`).then((r) => r.run); p.catch(() => LOGS.delete(trace)); LOGS.set(trace, p); }
   return LOGS.get(trace);
+};
+const runDeliverables = (task, folder) => {
+  const key = `${task}/${folder}`;
+  if (!DELIV.has(key)) {
+    const p = api(`/api/ple-run-deliverables?task=${encodeURIComponent(task)}&folder=${encodeURIComponent(folder)}`)
+      .then((r) => (Array.isArray(r?.files) ? r.files : []))
+      .catch(() => []);
+    DELIV.set(key, p);
+  }
+  return DELIV.get(key);
 };
 
 const optText = (w) => `${when(w.date)} · ${w.harness} · ${scoreHidden(w) ? 'điểm ẩn' : isNum(w.score) ? `điểm ${dec(w.score)}` : 'chưa có điểm'}`;
@@ -75,6 +86,7 @@ export function compareView(t, works, so, branch = '', mode = 'run') {
           ${TEAM_BRANCHES.map((br) => h`<option value="${br}" ${br === targetBranch ? 'selected' : ''}>origin/${br} (mới nhất trên GitHub)</option>`)}
         </select></label>` : ''}
       <a class="btn sm" href="${workHref(A.id, t.id)}">Quay lại xem 1 lượt</a>
+      <a class="btn sm" href="#/harness?tab=run-insights" title="Mở bảng phân tích tổng hợp và so sánh toàn đội trong Run Insights">Mở trong Run Insights</a>
     </div>
     ${viewMode === 'run' ? h`
       <p class="small muted">So sánh tệp bài làm, điểm số, thời gian và nhật ký từng bước giữa lượt A và lượt B. Muốn xem thay đổi code/prompt giữa hai lượt, chuyển sang tab <b>2 · So sánh harness &amp; prompt</b>.</p>
@@ -134,7 +146,18 @@ async function mountCompare(A, B, targetBranch = '', viewMode = 'run', taskDisc 
     if (box && files && c3) {
       const loadSide = async (w, d) => {
         if (!w._isLogRun) return workData(w.id);
-        return { final_message: d?.final_message || '', files: [] };
+        const files = w.pleRun?.task && w.pleRun?.folder
+          ? await runDeliverables(w.pleRun.task, w.pleRun.folder)
+          : [];
+        const items = files.map((f) => ({
+          name: f.name,
+          path: f.name,
+          bytes: Number(f.size) || 0,
+          is_preview: !!f.is_preview,
+          view: { kind: f.is_preview || f.kind === 'md' || /\.md$/i.test(f.name) ? 'md' : 'text', text: String(f.text || '') },
+        }));
+        const final = String(d?.final_message || '');
+        return { final, items, final_message: final, files };
       };
       try {
         const [ra, rb] = await Promise.all([loadSide(A, da), loadSide(B, db)]);

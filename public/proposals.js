@@ -135,6 +135,13 @@ export function viewProposals(id, query) {
   const showFilter = tab === 'mo' || tab === 'tat_ca';
   return h`<div class="ph"><div><h1 tabindex="-1">Đơn &amp; Duyệt</h1><p>Đơn sửa độc lập (xem Trước ↔ Sau, tự ghép 3 chiều), hàng chờ duyệt, chạy thử và xuất bản phiên bản kiến thức.</p></div>
     <button class="btn primary" data-act="prop-new">Tạo đơn sửa</button></div>
+  <div class="prop-bar" style="margin-bottom:14px">
+    <span><b>Quy trình mới qua GitHub PR:</b> Mọi thay đổi harness, skill và prompt hiện được review qua <b>GitHub PRs</b> (<span class="mono">kaggle-harness/hermes-bundle/pulls</span>). Lịch sử đơn sửa cũ bên dưới vẫn giữ nguyên để tra cứu.</span>
+    <div class="row" style="gap:6px">
+      <a class="btn sm" href="#/harness">Mở Harness &amp; PRs</a>
+      <a class="btn sm primary" href="https://github.com/kaggle-harness/hermes-bundle/pulls" target="_blank" rel="noopener noreferrer">Mở GitHub PRs</a>
+    </div>
+  </div>
   <div class="tabs page-tabs" role="tablist" id="prop-tabs" style="margin-bottom:14px">${tabsHtml}</div>
   ${showFilter ? h`<div class="filters" style="margin-bottom:16px">
     <input type="search" data-inp="prop-q" value="${f.q || ''}" placeholder="Tìm theo mã đơn, tên file hay tiêu đề" aria-label="Tìm đơn sửa">
