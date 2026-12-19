@@ -15,7 +15,7 @@ import { zipEntries, zipRead } from './lib/zip.mjs';
 import { workViews, workPdf, workAsset, workDocxMedia } from './lib/workview.mjs';
 import { lintWork } from './lib/worklint.mjs';
 import { readHarnessZip, canFile, compareHarness, harnessFile, HC_ZIP_MAX, cleanAbout } from './lib/harnesscheck.mjs';
-import { summarizeTree, TREE_URL, HARNESS_REPO, RUNS_REPO, REF_RE, summarizeBranches, summarizeCompare, summarizeRunsTree, summarizeSnapshotTree } from './lib/harnessrepo.mjs';
+import { summarizeTree, TREE_URL, HARNESS_REPO, RUNS_REPO, REF_RE, summarizeBranches, summarizeCompare, summarizeRunsTree, summarizeSnapshotTree, parseClaimIssues, formatClaimBody } from './lib/harnessrepo.mjs';
 import { normalizeText, textHash, diffHunks, threeWayMerge, resolveBlocks, lessonSnapshot, lessonHash, mergeLessonFields, createWriteQueue } from './lib/merge3.mjs';
 import { fileBackend, redisBackend, redisEnv, storeEnvNames, DIST_ID } from './lib/backend.mjs';
 import { authRoute, sessionUser } from './lib/auth.mjs';
@@ -432,10 +432,35 @@ async function harnessRepoTree(fresh) {
     throw e;
   }
 }
-// A claim ("Tôi nhận chạy bài này") tells the others to stay off a task for a few hours: it ends by itself, when the
-// person drops it, or when their run of the task is uploaded.
-const CLAIM_HOURS = 4;
+// A claim ("Tôi nhận chạy bài này") tells the others to stay off a task for 24h: backed by GitHub Issues in
+// kaggle-harness/ple-runs (label: ple-claim) when GITHUB_TOKEN is set, with local state.claims fallback otherwise.
+const CLAIM_HOURS = 24;
 const liveClaims = (state, now = Date.now()) => (state.claims || []).filter((c) => Date.parse(c.until) > now);
+let GH_CLAIMS = null;
+const GH_CLAIMS_TTL = 15e3;
+async function ghWrite(method, apiUrl, payload) {
+  const headers = { accept: 'application/vnd.github+json', 'content-type': 'application/json', 'user-agent': 'ple-workspace' };
+  if (process.env.GITHUB_TOKEN) headers.authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  const r = await fetch(apiUrl, { method, headers, body: JSON.stringify(payload), signal: AbortSignal.timeout(10e3) });
+  if (!r.ok) throw new Error(`GitHub ${method} trả ${r.status}`);
+  return r.json();
+}
+async function ghClaims(fresh = false) {
+  if (!process.env.GITHUB_TOKEN) return null;
+  if (GH_CLAIMS && !fresh && Date.now() - GH_CLAIMS.at < GH_CLAIMS_TTL) return GH_CLAIMS.data;
+  try {
+    const got = await ghJson(`https://api.github.com/repos/${RUNS_REPO}/issues?state=open&per_page=100`, true);
+    const parsed = parseClaimIssues(got.data, Date.now(), CLAIM_HOURS);
+    // Lazy sweep: close expired (>24h) claim issues asynchronously without blocking the response
+    for (const ex of parsed.expired) {
+      ghWrite('PATCH', `https://api.github.com/repos/${RUNS_REPO}/issues/${ex.number}`, { state: 'closed' }).catch(() => {});
+    }
+    GH_CLAIMS = { at: Date.now(), data: parsed.active };
+    return parsed.active;
+  } catch {
+    return GH_CLAIMS?.data || null;
+  }
+}
 // The credit the paid Hermes runs draw on (Google Cloud, about 300 USD: Châu, 2026-12-08). The page shows the measured
 // cost of the team's API runs against it.
 const CREDIT_USD = 300;
@@ -1532,7 +1557,8 @@ export async function handle(req, res) {
         // A harness zip dropped on Tài liệu (lib/docrules.mjs) is kept in the data but not listed: it is code, not a document.
         const offFiles = harnessZipFiles(state.files);
         const files = offFiles.size ? state.files.filter((f) => !offFiles.has(f.id)) : state.files;
-        return send(res, 200, { host: { hosted: HOSTED, me }, tag, state: { ...state, files, drafts: undefined, proposals, claims: liveClaims(state) }, proposalMeta, notes, coverage: await coverage(state, notes),
+        const activeClaims = (await ghClaims()) ?? liveClaims(state);
+        return send(res, 200, { host: { hosted: HOSTED, me }, tag, state: { ...state, files, drafts: undefined, proposals, claims: activeClaims }, proposalMeta, notes, coverage: await coverage(state, notes),
           tasks: (await briefs()).tasks, runs: (await runsNotes(all)).filter((r) => isHermesHarness(r.harness)), scores: all, flagCatalog: await flagCatalog(), builds, workTasks, spend,
           limits: { lesson: LESSON_BUDGET, resFile: RES_MAX_FILE, resTotal: RES_MAX_TOTAL, resCount: RES_MAX_COUNT, upload: MAX_UPLOAD, testsPerDay: 2, claimHours: CLAIM_HOURS } });
       }
@@ -1895,29 +1921,44 @@ export async function handle(req, res) {
       for (const k of [p.file, ...(p.history || []).map((x) => x.file).filter(Boolean)]) await BE.delFile(k).catch(() => {});
       return send(res, 200, { deleted: true });
     }
-    // "Tôi nhận chạy bài này" on the task list: one live claim per task. Taking it again renews the hours.
+    // "Tôi nhận chạy bài này" on the task list: one live 24h claim per task, synced 2-way with GitHub Issues (ple-runs).
     if (path === '/api/claim') {
       if (!USERS.includes(b.by)) return send(res, 400, { error: 'Chọn người ở ô "Xem như" trước' });
       const task = (await briefs()).tasks.find((t) => t.id === b.task);
       if (!task) return send(res, 404, { error: 'Không có bài này' });
       const now = Date.now();
-      state.claims = liveClaims(state, now);
-      const cur = state.claims.find((c) => c.task === task.id);
+      const ghLive = await ghClaims(true);
+      const claims = ghLive ? [...ghLive] : liveClaims(state, now);
+      const cur = claims.find((c) => c.task === task.id);
       if (b.action === 'release') {
         if (cur && cur.by !== b.by && b.by !== 'chau') return send(res, 403, { error: `Chỉ ${NAME[cur.by]} hay Châu bỏ nhận được bài này` });
         if (cur) {
-          state.claims = state.claims.filter((c) => c !== cur);
+          if (ghLive && cur.number) {
+            await ghWrite('PATCH', `https://api.github.com/repos/${RUNS_REPO}/issues/${cur.number}`, { state: 'closed' }).catch(() => {});
+            GH_CLAIMS = null;
+          }
+          state.claims = claims.filter((c) => c.task !== task.id);
           log(state, b.by, `bỏ nhận chạy bài ${task.id}${cur.by !== b.by ? ` của ${NAME[cur.by]}` : ''}`, `#/bai/${encodeURIComponent(task.id)}`);
         }
       } else {
         if (!SEES_ALL.has(b.by) && !(USER_DISCS[b.by] || []).includes(task.disc)) return send(res, 403, { error: `Bài ${task.id} không thuộc ngành của bạn` });
-        if (cur && cur.by !== b.by) return send(res, 409, { error: `${NAME[cur.by]} đã nhận chạy bài này. Chọn bài khác, hoặc nhắn ${NAME[cur.by]} nếu cần chạy cùng.`, claim: cur });
+        if (cur && cur.by !== b.by) return send(res, 409, { error: `${NAME[cur.by]} đã nhận chạy bài này tới ${cur.until || '24h'}. Chọn bài khác, hoặc nhắn ${NAME[cur.by]} nếu cần chạy cùng.`, claim: cur });
+        const at = new Date(now).toISOString();
         const until = new Date(now + CLAIM_HOURS * 3600e3).toISOString();
-        if (cur) cur.until = until;
-        else {
-          state.claims.push({ task: task.id, by: b.by, at: new Date(now).toISOString(), until });
-          log(state, b.by, `nhận chạy bài ${task.id}`, `#/bai/${encodeURIComponent(task.id)}`);
+        let row = { task: task.id, by: b.by, at, until };
+        if (ghLive !== null) {
+          const body = formatClaimBody({ task: task.id, by: b.by, at, until, hours: CLAIM_HOURS });
+          if (cur?.number) {
+            const upd = await ghWrite('PATCH', `https://api.github.com/repos/${RUNS_REPO}/issues/${cur.number}`, { title: `[claim] ${task.id} (${b.by})`, body });
+            row = { ...row, number: upd.number, url: upd.html_url || cur.url, source: 'github' };
+          } else {
+            const created = await ghWrite('POST', `https://api.github.com/repos/${RUNS_REPO}/issues`, { title: `[claim] ${task.id} (${b.by})`, body, labels: ['ple-claim'] });
+            row = { ...row, number: created.number, url: created.html_url || '', source: 'github' };
+          }
+          GH_CLAIMS = null;
         }
+        state.claims = [...claims.filter((c) => c.task !== task.id), row];
+        if (!cur) log(state, b.by, `nhận chạy bài ${task.id} (24h)`, `#/bai/${encodeURIComponent(task.id)}`);
       }
       await save(state);
       return send(res, 200, { claims: state.claims });

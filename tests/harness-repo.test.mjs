@@ -2,7 +2,7 @@
 // member, and the warning for files that should not be in a public repo. A made-up tree; no network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { summarizeTree, summarizeBranches, summarizeCompare, summarizeRunsTree, classifyHarnessFile, parseUnifiedPatch, pairPatchSideBySide, summarizeSnapshotTree, PARTS, REPO } from '../lib/harnessrepo.mjs';
+import { summarizeTree, summarizeBranches, summarizeCompare, summarizeRunsTree, classifyHarnessFile, parseUnifiedPatch, pairPatchSideBySide, summarizeSnapshotTree, parseClaimIssues, formatClaimBody, PARTS, REPO } from '../lib/harnessrepo.mjs';
 
 const USERS = ['chau', 'phuong', 'hoc', 'tuan', 'hung'];
 const NAMES = { chau: 'Châu', phuong: 'Phương', hoc: 'Học', tuan: 'Tuấn', hung: 'Hưng' };
@@ -165,4 +165,20 @@ test('classifyHarnessFile, parseUnifiedPatch, pairPatchSideBySide & summarizeSna
   }, { ref: 'hoc' });
   assert.equal(snap.total, 3);
   assert.deepEqual(snap.keyFiles.map((f) => f.path), ['hermes-harness/prompt-v2.md', 'hermes-harness/serve.py']);
+});
+
+test('parseClaimIssues separates active (<24h) and expired (>24h) GitHub claims', () => {
+  const now = Date.parse('2026-12-19T12:00:00Z');
+  const activeBody = formatClaimBody({ task: 'fire-solve-convergence', by: 'hoc', at: '2026-12-19T10:00:00Z', until: '2026-12-20T10:00:00Z' });
+  const expiredBody = formatClaimBody({ task: 'frame-extension-method', by: 'tuan', at: '2026-12-17T10:00:00Z', until: '2026-12-18T10:00:00Z' });
+  const { active, expired } = parseClaimIssues([
+    { number: 10, html_url: 'https://github.com/kaggle-harness/ple-runs/issues/10', title: '[claim] fire-solve-convergence (hoc)', body: activeBody },
+    { number: 11, html_url: 'https://github.com/kaggle-harness/ple-runs/issues/11', title: '[claim] frame-extension-method (tuan)', body: expiredBody },
+    { number: 12, pull_request: {}, title: 'ignore PRs', body: activeBody },
+  ], now);
+  assert.equal(active.length, 1);
+  assert.equal(active[0].task, 'fire-solve-convergence');
+  assert.equal(active[0].by, 'hoc');
+  assert.equal(expired.length, 1);
+  assert.equal(expired[0].task, 'frame-extension-method');
 });
